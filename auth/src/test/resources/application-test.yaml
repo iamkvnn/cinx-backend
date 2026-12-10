@@ -33,12 +33,6 @@ spring:
         auto-startup: false
       direct:
         auto-startup: false
-  mail:
-    host: localhost
-    port: 2525
-    username: test
-    password: test
-
 eureka:
   client:
     enabled: false
