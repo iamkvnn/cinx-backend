@@ -25,7 +25,9 @@ public record VideoLessonResponse (
         Boolean hasSubtitles,
         @Schema(example = "2")
         Integer subtitleCount,
-        List<SubtitleTrackResponse> subtitles
+        List<SubtitleTrackResponse> subtitles,
+        @Schema(example = "false", description = "An AI draft made this video; learners see a label")
+        Boolean aiAssisted
 ){
 }
 

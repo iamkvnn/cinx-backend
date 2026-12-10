@@ -1,5 +1,6 @@
 package com.cinx.notification.dispatch.infrastructure.channel;
 
+import com.cinx.notification.notification.infrastructure.messaging.context.NotificationContext;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
@@ -25,7 +26,7 @@ public class EmailNotificationStrategy implements NotificationChannelStrategy {
         String body = (String) payload.get("body");
 
         if (to == null || subject == null || body == null) {
-            log.error("Email payload missing required fields: {}", payload);
+            log.error("Email payload missing required fields: {}", payload.keySet());
             throw new IllegalArgumentException("Email payload missing required fields: 'to', 'subject', 'body'");
         }
 
@@ -39,11 +40,17 @@ public class EmailNotificationStrategy implements NotificationChannelStrategy {
             helper.setText(formattedBody, true); // true indicates HTML content
 
             javaMailSender.send(mimeMessage);
-            log.info("Sent email to {}", to);
+            log.info("Sent email to {}", mask(to));
         } catch (MessagingException e) {
-            log.error("Failed to send email to {}", to, e);
+            log.error("Failed to send email to {}", mask(to), e);
             throw new RuntimeException("Failed to send email", e);
         }
+    }
+
+    /** Keeps the first letter and the domain, so logs never carry a full address. */
+    static String mask(String email) {
+        int at = email.indexOf('@');
+        return at <= 0 ? "***" : email.charAt(0) + "***" + email.substring(at);
     }
 
     private String wrapInHtmlTemplate(String subject, String body) {
@@ -113,6 +120,11 @@ public class EmailNotificationStrategy implements NotificationChannelStrategy {
                "  </div>" +
                "</body>" +
                "</html>";
+    }
+
+    @Override
+    public Map<String, Object> payloadOf(NotificationContext context) {
+        return context.emailPayload();
     }
 
     @Override

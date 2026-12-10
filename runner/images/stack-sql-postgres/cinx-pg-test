@@ -1,0 +1,16 @@
+#!/bin/sh
+# Runs the project's pytest files against a throwaway PostgreSQL server: schema.sql and seed.sql are loaded by the role
+# `lab`, which owns the objects and is no superuser; the tests connect as it. Arguments go to pytest.
+set -e
+D=/tmp/cinx-pg
+mkdir -p "$D/sock"
+initdb -D "$D/data" -U postgres -A trust --no-sync -E UTF8 --locale=C.UTF-8 >/dev/null
+pg_ctl -D "$D/data" -w -t 30 -l "$D/pg.log" -o "-c listen_addresses='' -c unix_socket_directories=$D/sock -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=8 -c shared_buffers=16MB -c wal_level=minimal -c max_wal_senders=0" start >/dev/null
+trap 'pg_ctl -D "$D/data" -m immediate stop >/dev/null 2>&1 || true' EXIT
+psql -X -q -h "$D/sock" -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE lab LOGIN" -c "CREATE DATABASE lab OWNER lab"
+for f in schema.sql seed.sql; do
+  if [ -f "$f" ]; then psql -X -q -h "$D/sock" -U lab -d lab -v ON_ERROR_STOP=1 -f "$f"; fi
+done
+export CINX_PG_DSN="host=$D/sock dbname=lab user=lab"
+set +e
+python -m pytest -q -p no:cacheprovider "$@"

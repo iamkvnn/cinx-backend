@@ -1,7 +1,6 @@
 package com.cinx.commerce.subscription.application;
 
 import com.cinx.commerce.catalog.application.PlanCatalogLookup;
-import com.cinx.commerce.catalog.application.query.PlanFeatureGrant;
 import com.cinx.commerce.catalog.application.query.PlanVersionRef;
 import com.cinx.commerce.subscription.domain.CommerceSubscription;
 import com.cinx.commerce.subscription.domain.CommerceSubscriptionRepository;
@@ -19,11 +18,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -63,7 +60,7 @@ public class SubscriptionProvisioningService {
         CommerceSubscription subscription = createFreeSubscription(subject, version);
         pointers.save(CurrentSubscriptionPointer.builder().subjectId(subject.getId()).subscriptionSlotCode(BASE)
                 .subscriptionId(subscription.getId()).activeCommandStartedAt(subscription.getCreatedAt()).optimisticVersion(0L).build());
-        snapshotPublisher.publish(subject.getId(), snapshot(subscription, userId, version));
+        snapshotPublisher.publish(subject.getId(), snapshot(subscription, userId));
         return subscription;
     }
 
@@ -105,7 +102,7 @@ public class SubscriptionProvisioningService {
         pointer.setSubscriptionId(free.getId());
         pointer.setActiveCommandStartedAt(free.getCreatedAt());
         pointers.save(pointer);
-        snapshotPublisher.publish(subject.getId(), snapshot(free, userId, freeVersion));
+        snapshotPublisher.publish(subject.getId(), snapshot(free, userId));
         return free;
     }
 
@@ -144,63 +141,41 @@ public class SubscriptionProvisioningService {
                                 subscription.advanceVersion();
                                 subscription.setUpdatedAt(now());
                                 subscriptions.save(subscription);
-                                snapshotPublisher.publish(subject.getId(), snapshot(subscription, userId, null));
+                                snapshotPublisher.publish(subject.getId(), snapshot(subscription, userId));
                             }
                         })));
     }
 
-    private Map<String, Object> snapshot(CommerceSubscription subscription, String userId, PlanVersionRef planVersion) {
-        Instant emittedAt = clock.instant();
-        Instant start = toInstant(subscription.getCurrentPeriodStart());
-        Instant end = toInstant(subscription.getCurrentPeriodEnd());
-        long version = Math.max(1L, subscription.getAggregateVersion());
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("subjectType", "USER");
-        result.put("subjectId", subscription.getSubjectId());
-        result.put("userId", userId);
-        result.put("entitlementVersion", version);
-        result.put("accessStatus", subscription.getAccessStatus());
-        result.put("effectiveFrom", start == null ? emittedAt : start);
-        result.put("accessEffectiveUntil", end);
-        result.put("reconcileBy", end == null ? emittedAt.plusSeconds(300) : end);
-        result.put("currentPeriodStart", start);
-        result.put("currentPeriodEnd", end);
-        result.put("sources", List.of(Map.of(
-                "subscriptionId", subscription.getId(),
-                "subscriptionAggregateVersion", version,
-                "subscriptionSlot", BASE,
-                "productLine", FREE_PLAN,
-                "planCode", planVersion == null ? subscription.getPlanVersionId() : planVersion.planCode(),
-                "planVersion", planVersion == null ? 1L : planVersion.versionNumber())));
-        result.put("features", planVersion == null ? List.of() : plans.grantsOf(planVersion.id()).stream()
-                .map(value -> feature(value, start, end))
-                .toList());
-        result.put("occurredAt", emittedAt);
-        return result;
+    /**
+     * Publishes a fresh snapshot for every subject's current subscription on this plan version, under a new entitlement
+     * version (consumers drop a version they have seen): how a change to the version's grants reaches them.
+     */
+    @Transactional
+    public int republish(String planVersionId) {
+        PlanVersionRef version = plans.versionById(planVersionId).orElse(null);
+        if (version == null) {
+            return 0;
+        }
+        int published = 0;
+        for (CommerceSubscription subscription : subscriptions.findCurrentOnPlanVersion(planVersionId)) {
+            String userId = subjects.findById(subscription.getSubjectId()).map(SubscriptionSubject::getSubjectReference).orElse(null);
+            if (userId == null) {
+                continue;
+            }
+            subscription.advanceVersion();
+            subscription.setUpdatedAt(now());
+            subscriptions.save(subscription);
+            snapshotPublisher.publish(subscription.getSubjectId(), snapshot(subscription, userId));
+            published++;
+        }
+        return published;
     }
 
-    private Map<String, Object> feature(PlanFeatureGrant value, Instant periodStart, Instant periodEnd) {
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("key", value.featureKey());
-        result.put("type", value.grantType());
-        result.put("enabled", "BOOLEAN".equalsIgnoreCase(value.grantType())
-                ? Boolean.TRUE.equals(value.booleanValue())
-                : Boolean.TRUE.equals(value.quotaUnlimited()) || (value.quotaLimit() != null && value.quotaLimit() > 0));
-        result.put("limit", value.quotaLimit());
-        result.put("unlimited", value.quotaUnlimited());
-        result.put("unit", value.quotaUnit());
-        result.put("resetPolicy", value.resetPolicy());
-        result.put("periodStart", periodStart);
-        result.put("periodEnd", periodEnd);
-        result.put("effectiveUntil", periodEnd);
-        return result;
+    private Map<String, Object> snapshot(CommerceSubscription subscription, String userId) {
+        return EntitlementSnapshotBuilder.build(subscription, userId, plans, clock.instant());
     }
 
     private LocalDateTime now() {
         return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-    }
-
-    private Instant toInstant(LocalDateTime value) {
-        return value == null ? null : value.toInstant(ZoneOffset.UTC);
     }
 }

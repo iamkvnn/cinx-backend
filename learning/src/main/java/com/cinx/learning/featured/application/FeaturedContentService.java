@@ -1,12 +1,12 @@
 package com.cinx.learning.featured.application;
 
+import com.cinx.learning.shared.application.Text;
 import com.cinx.learning.community.application.CommunityLookup;
 
 import com.cinx.learning.catalog.application.CatalogLookup;
 
 import com.cinx.learning.enrollment.application.EnrollmentAccess;
 
-import com.cinx.common.dto.ApiResponse;
 import com.cinx.common.exception.AlreadyExistException;
 import com.cinx.common.exception.BadRequestException;
 import com.cinx.common.exception.ErrorCode;
@@ -44,14 +44,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -88,8 +85,8 @@ public class FeaturedContentService implements IFeaturedContentService {
                 .toList();
     }
 
+    /** The lists that call the user service hold no transaction: each repository read opens its own read-only one. */
     @Override
-    @Transactional(readOnly = true)
     public FeaturedPathDetailView getPublicPath(String id) {
         FeaturedLearningPath path = pathRepository.findById(id)
                 .filter(FeaturedLearningPath::getActive)
@@ -104,7 +101,6 @@ public class FeaturedContentService implements IFeaturedContentService {
     }
 
     @Override
-    @Transactional(readOnly = true)
     public List<FeaturedCourseView> getPublicCourses() {
         List<FeaturedCourse> featured = featuredCourseRepository.findByActiveTrueOrderBySortOrderAsc();
         Map<String, CourseView> courses = courseService.getPublishedCoursesInOrder(featured.stream()
@@ -119,7 +115,6 @@ public class FeaturedContentService implements IFeaturedContentService {
     }
 
     @Override
-    @Transactional(readOnly = true)
     public List<FeaturedReviewView> getPublicReviews() {
         return toReviewResponses(featuredReviewRepository.findByActiveTrueOrderBySortOrderAsc(), true);
     }
@@ -166,7 +161,7 @@ public class FeaturedContentService implements IFeaturedContentService {
                 .active(request.active() == null || request.active())
                 .sortOrder(pathRepository.maxSortOrder() + 1)
                 .courseIds(new ArrayList<>(courseIds))
-                .description(trimToNull(request.description()))
+                .description(Text.trimToNull(request.description()))
                 .outcomes(new ArrayList<>(cleanOutcomes(request.outcomes())))
                 .build();
         FeaturedLearningPath saved = pathRepository.save(path);
@@ -176,8 +171,7 @@ public class FeaturedContentService implements IFeaturedContentService {
     @Override
     @Transactional
     public FeaturedPathView updatePath(String id, UpsertFeaturedPathCommand request) {
-        FeaturedLearningPath path = pathRepository.findById(id)
-                .orElseThrow(() -> new NotFoundException("Featured path not found with id: " + id));
+        FeaturedLearningPath path = paths().require(id);
         List<String> courseIds = validatedPathCourses(request.courseIds());
         path.setName(request.name().trim());
         path.setRoleTitle(request.roleTitle().trim());
@@ -188,7 +182,7 @@ public class FeaturedContentService implements IFeaturedContentService {
         }
         path.getCourseIds().clear();
         path.getCourseIds().addAll(courseIds);
-        path.setDescription(trimToNull(request.description()));
+        path.setDescription(Text.trimToNull(request.description()));
         path.getOutcomes().clear();
         path.getOutcomes().addAll(cleanOutcomes(request.outcomes()));
         FeaturedLearningPath saved = pathRepository.save(path);
@@ -198,24 +192,19 @@ public class FeaturedContentService implements IFeaturedContentService {
     @Override
     @Transactional
     public void deletePath(String id) {
-        FeaturedLearningPath path = pathRepository.findById(id)
-                .orElseThrow(() -> new NotFoundException("Featured path not found with id: " + id));
-        pathRepository.delete(path);
+        paths().remove(id);
     }
 
     @Override
     @Transactional
     public List<FeaturedPathView> reorderPaths(ReorderCommand request) {
-        List<FeaturedLearningPath> all = pathRepository.findAll();
-        applyOrder(all, FeaturedLearningPath::getId, FeaturedLearningPath::setSortOrder, request.ids());
-        pathRepository.saveAll(all);
+        paths().reorder(request.ids());
         return getAllPaths();
     }
 
     // ---------------------------------------------------------- admin: courses
 
     @Override
-    @Transactional(readOnly = true)
     public List<FeaturedCourseView> getAllCourses() {
         List<FeaturedCourse> featured = featuredCourseRepository.findAllByOrderBySortOrderAsc();
         Map<String, CourseView> courses = courseService.getPublishedCoursesInOrder(featured.stream()
@@ -251,8 +240,7 @@ public class FeaturedContentService implements IFeaturedContentService {
     @Override
     @Transactional
     public FeaturedCourseView updateCourse(String id, UpdateFeaturedItemCommand request) {
-        FeaturedCourse item = featuredCourseRepository.findById(id)
-                .orElseThrow(() -> new NotFoundException("Featured course not found with id: " + id));
+        FeaturedCourse item = courses().require(id);
         item.setActive(request.active());
         FeaturedCourse saved = featuredCourseRepository.save(item);
         List<CourseView> course = courseService.getPublishedCoursesInOrder(List.of(saved.getCourseId()));
@@ -262,24 +250,19 @@ public class FeaturedContentService implements IFeaturedContentService {
     @Override
     @Transactional
     public void removeCourse(String id) {
-        FeaturedCourse item = featuredCourseRepository.findById(id)
-                .orElseThrow(() -> new NotFoundException("Featured course not found with id: " + id));
-        featuredCourseRepository.delete(item);
+        courses().remove(id);
     }
 
     @Override
     @Transactional
     public List<FeaturedCourseView> reorderCourses(ReorderCommand request) {
-        List<FeaturedCourse> all = featuredCourseRepository.findAll();
-        applyOrder(all, FeaturedCourse::getId, FeaturedCourse::setSortOrder, request.ids());
-        featuredCourseRepository.saveAll(all);
+        courses().reorder(request.ids());
         return getAllCourses();
     }
 
     // ---------------------------------------------------------- admin: reviews
 
     @Override
-    @Transactional(readOnly = true)
     public List<FeaturedReviewView> getAllReviews() {
         return toReviewResponses(featuredReviewRepository.findAllByOrderBySortOrderAsc(), false);
     }
@@ -305,8 +288,7 @@ public class FeaturedContentService implements IFeaturedContentService {
     @Override
     @Transactional
     public FeaturedReviewView updateReview(String id, UpdateFeaturedItemCommand request) {
-        FeaturedReview item = featuredReviewRepository.findById(id)
-                .orElseThrow(() -> new NotFoundException("Featured review not found with id: " + id));
+        FeaturedReview item = reviews().require(id);
         item.setActive(request.active());
         return toReviewResponses(List.of(featuredReviewRepository.save(item)), false).get(0);
     }
@@ -314,17 +296,13 @@ public class FeaturedContentService implements IFeaturedContentService {
     @Override
     @Transactional
     public void removeReview(String id) {
-        FeaturedReview item = featuredReviewRepository.findById(id)
-                .orElseThrow(() -> new NotFoundException("Featured review not found with id: " + id));
-        featuredReviewRepository.delete(item);
+        reviews().remove(id);
     }
 
     @Override
     @Transactional
     public List<FeaturedReviewView> reorderReviews(ReorderCommand request) {
-        List<FeaturedReview> all = featuredReviewRepository.findAll();
-        applyOrder(all, FeaturedReview::getId, FeaturedReview::setSortOrder, request.ids());
-        featuredReviewRepository.saveAll(all);
+        reviews().reorder(request.ids());
         return getAllReviews();
     }
 
@@ -363,10 +341,6 @@ public class FeaturedContentService implements IFeaturedContentService {
         return new FeaturedPathView(path.getId(), path.getName(), path.getRoleTitle(), path.getEstimatedMonths(),
                 path.getHoursPerWeek(), path.getSortOrder(), path.getActive(), courses,
                 path.getDescription(), List.copyOf(path.getOutcomes()));
-    }
-
-    private static String trimToNull(String value) {
-        return value == null || value.isBlank() ? null : value.trim();
     }
 
     private static List<String> cleanOutcomes(List<String> outcomes) {
@@ -422,41 +396,23 @@ public class FeaturedContentService implements IFeaturedContentService {
         return out;
     }
 
-    /** Best effort, like ReviewService: a user-service failure hides names, it does not fail the page. */
     private Map<String, UserSummaryView> reviewersById(Collection<ReviewInfo> reviews) {
-        LinkedHashSet<String> ids = reviews.stream()
-                .map(ReviewInfo::getUserId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toCollection(LinkedHashSet::new));
-        if (ids.isEmpty()) {
-            return Map.of();
-        }
-        try {
-            ApiResponse<List<UserSummaryView>> response = userClient.getUsersByIds(List.copyOf(ids));
-            if (response == null || !response.success() || response.data() == null) {
-                return Map.of();
-            }
-            return response.data().stream()
-                    .filter(user -> user.userId() != null)
-                    .collect(Collectors.toMap(UserSummaryView::userId, Function.identity(), (a, b) -> a));
-        } catch (Exception ex) {
-            log.warn("Failed to fetch featured review user summaries", ex);
-            return Map.of();
-        }
+        return UserSummaryDirectory.bestEffort(userClient,
+                reviews.stream().map(ReviewInfo::getUserId).toList(), "featured review");
     }
 
-    /** Reorder must name every existing item exactly once, so no item is silently dropped from the order. */
-    private static <T> void applyOrder(List<T> items, Function<T, String> id,
-                                       BiConsumer<T, Integer> setOrder, List<String> orderedIds) {
-        Set<String> existing = items.stream().map(id).collect(Collectors.toSet());
-        if (orderedIds.size() != existing.size() || !existing.equals(new HashSet<>(orderedIds))) {
-            throw new BadRequestException(ErrorCode.VALIDATION_FAILED,
-                    "Reorder must list every item exactly once");
-        }
-        Map<String, T> byId = items.stream().collect(Collectors.toMap(id, Function.identity()));
-        for (int i = 0; i < orderedIds.size(); i++) {
-            setOrder.accept(byId.get(orderedIds.get(i)), i);
-        }
-        items.sort(Comparator.comparing(item -> orderedIds.indexOf(id.apply(item))));
+    private OrderedItems<FeaturedLearningPath> paths() {
+        return new OrderedItems<>("Featured path", pathRepository::findById, pathRepository::delete, pathRepository::findAll,
+                pathRepository::saveAll, FeaturedLearningPath::getId, FeaturedLearningPath::setSortOrder);
+    }
+
+    private OrderedItems<FeaturedCourse> courses() {
+        return new OrderedItems<>("Featured course", featuredCourseRepository::findById, featuredCourseRepository::delete,
+                featuredCourseRepository::findAll, featuredCourseRepository::saveAll, FeaturedCourse::getId, FeaturedCourse::setSortOrder);
+    }
+
+    private OrderedItems<FeaturedReview> reviews() {
+        return new OrderedItems<>("Featured review", featuredReviewRepository::findById, featuredReviewRepository::delete,
+                featuredReviewRepository::findAll, featuredReviewRepository::saveAll, FeaturedReview::getId, FeaturedReview::setSortOrder);
     }
 }

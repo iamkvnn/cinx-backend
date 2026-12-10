@@ -9,6 +9,7 @@ import com.cinx.learning.catalog.domain.CourseRepository;
 import com.cinx.learning.entitlement.application.SubscriptionFeatureAccess;
 import com.cinx.learning.enrollment.application.EnrollmentAccess;
 import com.cinx.learning.shared.domain.CourseMembershipRole;
+import com.cinx.learning.shared.domain.CourseStatus;
 import com.cinx.learning.shared.domain.CourseMembershipStatus;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,6 +28,8 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -135,6 +138,37 @@ class CourseAccessServiceTest {
         when(enrollmentAccess.isEntitled("user-1", "course-1")).thenReturn(false);
 
         assertThat(service.isEnrolled("user-1", "course-1")).isFalse();
+    }
+
+    @Test
+    void oneResolvedAccessReadsEachFactOnceAcrossTheRules() {
+        Course paid = Course.builder().id("course-1").instructorId("owner-1").status(CourseStatus.PUBLISHED)
+                .price(java.math.BigDecimal.TEN).build();
+        when(membershipRepository.findByCourseIdAndInstructorId("course-1", "user-1")).thenReturn(Optional.empty());
+        when(accessPolicyRepository.findById("course-1")).thenReturn(Optional.empty());
+        when(enrollmentAccess.hasActiveGrant("user-1", "course-1", NOW)).thenReturn(false);
+        when(enrollmentAccess.isEntitled("user-1", "course-1")).thenReturn(true);
+
+        CourseAccess access = service.accessOf("user-1", paid);
+
+        assertThat(access.canRead()).isTrue();
+        assertThat(access.isActiveMember()).isFalse();
+        assertThat(access.isEnrolled()).isTrue();
+        assertThat(access.hasSubscriptionAccess()).isFalse();
+        verify(membershipRepository, times(1)).findByCourseIdAndInstructorId("course-1", "user-1");
+        verify(accessPolicyRepository, times(1)).findById("course-1");
+        verify(enrollmentAccess, times(1)).hasActiveGrant("user-1", "course-1", NOW);
+        verify(enrollmentAccess, times(1)).isEntitled("user-1", "course-1");
+    }
+
+    @Test
+    void aPaidCourseIsClosedToAnAnonymousVisitorAndAFreeOneIsOpen() {
+        when(accessPolicyRepository.findById("course-1")).thenReturn(Optional.empty());
+        Course paid = Course.builder().id("course-1").status(CourseStatus.PUBLISHED).price(java.math.BigDecimal.TEN).build();
+        Course free = Course.builder().id("course-1").status(CourseStatus.PUBLISHED).price(java.math.BigDecimal.ZERO).build();
+
+        assertThat(service.accessOf(null, paid).canRead()).isFalse();
+        assertThat(service.accessOf(null, free).canRead()).isTrue();
     }
 
     private void member(String instructorId, CourseMembershipRole role, CourseMembershipStatus status) {

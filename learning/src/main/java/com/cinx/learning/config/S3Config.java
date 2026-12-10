@@ -9,6 +9,7 @@ import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3ClientBuilder;
+import software.amazon.awssdk.services.s3.S3Configuration;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 @Configuration
@@ -26,6 +27,10 @@ public class S3Config {
     @Value("${aws.s3.endpoint}")
     private String endpoint;
 
+    // Path-style URLs (http://host/bucket/key) for MinIO and other hosts without bucket subdomains.
+    @Value("${aws.s3.path-style:false}")
+    private boolean pathStyle;
+
     @Bean
     public S3Presigner s3Presigner() {
         if (accessKey.isEmpty() || secretKey.isEmpty()) {
@@ -39,6 +44,7 @@ public class S3Config {
                 .region(Region.of(region))
                 .endpointOverride(java.net.URI.create(endpoint))
                 .credentialsProvider(StaticCredentialsProvider.create(credentials))
+                .serviceConfiguration(S3Configuration.builder().pathStyleAccessEnabled(pathStyle).build())
                 .build();
     }
 
@@ -56,6 +62,8 @@ public class S3Config {
         if (!endpoint.isEmpty()) {
             builder.endpointOverride(java.net.URI.create(endpoint));
         }
+
+        builder.serviceConfiguration(S3Configuration.builder().pathStyleAccessEnabled(pathStyle).build());
 
         return builder.build();
     }

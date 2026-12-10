@@ -1,7 +1,7 @@
 package com.cinx.learning.catalog.infrastructure.messaging;
 
 import com.cinx.learning.catalog.domain.CourseEnrollmentEventRepository;
-import com.cinx.learning.catalog.application.ICourseService;
+import com.cinx.learning.catalog.application.ICourseCounterService;
 import com.cinx.learning.catalog.infrastructure.messaging.event.LearningEnrollmentGranted;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -16,7 +16,7 @@ class EnrollmentEventListenerTest {
     @Test
     void duplicateEnrollmentEventDoesNotIncreaseEnrollmentCount() {
         CourseEnrollmentEventRepository events = mock(CourseEnrollmentEventRepository.class);
-        ICourseService courses = mock(ICourseService.class);
+        ICourseCounterService courses = mock(ICourseCounterService.class);
         EnrollmentEventListener listener = new EnrollmentEventListener(events, courses);
         when(events.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("duplicate"));
 
@@ -28,7 +28,7 @@ class EnrollmentEventListenerTest {
     @Test
     void newEnrollmentEventIncreasesEnrollmentCountAfterDedupInsert() {
         CourseEnrollmentEventRepository events = mock(CourseEnrollmentEventRepository.class);
-        ICourseService courses = mock(ICourseService.class);
+        ICourseCounterService courses = mock(ICourseCounterService.class);
         EnrollmentEventListener listener = new EnrollmentEventListener(events, courses);
         when(events.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
 

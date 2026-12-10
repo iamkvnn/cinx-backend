@@ -3,11 +3,16 @@ package com.cinx.learning.catalog.infrastructure.messaging;
 import com.cinx.learning.catalog.application.CourseEvents;
 
 import com.cinx.learning.shared.infrastructure.messaging.OutboxEventPublisher;
+import com.cinx.learning.catalog.application.event.BrandTemplateImportRequestedEvent;
 import com.cinx.learning.catalog.application.event.CourseRecommendationEvent;
 import com.cinx.learning.catalog.application.event.CourseApprovalRequestedEvent;
 import com.cinx.learning.catalog.application.event.CourseCollaboratorInvitedEvent;
 import com.cinx.learning.catalog.application.event.CourseContentPublishedEvent;
+import com.cinx.learning.catalog.application.event.LessonBuildCancelRequestedEvent;
+import com.cinx.learning.catalog.application.event.LessonBuildFinishedEvent;
+import com.cinx.learning.catalog.application.event.LessonBuildRequestedEvent;
 import com.cinx.learning.catalog.application.event.LessonChangedEvent;
+import com.cinx.learning.catalog.application.event.LessonDeletedEvent;
 import com.cinx.learning.catalog.application.event.QuizSyncEvent;
 import com.cinx.learning.catalog.application.event.ScoringModeChangedEvent;
 import com.cinx.learning.catalog.application.event.SubtitleGenerateRequestedEvent;
@@ -150,5 +155,32 @@ public class CourseEventProducer implements CourseEvents {
                 "CourseTranscriptsChanged", DOMAIN_EXCHANGE,
                 "learning.course.transcripts.changed", event);
     }
-}
 
+    public void publishLessonBuildRequested(LessonBuildRequestedEvent event) {
+        outboxEventPublisher.enqueue(event.buildId(), "AiLessonBuild", event.buildId(), "LessonBuildRequested",
+                EXCHANGE, "learning.lesson.build.requested", event);
+    }
+
+    /** One per build and outcome: the event id is derived from both, so a redelivered result tells the author once. */
+    public void publishLessonBuildCancelRequested(LessonBuildCancelRequestedEvent event) {
+        outboxEventPublisher.enqueue(event.buildId() + ":cancel", "AiLessonBuild", event.buildId(),
+                "LessonBuildCancelRequested", EXCHANGE, "learning.lesson.build.cancel.requested", event);
+    }
+
+    public void publishLessonBuildFinished(LessonBuildFinishedEvent event) {
+        outboxEventPublisher.enqueue(event.buildId() + ":" + event.outcome(), "AiLessonBuild", event.buildId(),
+                "LessonBuildFinished", EXCHANGE, "learning.lesson.build.finished", event);
+    }
+
+    /** A random eventId: the outbox drops a repeated id, and the same lesson id can be deleted from several copies. */
+    public void publishLessonDeleted(LessonDeletedEvent event) {
+        outboxEventPublisher.enqueue(UUID.randomUUID().toString(), "Lesson", event.lessonId(), "LessonDeleted",
+                DOMAIN_EXCHANGE, "learning.lesson.deleted", event);
+    }
+
+    /** One import per template: the template id is the event id, so a retried request reads the file once. */
+    public void publishBrandTemplateImportRequested(BrandTemplateImportRequestedEvent event) {
+        outboxEventPublisher.enqueue(event.templateId(), "InstructorBrandTemplate", event.templateId(), "BrandTemplateImportRequested",
+                EXCHANGE, "learning.brand-template.import.requested", event);
+    }
+}

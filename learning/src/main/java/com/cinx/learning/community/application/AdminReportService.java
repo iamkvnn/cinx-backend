@@ -1,5 +1,6 @@
 package com.cinx.learning.community.application;
 
+import com.cinx.learning.shared.application.Text;
 import com.cinx.common.paging.PageQuery;
 import com.cinx.common.paging.PageResult;
 
@@ -41,13 +42,14 @@ public class AdminReportService implements IAdminReportService {
     private final CourseAnswerRepository answerRepository;
     private final UserSummaryDirectory userClient;
     private final IReviewService reviewService;
-    private final ICourseQnAService qnaService;
+    private final ICourseQuestionService questionService;
+    private final ICourseAnswerService answerService;
 
     @Override
     @Transactional(readOnly = true)
     public PageResult<AdminReportView> getReports(ReportType type, int page, int size, String query, String sort) {
         PageQuery pageable = new PageQuery(page, size, sort);
-        PageResult<Report> reports = reportRepository.search(type, normalizeQuery(query), pageable);
+        PageResult<Report> reports = reportRepository.search(type, Text.trimToNull(query), pageable);
 
         ReportContext context = buildReportContext(reports.content());
         return reports.map(report -> toAdminReportResponse(report, context));
@@ -67,8 +69,8 @@ public class AdminReportService implements IAdminReportService {
 
         switch (report.getType()) {
             case REVIEW -> reviewService.deleteReviewByAdmin(report.getRefId());
-            case QUESTION -> qnaService.deleteQuestionByAdmin(report.getRefId());
-            case ANSWER -> qnaService.deleteAnswerByAdmin(report.getRefId());
+            case QUESTION -> questionService.deleteQuestionByAdmin(report.getRefId());
+            case ANSWER -> answerService.deleteAnswerByAdmin(report.getRefId());
         }
     }
 
@@ -134,23 +136,7 @@ public class AdminReportService implements IAdminReportService {
         questions.stream().map(CourseQuestion::getUserId).filter(Objects::nonNull).forEach(userIds::add);
         answers.stream().map(CourseAnswer::getUserId).filter(Objects::nonNull).forEach(userIds::add);
 
-        List<String> distinctUserIds = userIds.stream().distinct().toList();
-        if (distinctUserIds.isEmpty()) {
-            return Collections.emptyMap();
-        }
-
-        try {
-            com.cinx.common.dto.ApiResponse<List<UserSummaryView>> response = userClient.getUsersByIds(distinctUserIds);
-            if (response == null || !response.success() || response.data() == null) {
-                return Collections.emptyMap();
-            }
-            return response.data().stream()
-                    .filter(user -> user.userId() != null)
-                    .collect(Collectors.toMap(UserSummaryView::userId, Function.identity(), (first, second) -> first));
-        } catch (Exception ex) {
-            log.warn("Failed to fetch admin report user summaries", ex);
-            return Collections.emptyMap();
-        }
+        return UserSummaryDirectory.bestEffort(userClient, userIds, "admin report");
     }
 
     private AdminReportView toAdminReportResponse(Report report, ReportContext context) {
@@ -254,12 +240,5 @@ public class AdminReportService implements IAdminReportService {
             Map<String, CourseQuestion> questionsById,
             Map<String, CourseAnswer> answersById,
             Map<String, UserSummaryView> usersById) {
-    }
-
-    private String normalizeQuery(String query) {
-        if (query == null || query.isBlank()) {
-            return null;
-        }
-        return query.trim();
     }
 }

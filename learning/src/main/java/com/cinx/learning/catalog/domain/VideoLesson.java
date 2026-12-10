@@ -20,4 +20,6 @@ public class VideoLesson {
     private Long fileSize;
     private Integer duration;
     private String status;
+    /** An AI build is the lesson's video; cleared when the instructor uploads their own. */
+    private boolean aiAssisted;
 }

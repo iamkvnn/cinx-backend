@@ -171,6 +171,66 @@ class LearningNotificationListenerTest {
     }
 
     @Test
+    void aReadyLessonBuildTellsTheAuthorInTheAppOnly() throws Exception {
+        listener.handleGenericLearningEvent(lessonBuildPayload("SLIDES", "READY"), channel, 17L, "lesson-build:b-1:READY", "learning.lesson.build.finished");
+
+        ArgumentCaptor<NotificationContext> captor = ArgumentCaptor.forClass(NotificationContext.class);
+        verify(dispatchService).dispatch(captor.capture());
+        NotificationContext context = captor.getValue();
+        assertThat(context.channels()).containsExactly("IN_APP");
+        assertThat(userIds(context)).containsExactly("author-1");
+        assertThat(context.inAppPayload())
+                .containsEntry("type", "AI_LESSON_BUILD_READY")
+                .containsEntry("actionUrl", "/instructor/courses/c1/edit?lesson=l1&ai=open");
+        verify(idempotencyService).markSuccess("lesson-build:b-1:READY");
+        verify(channel).basicAck(17L, false);
+    }
+
+    @Test
+    void aFailedLessonBuildMapsToTheFailedType() throws Exception {
+        listener.handleGenericLearningEvent(lessonBuildPayload("VIDEO", "FAILED"), channel, 18L, "lesson-build:b-1:FAILED", "LessonBuildFinished");
+
+        ArgumentCaptor<NotificationContext> captor = ArgumentCaptor.forClass(NotificationContext.class);
+        verify(dispatchService).dispatch(captor.capture());
+        assertThat(captor.getValue().inAppPayload()).containsEntry("type", "AI_LESSON_BUILD_FAILED");
+        verify(channel).basicAck(18L, false);
+    }
+
+    @Test
+    void aRedeliveredLessonBuildEventIsANoOp() throws Exception {
+        when(idempotencyService.isProcessed("lesson-build:b-1:READY")).thenReturn(true);
+
+        listener.handleGenericLearningEvent(lessonBuildPayload("VIDEO", "READY"), channel, 19L, "lesson-build:b-1:READY", "learning.lesson.build.finished");
+
+        verify(dispatchService, never()).dispatch(org.mockito.ArgumentMatchers.any());
+        verify(channel).basicAck(19L, false);
+    }
+
+    @Test
+    void aLessonBuildWithoutARecipientIsRejected() throws Exception {
+        Map<String, Object> payload = lessonBuildPayload("VIDEO", "READY");
+        payload.remove("recipientUserId");
+
+        listener.handleGenericLearningEvent(payload, channel, 22L, "lesson-build:b-1:READY", "learning.lesson.build.finished");
+
+        verify(dispatchService, never()).dispatch(org.mockito.ArgumentMatchers.any());
+        verify(channel).basicNack(22L, false, false);
+    }
+
+    private Map<String, Object> lessonBuildPayload(String kind, String outcome) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("buildId", "b-1");
+        payload.put("courseId", "c1");
+        payload.put("lessonId", "l1");
+        payload.put("lessonTitle", "Vòng lặp");
+        payload.put("courseTitle", "Java");
+        payload.put("kind", kind);
+        payload.put("outcome", outcome);
+        payload.put("recipientUserId", "author-1");
+        return payload;
+    }
+
+    @Test
     void aLabMachineReadyAfterTheQueueReachesTheLearnerWithTheLessonLink() throws Exception {
         Map<String, Object> payload = new LinkedHashMap<>(Map.of("userId", "u1", "sessionId", "s1", "lessonId", "l1", "courseId", "c1",
                 "lessonTitle", "Lab nginx"));

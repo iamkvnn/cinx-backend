@@ -49,11 +49,13 @@ public class SubtitleJobEventListener {
                             event.wordConfidenceFileUrl(),
                             event.quality() == null || event.quality().isNull() ? null : event.quality().toString()
                     ));
+                    subtitleJobService.finishMinutes(event.jobId(), event.durationSeconds());
                 }
                 case "ai.subtitle.job.failed" -> {
                     SubtitleJobFailedEvent event = objectMapper.readValue(body, SubtitleJobFailedEvent.class);
                     log.info("Received subtitle AI failed event jobId={} errorCode={}", event.jobId(), event.errorCode());
                     subtitleJobService.markFailed(event.jobId(), event.errorCode(), event.errorMessage());
+                    subtitleJobService.finishMinutes(event.jobId(), null);
                 }
                 default -> log.warn("Ignored unsupported subtitle AI routing key: {}", routingKey);
             }

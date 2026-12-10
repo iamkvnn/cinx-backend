@@ -16,5 +16,11 @@ public interface CommerceSubscriptionRepository {
     Optional<CommerceSubscription> findByProviderRef(String provider, String providerAccountKey, String providerSubscriptionRef);
 
     /** Stores the subscription and writes it out at once. */
+    /** The plan versions some subject's current subscription is on */
+    List<String> findCurrentPlanVersionIds();
+
+    /** Every subject's current subscription on this plan version */
+    List<CommerceSubscription> findCurrentOnPlanVersion(String planVersionId);
+
     CommerceSubscription save(CommerceSubscription subscription);
 }

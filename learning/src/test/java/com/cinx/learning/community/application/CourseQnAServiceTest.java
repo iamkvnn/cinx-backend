@@ -21,10 +21,10 @@ import com.cinx.learning.community.domain.QuestionUpvoteRepository;
 import com.cinx.learning.community.domain.ReportRepository;
 import com.cinx.learning.shared.application.LearningAuthorizationService;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -64,8 +64,20 @@ class CourseQnAServiceTest {
     @Mock
     private CourseQnAEvents eventPublisher;
 
-    @InjectMocks
-    private CourseQnAService service;
+    private CourseQuestionService questions;
+    private CourseAnswerService answers;
+
+    @BeforeEach
+    void setUp() {
+        QnAViews views = new QnAViews(questionUpvoteRepository, answerUpvoteRepository, answerRepository,
+                answerHelpfulMarkRepository, mapper, userClient);
+        AnswerRemoval removal = new AnswerRemoval(answerRepository, answerUpvoteRepository, answerHelpfulMarkRepository,
+                reportRepository);
+        questions = new CourseQuestionService(questionRepository, questionUpvoteRepository, reportRepository, mapper,
+                authorizationService, eventPublisher, views, removal);
+        answers = new CourseAnswerService(questionRepository, answerRepository, answerUpvoteRepository,
+                answerHelpfulMarkRepository, reportRepository, mapper, authorizationService, eventPublisher, views, removal);
+    }
 
     @Test
     void markAnswerHelpfulStoresOnlyOneMarkForTheCurrentUser() {
@@ -75,8 +87,8 @@ class CourseQnAServiceTest {
         when(answerHelpfulMarkRepository.existsByAnswerIdAndUserId("answer-1", "user-1"))
                 .thenReturn(false, true);
 
-        service.markAnswerHelpful("user-1", "answer-1");
-        service.markAnswerHelpful("user-1", "answer-1");
+        answers.markAnswerHelpful("user-1", "answer-1");
+        answers.markAnswerHelpful("user-1", "answer-1");
 
         ArgumentCaptor<AnswerHelpfulMark> captor = ArgumentCaptor.forClass(AnswerHelpfulMark.class);
         verify(answerHelpfulMarkRepository).save(captor.capture());
@@ -92,8 +104,8 @@ class CourseQnAServiceTest {
         participates("user-2");
         when(answerHelpfulMarkRepository.existsByAnswerIdAndUserId(any(), any())).thenReturn(false);
 
-        service.markAnswerHelpful("user-1", "answer-1");
-        service.markAnswerHelpful("user-2", "answer-1");
+        answers.markAnswerHelpful("user-1", "answer-1");
+        answers.markAnswerHelpful("user-2", "answer-1");
 
         verify(answerHelpfulMarkRepository, org.mockito.Mockito.times(2)).save(any(AnswerHelpfulMark.class));
     }
@@ -102,7 +114,7 @@ class CourseQnAServiceTest {
     void markAnswerHelpfulRejectsUnknownAnswer() {
         when(answerRepository.findById("missing")).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.markAnswerHelpful("user-1", "missing"))
+        assertThatThrownBy(() -> answers.markAnswerHelpful("user-1", "missing"))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("Answer not found");
         verify(answerHelpfulMarkRepository, never()).save(any());
@@ -113,8 +125,8 @@ class CourseQnAServiceTest {
         when(answerRepository.findById("answer-1")).thenReturn(Optional.of(answer("answer-1", null)));
         participates("user-1");
 
-        service.unmarkAnswerHelpful("user-1", "answer-1");
-        service.unmarkAnswerHelpful("user-1", "answer-1");
+        answers.unmarkAnswerHelpful("user-1", "answer-1");
+        answers.unmarkAnswerHelpful("user-1", "answer-1");
 
         verify(answerHelpfulMarkRepository, org.mockito.Mockito.times(2))
                 .deleteByAnswerIdAndUserId("answer-1", "user-1");
@@ -130,11 +142,10 @@ class CourseQnAServiceTest {
         when(answerHelpfulMarkRepository.findAnswerIdsByUserIdAndAnswerIdIn("user-1", List.of("answer-1")))
                 .thenReturn(List.of("answer-1"));
         when(mapper.toDto(answer)).thenReturn(dto);
-        when(answerUpvoteRepository.existsByAnswerIdAndUserId("answer-1", "user-1"))
-                .thenReturn(false);
-        when(answerRepository.countByParentAnswerId("answer-1")).thenReturn(0);
+        when(answerUpvoteRepository.findAnswerIdsByUserIdAndAnswerIdIn("user-1", List.of("answer-1"))).thenReturn(List.of());
+        when(answerRepository.countByParentAnswerIdIn(List.of("answer-1"))).thenReturn(java.util.Map.of());
 
-        PageResult<AnswerView> result = service.getAnswersForQuestion("question-1", "user-1", 1, 10, null);
+        PageResult<AnswerView> result = answers.getAnswersForQuestion("question-1", "user-1", 1, 10, null);
 
         assertThat(result.content()).singleElement()
                 .extracting(AnswerView::getMarkedHelpfulByCurrentUser)
@@ -153,11 +164,10 @@ class CourseQnAServiceTest {
         when(answerHelpfulMarkRepository.findAnswerIdsByUserIdAndAnswerIdIn("user-1", List.of("reply-1")))
                 .thenReturn(List.of("reply-1"));
         when(mapper.toDto(reply)).thenReturn(dto);
-        when(answerUpvoteRepository.existsByAnswerIdAndUserId("reply-1", "user-1"))
-                .thenReturn(false);
-        when(answerRepository.countByParentAnswerId("reply-1")).thenReturn(0);
+        when(answerUpvoteRepository.findAnswerIdsByUserIdAndAnswerIdIn("user-1", List.of("reply-1"))).thenReturn(List.of());
+        when(answerRepository.countByParentAnswerIdIn(List.of("reply-1"))).thenReturn(java.util.Map.of());
 
-        PageResult<AnswerView> result = service.getReplies("answer-1", "user-1", 1, 10, null);
+        PageResult<AnswerView> result = answers.getReplies("answer-1", "user-1", 1, 10, null);
 
         assertThat(result.content()).singleElement()
                 .extracting(AnswerView::getMarkedHelpfulByCurrentUser)
@@ -169,13 +179,14 @@ class CourseQnAServiceTest {
         CourseAnswer answer = answer("answer-1", null);
         CourseAnswer reply = answer("reply-1", "answer-1");
         when(answerRepository.findById("answer-1")).thenReturn(Optional.of(answer));
-        when(answerRepository.findByParentAnswerId("answer-1")).thenReturn(List.of(reply));
-        when(answerRepository.findByParentAnswerId("reply-1")).thenReturn(List.of());
+        when(answerRepository.findByParentAnswerIdIn(List.of("answer-1"))).thenReturn(List.of(reply));
+        when(answerRepository.findByParentAnswerIdIn(List.of("reply-1"))).thenReturn(List.of());
 
-        service.deleteAnswerByAdmin("answer-1");
+        answers.deleteAnswerByAdmin("answer-1");
 
         verify(answerHelpfulMarkRepository).deleteByAnswerIdIn(List.of("answer-1", "reply-1"));
         verify(answerUpvoteRepository).deleteByAnswerIdIn(List.of("answer-1", "reply-1"));
+        verify(reportRepository).deleteByRefIdInAndType(List.of("answer-1", "reply-1"), com.cinx.learning.community.domain.ReportType.ANSWER);
     }
 
     @Test
@@ -186,7 +197,7 @@ class CourseQnAServiceTest {
         when(questionRepository.findById("question-1")).thenReturn(Optional.of(question));
         when(answerRepository.findByQuestionId("question-1")).thenReturn(List.of(answer));
 
-        service.deleteQuestionByAdmin("question-1");
+        questions.deleteQuestionByAdmin("question-1");
 
         verify(answerHelpfulMarkRepository).deleteByAnswerIdIn(List.of("answer-1"));
     }
@@ -209,8 +220,8 @@ class CourseQnAServiceTest {
         CreateAnswerCommand undeclared = new CreateAnswerCommand();
         undeclared.setContent("Use a cache.");
 
-        service.createAnswer("instructor-1", "question-1", declared);
-        service.createAnswer("instructor-1", "question-1", undeclared);
+        answers.createAnswer("instructor-1", "question-1", declared);
+        answers.createAnswer("instructor-1", "question-1", undeclared);
 
         ArgumentCaptor<CourseAnswer> saved = ArgumentCaptor.forClass(CourseAnswer.class);
         verify(answerRepository, times(2)).save(saved.capture());
@@ -218,14 +229,52 @@ class CourseQnAServiceTest {
     }
 
     @Test
+    void answeringSeveralQuestionsChecksTheCourseAndTheAuthorsOnce() {
+        CourseQuestion first = new CourseQuestion();
+        first.setId("q-1");
+        first.setCourseId("course-1");
+        CourseQuestion second = new CourseQuestion();
+        second.setId("q-2");
+        second.setCourseId("course-1");
+        when(authorizationService.canParticipateInCourse("instructor-1", "course-1")).thenReturn(true);
+        when(authorizationService.isCourseInstructor("course-1", "instructor-1")).thenReturn(true);
+        when(mapper.toModel(any(CreateAnswerCommand.class))).thenAnswer(invocation -> new CourseAnswer());
+        java.util.concurrent.atomic.AtomicInteger ids = new java.util.concurrent.atomic.AtomicInteger();
+        when(answerRepository.save(any(CourseAnswer.class))).thenAnswer(invocation -> {
+            CourseAnswer saved = invocation.getArgument(0);
+            saved.setId("a-" + ids.incrementAndGet());
+            return saved;
+        });
+        when(mapper.toDto(any(CourseAnswer.class))).thenAnswer(invocation -> {
+            AnswerView view = new AnswerView();
+            view.setId(((CourseAnswer) invocation.getArgument(0)).getId());
+            view.setUserId("instructor-1");
+            return view;
+        });
+        when(answerRepository.countByParentAnswerIdIn(any())).thenReturn(java.util.Map.of());
+
+        List<AnswerView> created = answers.createAnswers("instructor-1", List.of(first, second), "Use a cache.", true);
+
+        assertThat(created).extracting(AnswerView::getId).containsExactly("a-1", "a-2");
+        verify(authorizationService, times(1)).canParticipateInCourse("instructor-1", "course-1");
+        verify(authorizationService, times(1)).isCourseInstructor("course-1", "instructor-1");
+        verify(userClient, times(1)).getUsersByIds(any());
+        verify(eventPublisher, times(2)).publishAnswerCreatedEvent(any());
+        ArgumentCaptor<CourseAnswer> saved = ArgumentCaptor.forClass(CourseAnswer.class);
+        verify(answerRepository, times(2)).save(saved.capture());
+        assertThat(saved.getAllValues()).extracting(CourseAnswer::getAiAssisted).containsExactly(true, true);
+        assertThat(saved.getAllValues()).extracting(CourseAnswer::getIsInstructorAnswer).containsExactly(true, true);
+    }
+
+    @Test
     void outsiderCannotReadTheCourseQnA() {
         stubQuestionAndAnswer();
 
-        assertNotEnrolled(() -> service.getQuestionsByCourse("course-1", null, "outsider", 1, 10, null, null, false));
-        assertNotEnrolled(() -> service.findSimilarQuestions("course-1", null, "range(5) thiếu số 5", "outsider"));
-        assertNotEnrolled(() -> service.getQuestionById("question-1", "outsider"));
-        assertNotEnrolled(() -> service.getAnswersForQuestion("question-1", "outsider", 1, 10, null));
-        assertNotEnrolled(() -> service.getReplies("answer-1", "outsider", 1, 10, null));
+        assertNotEnrolled(() -> questions.getQuestionsByCourse("course-1", null, "outsider", 1, 10, null, null, false));
+        assertNotEnrolled(() -> questions.findSimilarQuestions("course-1", null, "range(5) thiếu số 5", "outsider"));
+        assertNotEnrolled(() -> questions.getQuestionById("question-1", "outsider"));
+        assertNotEnrolled(() -> answers.getAnswersForQuestion("question-1", "outsider", 1, 10, null));
+        assertNotEnrolled(() -> answers.getReplies("answer-1", "outsider", 1, 10, null));
 
         verify(questionRepository, never()).search(any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any());
         verify(questionRepository, never()).findSimilar(any(), any(), any(), org.mockito.ArgumentMatchers.anyDouble(),
@@ -243,14 +292,14 @@ class CourseQnAServiceTest {
         CreateQnAReportCommand report = new CreateQnAReportCommand();
         report.setReason("spam");
 
-        assertNotEnrolled(() -> service.createQuestion("outsider", question));
-        assertNotEnrolled(() -> service.createAnswer("outsider", "question-1", answer));
-        assertNotEnrolled(() -> service.upvoteQuestion("outsider", "question-1"));
-        assertNotEnrolled(() -> service.upvoteAnswer("outsider", "answer-1"));
-        assertNotEnrolled(() -> service.reportQuestion("outsider", "question-1", report));
-        assertNotEnrolled(() -> service.reportAnswer("outsider", "answer-1", report));
-        assertNotEnrolled(() -> service.markAnswerHelpful("outsider", "answer-1"));
-        assertNotEnrolled(() -> service.unmarkAnswerHelpful("outsider", "answer-1"));
+        assertNotEnrolled(() -> questions.createQuestion("outsider", question));
+        assertNotEnrolled(() -> answers.createAnswer("outsider", "question-1", answer));
+        assertNotEnrolled(() -> questions.upvoteQuestion("outsider", "question-1"));
+        assertNotEnrolled(() -> answers.upvoteAnswer("outsider", "answer-1"));
+        assertNotEnrolled(() -> questions.reportQuestion("outsider", "question-1", report));
+        assertNotEnrolled(() -> answers.reportAnswer("outsider", "answer-1", report));
+        assertNotEnrolled(() -> answers.markAnswerHelpful("outsider", "answer-1"));
+        assertNotEnrolled(() -> answers.unmarkAnswerHelpful("outsider", "answer-1"));
 
         verify(questionRepository, never()).save(any());
         verify(answerRepository, never()).save(any());
@@ -267,7 +316,7 @@ class CourseQnAServiceTest {
         CreateAnswerCommand command = new CreateAnswerCommand();
         command.setContent("Look at 01:20.");
 
-        service.createAnswer("editor-1", "question-1", command);
+        answers.createAnswer("editor-1", "question-1", command);
 
         ArgumentCaptor<CourseAnswer> saved = ArgumentCaptor.forClass(CourseAnswer.class);
         verify(answerRepository).save(saved.capture());

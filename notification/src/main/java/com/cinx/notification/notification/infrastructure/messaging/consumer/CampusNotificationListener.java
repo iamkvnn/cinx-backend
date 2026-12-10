@@ -16,6 +16,9 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 
+import static com.cinx.notification.notification.infrastructure.messaging.consumer.AckingConsumer.Outcome.PROCESSED;
+import static com.cinx.notification.notification.infrastructure.messaging.consumer.AckingConsumer.Outcome.IGNORED;
+
 /**
  * Campus events for learners: a new event in an instructor's zone, a reminder 15 minutes before one they rang the bell
  * on, its cancellation, and a reply to their thread on a zone's or club's board. The campus already chose the
@@ -37,27 +40,18 @@ public class CampusNotificationListener {
                        @Header(value = AmqpHeaders.RECEIVED_ROUTING_KEY, required = false) String routingKey) {
         log.info("Received {} for eventId={}, recipients={}", routingKey, event.getEventId(),
                 event.getRecipientIds() == null ? 0 : event.getRecipientIds().size());
-        try {
-            if (idempotencyService.isProcessed(messageId)) {
-                channel.basicAck(tag, false);
-                return;
-            }
+        AckingConsumer.consume(idempotencyService, channel, tag, messageId, "campus event notification", () -> {
             List<String> recipients = event.getRecipientIds() == null ? List.of()
                     : event.getRecipientIds().stream().filter(id -> id != null && !id.isBlank()).distinct().toList();
             NotificationContext ctx = recipients.isEmpty() ? null : context(routingKey, event, recipients);
             if (ctx == null) {
                 log.warn("Ignoring campus notification routingKey={} eventId={} without recipients or of an unknown kind",
                         routingKey, event.getEventId());
-                channel.basicAck(tag, false);
-                return;
+                return IGNORED;
             }
             dispatchService.dispatch(ctx);
-            idempotencyService.markSuccess(messageId);
-            channel.basicAck(tag, false);
-        } catch (Exception e) {
-            log.error("Error processing campus event notification", e);
-            nack(channel, tag);
-        }
+            return PROCESSED;
+        });
     }
 
     /**
@@ -95,11 +89,4 @@ public class CampusNotificationListener {
                 .build();
     }
 
-    private void nack(Channel channel, long tag) {
-        try {
-            channel.basicNack(tag, false, false);
-        } catch (Exception ex) {
-            log.error("Error nacking message", ex);
-        }
-    }
 }

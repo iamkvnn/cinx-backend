@@ -22,9 +22,9 @@ import com.cinx.learning.catalog.domain.VideoQuestionRepository;
 
 import com.cinx.common.exception.ConflictException;
 import com.cinx.common.exception.ErrorCode;
-import com.cinx.common.exception.NotFoundException;
 import com.cinx.learning.shared.domain.CoursePublishStatus;
 import com.cinx.learning.shared.domain.CourseStatus;
+import com.cinx.learning.catalog.application.event.LessonDeletedEvent;
 import com.cinx.learning.catalog.domain.AssignmentAttachment;
 import com.cinx.learning.catalog.domain.Course;
 import com.cinx.learning.catalog.domain.CourseImage;
@@ -41,8 +41,10 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -71,12 +73,12 @@ public class CourseDeletionService implements ICourseDeletionService {
     private final ICourseAccessService courseAccessService;
     private final ObjectStorage s3Service;
     private final List<CourseDeletionHook> deletionHooks;
+    private final CourseEvents courseEvents;
 
     @Override
     @Transactional
     public void deleteDraftCourse(String currentUserId, String courseId) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
+        Course course = Courses.require(courseRepository, courseId);
         courseAccessService.ensureCanArchiveCourse(currentUserId, course);
         ensureDeletable(course);
 
@@ -87,7 +89,11 @@ public class CourseDeletionService implements ICourseDeletionService {
                                 .flatMap(draft -> sectionRepository.findDraftByDraft(draft.getId()).stream()))
                 .toList();
         Set<String> stableIds = new LinkedHashSet<>();
-        sections.forEach(section -> section.getLessons().stream().map(Lesson::getStableId).forEach(stableIds::add));
+        Map<String, String> lessonTypes = new LinkedHashMap<>();
+        sections.forEach(section -> section.getLessons().forEach(lesson -> {
+            stableIds.add(lesson.getStableId());
+            lessonTypes.putIfAbsent(lesson.getStableId(), lesson.getLessonType() == null ? null : lesson.getLessonType().name());
+        }));
 
         // features that keep data about the course or its lessons remove it first
         deletionHooks.forEach(hook -> hook.onCourseDeleted(courseId, stableIds));
@@ -107,6 +113,7 @@ public class CourseDeletionService implements ICourseDeletionService {
         courseDraftRepository.findByCourse(courseId).ifPresent(courseDraftRepository::delete);
         courseRepository.delete(course);
 
+        lessonTypes.forEach((stableId, type) -> courseEvents.publishLessonDeleted(new LessonDeletedEvent(courseId, stableId, type)));
         deleteFilesAfterCommit(courseId, fileKeys);
     }
 

@@ -48,6 +48,30 @@ public class RabbitMQConfig {
     }
 
     @Bean
+    public Queue campusActivityQueue() {
+        return QueueBuilder.durable("learning.campus-activity.queue")
+                .withArgument("x-dead-letter-exchange", "dlx.exchange")
+                .withArgument("x-dead-letter-routing-key", "learning.campus-activity.dead")
+                .build();
+    }
+
+    @Bean
+    public Queue campusActivityDeadLetterQueue() {
+        return QueueBuilder.durable("learning.campus-activity.dead.queue").build();
+    }
+
+    @Bean
+    public Binding campusActivityBinding() {
+        return BindingBuilder.bind(campusActivityQueue()).to(domainEventsExchange()).with("campus.activity.completed");
+    }
+
+    @Bean
+    public Binding campusActivityDeadLetterBinding() {
+        return BindingBuilder.bind(campusActivityDeadLetterQueue()).to(deadLetterExchange())
+                .with("learning.campus-activity.dead");
+    }
+
+    @Bean
     public Queue catalogEnrollmentGrantedQueue() {
         return QueueBuilder.durable("learning.catalog-enrollment-granted.queue")
                 .withArgument("x-dead-letter-exchange", "dlx.exchange")
@@ -221,5 +245,115 @@ public class RabbitMQConfig {
                 .to(deadLetterExchange())
                 .with("learning.quiz.scoring-mode-change.dead");
     }
-}
 
+    // render.lesson.build.* (LessonBuildProgress, LessonBuildCompleted, LessonBuildFailed v1): an AI lesson build's progress and result
+    @Bean
+    public Queue renderBuildQueue() {
+        return QueueBuilder.durable("learning.render-build.queue")
+                .withArgument("x-dead-letter-exchange", "dlx.exchange")
+                .withArgument("x-dead-letter-routing-key", "learning.render-build.dlq")
+                .build();
+    }
+
+    @Bean
+    public Queue renderBuildDeadLetterQueue() {
+        return QueueBuilder.durable("learning.render-build.dlq").build();
+    }
+
+    @Bean
+    public Binding renderBuildProgressBinding() {
+        return BindingBuilder.bind(renderBuildQueue()).to(domainEventsExchange()).with("render.lesson.build.progress");
+    }
+
+    @Bean
+    public Binding renderBuildCompletedBinding() {
+        return BindingBuilder.bind(renderBuildQueue()).to(domainEventsExchange()).with("render.lesson.build.completed");
+    }
+
+    @Bean
+    public Binding renderBuildFailedBinding() {
+        return BindingBuilder.bind(renderBuildQueue()).to(domainEventsExchange()).with("render.lesson.build.failed");
+    }
+
+    @Bean
+    public Binding renderBuildDeadLetterBinding() {
+        return BindingBuilder.bind(renderBuildDeadLetterQueue()).to(deadLetterExchange()).with("learning.render-build.dlq");
+    }
+
+    // render.brand-template.import.* (BrandTemplateImportCompleted and BrandTemplateImportFailed v1): what the worker read from a template
+    @Bean
+    public Queue brandTemplateQueue() {
+        return QueueBuilder.durable("learning.brand-template.queue")
+                .withArgument("x-dead-letter-exchange", "dlx.exchange")
+                .withArgument("x-dead-letter-routing-key", "learning.brand-template.dlq")
+                .build();
+    }
+
+    @Bean
+    public Queue brandTemplateDeadLetterQueue() {
+        return QueueBuilder.durable("learning.brand-template.dlq").build();
+    }
+
+    @Bean
+    public Binding brandTemplateCompletedBinding() {
+        return BindingBuilder.bind(brandTemplateQueue()).to(domainEventsExchange()).with("render.brand-template.import.completed");
+    }
+
+    @Bean
+    public Binding brandTemplateFailedBinding() {
+        return BindingBuilder.bind(brandTemplateQueue()).to(domainEventsExchange()).with("render.brand-template.import.failed");
+    }
+
+    @Bean
+    public Binding brandTemplateDeadLetterBinding() {
+        return BindingBuilder.bind(brandTemplateDeadLetterQueue()).to(deadLetterExchange()).with("learning.brand-template.dlq");
+    }
+
+    // runner.lab.run.completed (LabRunCompleted v1): every lab attempt's result, checks included
+    @Bean
+    public Queue labRunQueue() {
+        return QueueBuilder.durable("learning.lab-run.queue")
+                .withArgument("x-dead-letter-exchange", "dlx.exchange")
+                .withArgument("x-dead-letter-routing-key", "learning.lab-run.dlq")
+                .build();
+    }
+
+    @Bean
+    public Queue labRunDeadLetterQueue() {
+        return QueueBuilder.durable("learning.lab-run.dlq").build();
+    }
+
+    @Bean
+    public Binding labRunBinding() {
+        return BindingBuilder.bind(labRunQueue()).to(domainEventsExchange()).with("runner.lab.run.completed");
+    }
+
+    @Bean
+    public Binding labRunDeadLetterBinding() {
+        return BindingBuilder.bind(labRunDeadLetterQueue()).to(deadLetterExchange()).with("learning.lab-run.dlq");
+    }
+
+    // runner.lab.session.updated (LabSessionUpdated v1): a machine's state as the runner sees it
+    @Bean
+    public Queue labSessionQueue() {
+        return QueueBuilder.durable("learning.lab-session.queue")
+                .withArgument("x-dead-letter-exchange", "dlx.exchange")
+                .withArgument("x-dead-letter-routing-key", "learning.lab-session.dlq")
+                .build();
+    }
+
+    @Bean
+    public Queue labSessionDeadLetterQueue() {
+        return QueueBuilder.durable("learning.lab-session.dlq").build();
+    }
+
+    @Bean
+    public Binding labSessionBinding() {
+        return BindingBuilder.bind(labSessionQueue()).to(domainEventsExchange()).with("runner.lab.session.updated");
+    }
+
+    @Bean
+    public Binding labSessionDeadLetterBinding() {
+        return BindingBuilder.bind(labSessionDeadLetterQueue()).to(deadLetterExchange()).with("learning.lab-session.dlq");
+    }
+}

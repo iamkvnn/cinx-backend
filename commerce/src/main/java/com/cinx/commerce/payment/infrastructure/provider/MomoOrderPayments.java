@@ -72,7 +72,7 @@ public class MomoOrderPayments implements OrderPaymentProvider {
     public CreatedPayment create(PaymentRequest request) {
         String amount = request.amount().toBigIntegerExact().toString();
         String orderInfo = "Thanh toan don hang " + request.orderId();
-        String redirectUrl = frontendBaseUrl + "/orders/" + request.orderId();
+        String redirectUrl = request.client().returnUrl(frontendBaseUrl, request.orderId(), "/orders/" + request.orderId());
         String ipnUrl = publicBaseUrl + "/api/v1/payments/webhooks/momo";
         // a new orderId and requestId per attempt: MoMo refuses to reuse either (result codes 40 and 41)
         String signed = "accessKey=" + accessKey + "&amount=" + amount + "&extraData=&ipnUrl=" + ipnUrl

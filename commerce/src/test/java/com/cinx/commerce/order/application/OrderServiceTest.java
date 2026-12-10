@@ -28,6 +28,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -38,6 +39,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -53,6 +55,7 @@ class OrderServiceTest {
     @Mock OrderRepository orders;
     @Mock CartContents cart;
     @Mock SellableCourses courses;
+    final Map<String, SellableCourseView> catalog = new HashMap<>();
     @Mock VoucherCheckout vouchers;
     @Mock DomainEvents events;
     OrderService service;
@@ -151,11 +154,23 @@ class OrderServiceTest {
     @Test
     void aCourseThatStoppedSellingBlocksTheCheckout() {
         givenCart("c1");
-        when(courses.findSellable("c1")).thenReturn(Optional.empty());
+        when(courses.findAllByIds(List.of("c1"))).thenReturn(Map.of());
 
         assertThatThrownBy(() -> service.checkout("user-1", "key-1", null)).isInstanceOf(BadRequestException.class);
         verify(orders, never()).save(any());
         verify(cart, never()).clear(any());
+    }
+
+    @Test
+    void aCourseThatIsOffSaleBlocksTheCheckoutAndTheCoursesAreReadInOneBatch() {
+        givenCart("c1", "c2");
+        when(courses.findAllByIds(List.of("c1", "c2"))).thenReturn(Map.of(
+                "c1", new SellableCourseView("c1", "T1", new BigDecimal("10"), "cat", "i1", true),
+                "c2", new SellableCourseView("c2", "T2", new BigDecimal("10"), "cat", "i2", false)));
+
+        assertThatThrownBy(() -> service.checkout("user-1", "key-1", null)).isInstanceOf(BadRequestException.class);
+        verify(courses, never()).findSellable(any());
+        verify(orders, never()).save(any());
     }
 
     @Test
@@ -255,11 +270,26 @@ class OrderServiceTest {
         assertThat(service.findByIdAny("o1").id()).isEqualTo("o1");
     }
 
+    @Test
+    void theOrderListIsOnePageWithItsTotals() {
+        CommerceOrder order = CommerceOrder.builder().id("o1").userId("user-1").status(OrderStatus.PAID).items(List.of()).build();
+        com.cinx.common.paging.PageQuery second = new com.cinx.common.paging.PageQuery(2, 20, null);
+        when(orders.findAllByUserId("user-1", second))
+                .thenReturn(new com.cinx.common.paging.PageResult<>(List.of(order), 2, 20, 21));
+
+        com.cinx.common.paging.PageResult<OrderView> page = service.findAll("user-1", second);
+
+        assertThat(page.content()).extracting(OrderView::id).containsExactly("o1");
+        assertThat(page.totalElements()).isEqualTo(21);
+        assertThat(page.totalPages()).isEqualTo(2);
+    }
+
     private void givenCart(String... courseIds) {
         when(cart.courseIdsOf("user-1")).thenReturn(List.of(courseIds));
     }
 
     private void givenCourse(String id, String price, String instructor) {
-        when(courses.findSellable(id)).thenReturn(Optional.of(new SellableCourseView(id, "Title " + id, new BigDecimal(price), "cat", instructor, true)));
+        catalog.put(id, new SellableCourseView(id, "Title " + id, new BigDecimal(price), "cat", instructor, true));
+        lenient().when(courses.findAllByIds(any())).thenReturn(catalog);
     }
 }

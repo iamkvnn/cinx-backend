@@ -27,6 +27,16 @@ class AnswerHelpfulMarkRepositoryAdapter implements AnswerHelpfulMarkRepository 
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public java.util.Map<String, Long> countByAnswerIdIn(Collection<String> answerIds) {
+        java.util.Map<String, Long> result = new java.util.HashMap<>();
+        if (!answerIds.isEmpty()) {
+            jpa.countByAnswerIdIn(answerIds).forEach(row -> result.put((String) row[0], ((Number) row[1]).longValue()));
+        }
+        return result;
+    }
+
+    @Override
     @Transactional
     public void deleteByAnswerIdAndUserId(String answerId, String userId) {
         jpa.deleteByAnswerIdAndUserId(answerId, userId);

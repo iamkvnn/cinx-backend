@@ -170,6 +170,38 @@ class LearningProgressServiceTest {
         verify(notificationPublisher).publishCourseCompleted("user-1", "course-1", "your course");
     }
 
+    @Test
+    void recomputeCommitsEachLearnerOnItsOwnAndAFailureDoesNotStopTheNext() {
+        boolean[] open = {false};
+        int[] commits = {0};
+        learningProgressService.setTransactions(new org.springframework.transaction.support.TransactionOperations() {
+            @Override
+            public <T> T execute(org.springframework.transaction.support.TransactionCallback<T> action) {
+                open[0] = true;
+                try {
+                    T result = action.doInTransaction(null);
+                    commits[0]++;
+                    return result;
+                } finally {
+                    open[0] = false;
+                }
+            }
+        });
+        when(courseService.getCourseLessonIdsByCourseId("course-1")).thenReturn(new ApiResponse<>(true, "ok", List.of("l1")));
+        when(enrollmentAccess.userIdsOfCourse("course-1")).thenReturn(List.of("u1", "u2"));
+        when(courseProgressRepository.findByUserIdAndCourseId("u1", "course-1")).thenThrow(new IllegalStateException("database down"));
+        when(courseProgressRepository.findByUserIdAndCourseId("u2", "course-1")).thenAnswer(invocation -> {
+            org.assertj.core.api.Assertions.assertThat(open[0]).as("a transaction is open").isTrue();
+            return Optional.empty();
+        });
+
+        learningProgressService.recomputeCourseProgress("course-1");
+
+        verify(courseProgressRepository).findByUserIdAndCourseId("u2", "course-1");
+        verify(learningPathService).refreshPrerequisiteUnlocks("u2", "course-1");
+        assertThat(commits[0]).isEqualTo(1);
+    }
+
     private CourseProgress courseProgress(String courseId, int totalItems) {
         CourseProgress courseProgress = new CourseProgress();
         courseProgress.setId("cp-" + courseId);

@@ -50,5 +50,13 @@ public class CategoryController {
                 new ApiResponse<>(true, "Success", null)
         );
     }
+
+    @Operation(summary = "Delete a category no course or draft uses", security = @SecurityRequirement(name = "bearer-jwt"))
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasAuthority('PERM_learning.course.subscription-policy.manage.any')")
+    public ResponseEntity<Void> deleteCategory(@PathVariable String id) {
+        categoryService.deleteCategory(id);
+        return ResponseEntity.noContent().build();
+    }
 }
 

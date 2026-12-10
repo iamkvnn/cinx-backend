@@ -1,6 +1,5 @@
 package com.cinx.learning.catalog.application;
 
-import com.cinx.common.exception.NotFoundException;
 import com.cinx.learning.catalog.application.command.UpdateCoursePromoVideoCommand;
 import com.cinx.learning.catalog.domain.Course;
 import com.cinx.learning.catalog.domain.CourseRepository;
@@ -62,8 +61,7 @@ public class CoursePromoVideoService implements ICoursePromoVideoService {
     }
 
     private Course editableCourse(String currentUserId, String courseId) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
+        Course course = Courses.require(courseRepository, courseId);
         courseAccessService.ensureEditableCourse(currentUserId, course);
         return course;
     }

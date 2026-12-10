@@ -1,5 +1,7 @@
 package com.cinx.learning.engagement.application;
 
+import com.cinx.learning.shared.application.CourseLearnerChanges;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.cinx.learning.progress.application.ProgressLookup;
 
 import com.cinx.learning.engagement.domain.LearningActivityGroupBy;
@@ -39,6 +41,14 @@ public class LearningActivityService implements ILearningActivityService {
     private final LearningActivityDailyRepository learningActivityDailyRepository;
     private final Clock clock;
     private final LearningActivityRangeResolver activityRangeResolver = new LearningActivityRangeResolver();
+
+    private CourseLearnerChanges learnerChanges = CourseLearnerChanges.NONE;
+
+    /** Optional hook; unit tests and callers without it keep the no-op. */
+    @Autowired(required = false)
+    void setLearnerChanges(CourseLearnerChanges learnerChanges) {
+        this.learnerChanges = learnerChanges;
+    }
 
     @Override
     @Transactional
@@ -81,6 +91,7 @@ public class LearningActivityService implements ILearningActivityService {
             activity.setLastItemId(itemId.trim());
         }
         learningActivityDailyRepository.save(activity);
+        learnerChanges.activityRecorded(courseId, userId, now, cappedSeconds);
     }
 
     @Override

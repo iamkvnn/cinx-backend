@@ -8,6 +8,7 @@ public record CertificateConditionsView(
         int minCompletionPercent,
         double minQuizScore,
         double minAssignmentScore,
+        double minLabScore,
         boolean autoApprove,
         Instant updatedAt
 ) {

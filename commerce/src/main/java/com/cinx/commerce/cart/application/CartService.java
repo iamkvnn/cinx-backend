@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -51,9 +52,11 @@ public class CartService implements ICartService, CartContents {
     @Transactional(readOnly = true)
     public List<CartItemView> findAll(String userId) {
         Set<String> owned = purchases.paidCourseIds(userId);
+        List<CartItem> items = repository.findAllByUserId(userId);
+        Map<String, SellableCourseView> found = courses.findAllByIds(items.stream().map(CartItem::getCourseId).toList());
         // a missing projection marks that one item unsellable instead of failing the whole cart
-        return repository.findAllByUserId(userId).stream()
-                .map(item -> view(item, courses.findById(item.getCourseId()), owned.contains(item.getCourseId())))
+        return items.stream()
+                .map(item -> view(item, Optional.ofNullable(found.get(item.getCourseId())), owned.contains(item.getCourseId())))
                 .toList();
     }
 

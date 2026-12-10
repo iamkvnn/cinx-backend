@@ -13,7 +13,7 @@ public class AssistantFeignConfig {
     @Bean
     RequestInterceptor assistantServiceTokenInterceptor(
             RestClient.Builder builder,
-            @Value("${cinx.security.authorization-freshness.token-uri:http://keycloak:8080/realms/cinx/protocol/openid-connect/token}") String tokenUri,
+            @Value("${cinx.security.authorization-freshness.token-uri:http://localhost:8888/oauth/token}") String tokenUri,
             @Value("${cinx.security.authorization-freshness.client-id:cinx-learning-service}") String clientId,
             @Value("${cinx.security.authorization-freshness.client-secret:}") String clientSecret) {
         return new CinxServiceTokenRequestInterceptor(builder, tokenUri, clientId, clientSecret,

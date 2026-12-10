@@ -4,6 +4,8 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
+# the shared CINX libraries sit beside /app, where requirements.txt names them
+COPY libs/python /libs/python
 COPY subtitle-ai/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY subtitle-ai/app ./app

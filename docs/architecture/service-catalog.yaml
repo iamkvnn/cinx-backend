@@ -1,5 +1,5 @@
 schemaVersion: 1
-verifiedAt: "2026-07-11"
+verifiedAt: "2026-11-24"
 
 # Machine-readable ownership and interaction map for humans and coding agents.
 # Update this file in the same change whenever a deployable, gateway route,
@@ -18,7 +18,7 @@ platform:
   springBoot: "3.5.x"
   serviceDiscovery: eureka
   apiGateway: gateway
-  identityProvider: keycloak
+  identityProvider: auth
   persistence:
     engine: mysql
     version: "8.0"
@@ -28,6 +28,7 @@ platform:
     version: "3"
     exchanges:
       auth.events.exchange: topic
+      auth.mail.exchange: topic
       user.events.exchange: topic
       learning.events.exchange: topic
       cinx.domain.events: topic
@@ -60,6 +61,20 @@ verification:
   recommendation:
     workingDirectory: recommendation
     command: "python -m unittest discover -s tests -p 'test_*.py'"
+  assistant:
+    workingDirectory: assistant
+    command: "python -m compileall -q app evals alembic && python -m unittest discover -s tests -p 'test_*.py'"
+  campus:
+    workingDirectory: campus
+    command: "pnpm typecheck && pnpm test"
+  runner:
+    workingDirectory: runner
+    command: "pnpm typecheck && pnpm test"
+    optIn: "RUNNER_DOCKER_TESTS=1 pnpm test:docker (real Docker, after runner/images/build.sh)"
+  render:
+    workingDirectory: render
+    command: "pnpm typecheck && pnpm test"
+    optIn: "RENDER_BROWSER_TESTS=1 pnpm test:browser (real headless Chromium; the first run downloads Chrome Headless Shell)"
 
 sharedModules:
   common:
@@ -76,30 +91,24 @@ sharedModules:
     verify: "mvn -pl common-security,common,gateway,auth,user,commerce,learning,notification,reporting -am test"
 
 services:
-  keycloak:
-    kind: identity-provider
-    path: keycloak
+  mailpit:
+    kind: mail-catcher
+    path: null
     discoveryName: null
     port:
-      container: 8080
-      localHost: 8180
+      smtp: 1025
+      ui: 8025
+    deploymentStatus: "In Docker Compose (service mailpit, no profile). Catches every mail the stack sends, notification's sign-in codes included; nothing leaves the machine. Host runs of notification also send to localhost:1025."
     owns:
-      - realm users and credentials
-      - CINX realm roles
-      - OAuth2/OIDC clients and sessions
-    database:
-      engine: mysql
-      name: keycloakdb
-      schemaManagement: keycloak
-    gatewayRoutes:
-      - /realms/**
-      - /resources/**
+      - local mail capture; no state worth keeping
+    database: null
+    gatewayRoutes: []
     synchronousDependencies: []
     publishes: []
     consumes: []
     verify:
       workingDirectory: .
-      command: "python -m json.tool keycloak/realm/cinx-realm.json"
+      command: "docker compose config --quiet"
 
   eureka:
     kind: spring-boot-infrastructure
@@ -130,10 +139,11 @@ services:
       - CORS and request correlation
       - aggregated OpenAPI entry points
       - the course-search rate limit (P1-01); its one-minute counters live in Redis, which it skips while Redis is down
+      - token freshness after a ban or role change (AuthorizationFreshnessWebFilter); reads the authorization-change keys auth writes to Redis, and lets requests through while Redis is down
     database: null
     cache:
       engine: redis
-      purpose: rate-limit counters only, nothing persisted (compose service `redis`)
+      purpose: rate-limit counters and authorization-change keys, nothing persisted (compose service `redis`)
     gatewayRoutes:
       - routeId: identity-service-v2
         target: auth
@@ -163,6 +173,7 @@ services:
           - /api/v1/policies/**
           - /api/v1/instructor-applications/**
           - /api/v1/instructor-partnerships/**
+          - /api/v1/users/**
       - routeId: learning-service
         target: learning
         targetMode: eureka
@@ -195,10 +206,30 @@ services:
         target: reporting
         targetMode: eureka
         paths: [/api/v1/reporting/**]
-      - routeId: keycloak
-        target: keycloak
+      - routeId: assistant-service
+        target: assistant
         targetMode: configured-url
-        paths: [/realms/**, /resources/**]
+        paths: [/api/v1/assistant/**]
+      - routeId: campus-service
+        target: campus
+        targetMode: configured-url
+        paths: [/api/v1/campus/**]
+      - routeId: campus-realtime
+        target: campus
+        targetMode: configured-url
+        paths: [/campus/**]
+        rewrite: "/campus/<segment> to /<segment> (Colyseus matchmaking over HTTP and room sockets over WebSocket upgrade)"
+      - routeId: lab-sessions
+        target: runner
+        targetMode: configured-url
+        paths: [/lab-sessions/**]
+        note: "no rewrite; permitAll because the ticket in the socket URL is the auth (HMAC, LAB_SESSION_TICKET_SECRET); CORS as /campus/**"
+      - routeId: auth-public-api
+        target: auth
+        targetMode: eureka
+        paths: [/api/v1/auth/**, /.well-known/jwks.json, /.well-known/openid-configuration]
+        note: "sign-in, sessions and discovery; per-IP limit of 20 requests per 10 minutes on /api/v1/auth/** (AuthRateLimitFilter). /oauth/token is not routed and the gateway denies /oauth/**"
+
     openApiRoutes:
       - { path: /v3/api-docs/auth, target: auth, rewriteTo: /v3/api-docs }
       - { path: /v3/api-docs/commerce, target: commerce, rewriteTo: /v3/api-docs }
@@ -206,16 +237,19 @@ services:
       - { path: /v3/api-docs/learning, target: learning, rewriteTo: /v3/api-docs }
       - { path: /v3/api-docs/notification, target: notification, rewriteTo: /v3/api-docs }
       - { path: /v3/api-docs/reporting, target: reporting, rewriteTo: /v3/api-docs }
+      - { path: /v3/api-docs/assistant, target: assistant, rewriteTo: /openapi.json }
     synchronousDependencies:
       - { target: eureka, purpose: service discovery }
-      - { target: keycloak, purpose: JWT issuer and JWKS }
-      - { target: auth, transport: HTTP, via: "lb://auth" }
+      - { target: auth, transport: HTTP, via: "lb://auth", purpose: "JWKS for edge JWT validation and the public auth routes" }
       - { target: user, transport: HTTP, via: "lb://user" }
       - { target: commerce, transport: HTTP, via: "lb://commerce" }
       - { target: learning, transport: HTTP, via: "lb://learning" }
       - { target: notification, transport: HTTP/WebSocket, via: "lb://notification" }
       - { target: reporting, transport: HTTP, via: "lb://reporting" }
       - { target: recommendation, transport: HTTP, via: "recommendation.base-url" }
+      - { target: assistant, transport: HTTP, via: "assistant.base-url" }
+      - { target: campus, transport: "HTTP/WebSocket", via: "campus.base-url" }
+      - { target: runner, transport: "WebSocket", via: "runner.base-url" }
     publishes: []
     consumes: []
     verify:
@@ -229,33 +263,39 @@ services:
     discoveryName: auth
     port: 8888
     owns:
-      - identity-to-Keycloak account mapping
-      - account status and platform role synchronization
+      - accounts, passwords, email codes, Google links, TOTP, sessions and refresh tokens
+      - every access token: user tokens at sign-in, service tokens at POST /oauth/token (internal only)
+      - the signing key and the JWKS
+      - the role -> permission matrix (V8) and the service clients (V9)
+      - account status, roles and the authorization-change signal
       - identity lifecycle outbox
     database:
       engine: mysql
       name: authdb
       schemaManagement: flyway
       migrations: auth/src/main/resources/db/migration
+    cache:
+      engine: redis
+      purpose: writes authorization-change keys (AuthorizationChangeKey, six-minute TTL) after each committed change, for the gateway
     gatewayRoutes:
+      - /api/v1/auth/**
+      - /.well-known/jwks.json
+      - /.well-known/openid-configuration
       - /api/v1/identity/accounts/**
     internalApi:
       - { method: GET, path: "/internal/identity/permissions/{permission}/user-ids" }
-      - { method: GET, path: "/internal/identity/accounts/{userId}/authorization-state" }
-    synchronousDependencies:
-      - target: keycloak
-        transport: REST
-        purpose: "Admin token, enable/disable account, realm role add/remove, role member lookup"
-        paths:
-          - /realms/{realm}/protocol/openid-connect/token
-          - /admin/realms/{realm}/users/{subject}
-          - /admin/realms/{realm}/users/{subject}/role-mappings/realm
-          - /admin/realms/{realm}/roles/{role}/users
+      - { method: POST, path: "/oauth/token", note: "client_credentials and token exchange; services authenticate with their client secret; not routed by the gateway" }
+    synchronousDependencies: []
     publishes:
       - exchange: auth.events.exchange
         delivery: transactional-outbox
         routingKeys:
           - auth.authorization.changed
+      - exchange: auth.mail.exchange
+        delivery: transactional-outbox
+        routingKeys:
+          - auth.mail.code-requested
+        note: "AuthMailCodeRequested carries a 6-digit code; its own exchange keeps it off the auth.# bindings, and the outbox payload is redacted after publish"
     consumes:
       - exchange: user.events.exchange
         queue: auth.user-lifecycle.queue
@@ -263,7 +303,7 @@ services:
           - user.instructor.verified
           - user.instructor.terminated
     externalDependencies:
-      - { target: keycloak, purpose: identity administration }
+      - { target: google-jwks, purpose: "verifies Google ID tokens (AUTH_GOOGLE_CLIENT_IDS)" }
     verify:
       unit: "mvn -pl auth -am test"
       deferredIntegration: "mvn -pl auth -am -Pintegration verify"
@@ -278,6 +318,7 @@ services:
       - user profiles and onboarding
       - instructor applications and verification state
       - policy documents and versions
+      - "friend requests and mutual friendships (500 friends each, 20 new requests a day, 30 days after a decline)"
     database:
       engine: mysql
       name: userdb
@@ -289,8 +330,10 @@ services:
       - /api/v1/policies/**
       - /api/v1/instructor-applications/**
       - /api/v1/instructor-partnerships/**
+      - /api/v1/users/** (the caller's friends and friend requests under /api/v1/users/me)
     internalApi:
       - { method: POST, path: /internal/users }
+      - { method: GET, path: "/internal/users/{userId}/friends" }
       - { method: GET, path: "/internal/users/{id}" }
       - { method: GET, path: /internal/user-ids }
       - { method: GET, path: "/internal/users/{userId}/instructor-verified" }
@@ -298,17 +341,12 @@ services:
       - { method: POST, path: "/internal/users/{userId}/last-access" }
       - { method: GET, path: /internal/users/metrics/total-count }
       - { method: GET, path: /internal/users/metrics/new-count }
-    synchronousDependencies:
-      - target: auth
-        transport: HTTP
-        purpose: token freshness check (status and changedAt, cached for at most five seconds)
-        paths: ["/internal/identity/accounts/{userId}/authorization-state"]
+    synchronousDependencies: []
     publishes:
       - exchange: user.events.exchange
         delivery: transactional-outbox
         routingKeys:
           - user.profile.onboarded
-          - user.instructor.pending
           - user.instructor.application.submitted
           - user.instructor.verified
           - user.instructor.rejected
@@ -317,6 +355,8 @@ services:
           - user.learning-profile.updated
           - user.policy.published
           - user.policy.archived
+          - user.friend.requested
+          - user.friend.accepted
     consumes: []
     externalDependencies:
       - { target: s3-compatible-storage, purpose: profile upload and object deletion }
@@ -357,11 +397,7 @@ services:
       - /api/v1/admin/subscriptions/**
     internalApi:
       - { method: GET, path: "/internal/entitlements/users/{userId}" }
-    synchronousDependencies:
-      - target: auth
-        transport: HTTP
-        purpose: token freshness check (status and changedAt, cached for at most five seconds)
-        paths: ["/internal/identity/accounts/{userId}/authorization-state"]
+    synchronousDependencies: []
     publishes:
       - exchange: cinx.domain.events
         delivery: transactional-outbox
@@ -400,6 +436,9 @@ services:
       - the instructor workspace (inbox, overview, grading criteria, certificate conditions, review notes, activity log)
       - the instructor course pages (course list with roles and lifecycle dates, learners, lesson reach, quiz summaries, co-instructor invitations, draft deletion)
       - the course editor (readiness check shared with submit, draft-vs-live changes, intro video, image order, essay quiz questions)
+      - "coding labs (LAB lessons of kind CODE): the draft, releases, learners' attempts and saved code, the monthly run quota (learning.lab.runs) held per attempt, and the lab score in certificate conditions"
+      - "ENVIRONMENT labs: the tasks, the learners' machine sessions with the system-wide cap and queue (LAB_ENV_MAX_SESSIONS, one locked gate row), the socket and preview tickets, and the monthly machine minutes (learning.lab.environment-minutes) held per session"
+      - "ENVIRONMENT lab machine profiles: STANDARD (recipe validated against contracts/labs/cinx-lab-environments.yaml, no root) and ROOT (setup script as root; needs studio.lab.environment.root on save, check, test machine and release); a ROOT release waits as PENDING_REVIEW for an admin (/api/v1/admin/lab-reviews/**) and learners keep the published one until it is approved; an instructor's test machine is metered by studio.lab.test-machine-minutes (ledger period key TM:<yyyy-MM>, the learner minutes use CM:)"
       - learning inboxes and outbox
     database:
       engine: mysql
@@ -431,14 +470,18 @@ services:
       - { method: GET, path: "/internal/courses/{courseId}/lessons/{lessonId}/videos" }
       - { method: GET, path: "/internal/video-questions/{id}/check-answer" }
       - { method: GET, path: "/internal/enrollments/courses/{courseId}/users" }
+      - { method: GET, path: "/internal/instructors/{instructorId}/learners/{userId}/access" }
+      - { method: GET, path: "/internal/instructors/{instructorId}/learners/count" }
+      - { method: GET, path: "/internal/instructors/{instructorId}/learners" }
+      - { method: GET, path: "/internal/instructors/{instructorId}/courses" }
+      - { method: GET, path: "/internal/courses/{courseId}/learners" }
+      - { method: GET, path: "/internal/instructors/{instructorId}/video-lessons" }
+      - { method: GET, path: "/internal/enrollments/users/{userId}/video-lessons" }
       - { method: GET, path: "/internal/courses/{courseId}/transcripts" }
       - { method: GET, path: /internal/courses/materials/content }
       - { method: GET, path: /internal/community/reports }
+      - { method: GET, path: "/internal/labs/releases/{releaseId}/bundle", caller: runner, permission: learning.internal.lab.read }
     synchronousDependencies:
-      - target: auth
-        transport: HTTP
-        purpose: token freshness check (status and changedAt, cached for at most five seconds)
-        paths: ["/internal/identity/accounts/{userId}/authorization-state"]
       - target: user
         transport: openfeign
         purpose: instructor and community user summaries
@@ -470,6 +513,13 @@ services:
           - learning.subtitle.job.finished
           - learning.certificate.requested
           - learning.certificate.approved
+          - learning.lab.run.requested
+          - learning.lab.project-run.requested
+          - learning.lab.session-run.requested
+          - learning.lab.session.requested
+          - learning.lab.session.ready
+          - learning.lab.session.ending
+          - learning.lab.review.decided
           - question.created
           - answer.created
           - social.review.created
@@ -485,6 +535,27 @@ services:
       - exchange: cinx.domain.events
         queue: learning.subscription-entitlement.queue
         routingKeys: [commerce.subscription.entitlements.changed]
+      - exchange: cinx.domain.events
+        queue: learning.campus-activity.queue
+        routingKeys: [campus.activity.completed]
+      - exchange: cinx.domain.events
+        queue: learning.lab-run.queue
+        routingKeys: [runner.lab.run.completed]
+        deadLetterQueue: learning.lab-run.dlq
+        note: "inbox dedup on the eventId header; LabAttemptSweeper ends an attempt with no result after 5 minutes (35 for an ENVIRONMENT run)"
+      - exchange: cinx.domain.events
+        queue: learning.lab-session.queue
+        routingKeys: [runner.lab.session.updated]
+        deadLetterQueue: learning.lab-session.dlq
+        note: "inbox dedup on the eventId header; only an update that moves the session forward applies; LabSessionSweeper (10 s) promotes the queue and reaps lost sessions"
+      - exchange: cinx.domain.events
+        queue: learning.render-build.queue
+        routingKeys: [render.lesson.build.progress, render.lesson.build.completed, render.lesson.build.failed]
+        note: "inbox dedup on the eventId header; settles or releases the build's AI video minutes"
+      - exchange: cinx.domain.events
+        queue: learning.brand-template.queue
+        routingKeys: [render.brand-template.import.completed, render.brand-template.import.failed]
+        note: "inbox dedup on the eventId header; stores the layouts read from a brand-kit template (spec ai-lesson-styles)"
       - exchange: learning.events.exchange
         queues:
           - learning.catalog-enrollment-granted.queue
@@ -537,10 +608,9 @@ services:
           - /internal/users/{id}
       - target: auth
         transport: openfeign
-        purpose: capability recipients and token freshness check (status and changedAt, cached for at most five seconds)
+        purpose: capability recipients
         paths:
           - /internal/identity/permissions/{permission}/user-ids
-          - /internal/identity/accounts/{userId}/authorization-state
       - target: learning
         transport: openfeign
         purpose: course and enrollment projections
@@ -572,18 +642,31 @@ services:
           - learning.subtitle.job.finished
           - learning.certificate.requested
           - learning.certificate.approved
+          - learning.lab.session.ready
+          - learning.lab.session.ending
+          - learning.lab.review.decided
       - exchange: auth.events.exchange
         queue: notification.auth.queue
         routingKeys: ["auth.#"]
+      - exchange: auth.mail.exchange
+        queue: notification.auth-mail.queue
+        routingKeys: [auth.mail.code-requested]
+        deadLetterQueue: notification.auth-mail.dead.queue
       - exchange: user.events.exchange
         queue: notification.user.queue
         routingKeys: ["user.#"]
+      - exchange: user.events.exchange
+        queue: notification.friend.queue
+        routingKeys: [user.friend.requested, user.friend.accepted]
       - exchange: cinx.domain.events
         queue: notification.subscription-entitlement.queue
         routingKeys: [commerce.subscription.entitlements.changed]
+      - exchange: cinx.domain.events
+        queue: notification.campus.queue
+        routingKeys: [campus.event.scheduled, campus.event.reminder.due, campus.event.cancelled, campus.thread.replied]
     externalDependencies:
       - { target: firebase-cloud-messaging, purpose: push delivery }
-      - { target: smtp, purpose: email delivery }
+      - { target: smtp, purpose: "email delivery (Mailpit in compose and on the host)" }
     verify:
       unit: "mvn -pl notification -am test"
       deferredIntegration: "mvn -pl notification -am -Pintegration verify"
@@ -608,11 +691,7 @@ services:
     internalApi:
       - { method: GET, path: /internal/reporting/overview }
       - { method: GET, path: /internal/reporting/finance/overview }
-    synchronousDependencies:
-      - target: auth
-        transport: HTTP
-        purpose: token freshness check (status and changedAt, cached for at most five seconds)
-        paths: ["/internal/identity/accounts/{userId}/authorization-state"]
+    synchronousDependencies: []
     publishes: []
     consumes:
       - { exchange: auth.events.exchange, queue: reporting.auth.queue, routingKeys: ["auth.#"] }
@@ -630,7 +709,7 @@ services:
     path: recommendation
     discoveryName: null
     port: 8090
-    deploymentStatus: "Manual during development; not in Docker Compose or CI."
+    deploymentStatus: "Manual during development; CI in recommendation-ci.yml (compile, unit tests, image build); not in Docker Compose."
     owns:
       - course and preference projections for recommendations
       - recommendation interactions and ranking
@@ -644,12 +723,7 @@ services:
     gatewayRoutes:
       - /api/v1/recommendations/**
     internalApi: []
-    synchronousDependencies:
-      - target: auth
-        transport: HTTP
-        purpose: token freshness check (status and changedAt) within the five-second cache bound
-        paths: ["/internal/identity/accounts/{userId}/authorization-state"]
-        authentication: service-jwt
+    synchronousDependencies: []
     publishes: []
     consumerDelivery: >-
       Every projection event is applied once, keyed by eventId in recommendation_event_inbox and
@@ -683,7 +757,7 @@ services:
         queue: recommendation.subscription-entitlement.queue
         routingKeys: [commerce.subscription.entitlements.changed]
     externalDependencies:
-      - { target: keycloak, purpose: JWT issuer and JWKS }
+      - { target: auth, purpose: JWT issuer and JWKS }
       - { target: digitalocean-inference, purpose: LLM inference }
       - { target: local-embedding-model, purpose: semantic retrieval }
     verify:
@@ -695,27 +769,24 @@ services:
     path: assistant
     discoveryName: null
     port: 8092
-    deploymentStatus: "Manual during development; Postgres runs under the compose 'assistant' profile, vLLM under 'gpu'."
+    deploymentStatus: "In Docker Compose under the 'assistant' profile (service assistant, with postgres); vLLM runs under 'gpu'. CI in assistant-ci.yml (compile, unit tests, image build)."
     owns:
       - assistant sessions and turns (persona, placement, model message history)
       - pending actions, their approvals and the append-only action audit
       - capability kill switches, per-capability daily usage and AI policy acceptance
       - DBOS workflow state for action execution (schema dbos)
+      - "coding-lab drafts (capability instructor.lab_draft, table lab_draft): a proposal only; learning's authoring API stores it when the instructor applies it"
     database:
       engine: postgres
       name: assistantdb
       schemaManagement: alembic
       migrations: assistant/alembic/versions
     gatewayRoutes:
-      - /api/v1/assistant/**
+      - /api/v1/assistant/** (includes POST /api/v1/assistant/lab-drafts and GET /api/v1/assistant/lab-drafts/{id})
       - /v3/api-docs/assistant
-    internalApi: []
+    internalApi:
+      - { method: POST, path: /internal/reminders/text, caller: learning }
     synchronousDependencies:
-      - target: auth
-        transport: HTTP
-        purpose: token freshness check (status and changedAt) within the five-second cache bound
-        paths: ["/internal/identity/accounts/{userId}/authorization-state"]
-        authentication: service-jwt (cinx-assistant-service)
       - target: commerce
         transport: HTTP
         purpose: >-
@@ -743,6 +814,24 @@ services:
           - /api/v1/assessments/quiz-sessions/{id}
           - /api/v1/assessments/quiz-sessions/{id}/questions
         authentication: token-exchange (cinx-assistant, audience cinx-api; the approver's token for writes)
+      - target: learning
+        transport: HTTP
+        purpose: admin copilot snapshots and reads (course review, submission grading, Q&A question, community reports, course materials and transcripts)
+        paths:
+          - /internal/courses/{id}/review-snapshot
+          - /internal/assessments/submissions/{id}/grading-snapshot
+          - /internal/qna/questions/{id}
+          - /internal/community/reports
+          - /internal/courses/materials/content
+          - /internal/courses/{courseId}/transcripts
+        authentication: service-jwt (cinx-assistant-service, audience cinx-learning-internal)
+      - target: reporting
+        transport: HTTP
+        purpose: admin copilot platform and finance metrics (permission and MFA checked first)
+        paths:
+          - /internal/reporting/overview
+          - /internal/reporting/finance/overview
+        authentication: service-jwt (cinx-assistant-service, audience cinx-reporting-internal)
       - target: recommendation
         transport: HTTP
         purpose: hybrid course search
@@ -778,18 +867,115 @@ services:
         queue: assistant.policy.queue
         routingKeys: [user.policy.published, user.policy.archived]
     externalDependencies:
-      - { target: keycloak, purpose: JWT issuer, JWKS and standard token exchange }
+      - { target: auth, purpose: "JWT issuer, JWKS and token exchange (POST /oauth/token, client cinx-assistant)" }
       - { target: openai-compatible-llm, purpose: "LLM inference; self-hosted vLLM today" }
+      - { target: prometheus-and-loki, purpose: "admin copilot operations queries (metrics and logs)" }
     verify:
       workingDirectory: assistant
-      command: "python -m compileall app evals"
+      command: "python -m compileall -q app evals alembic && python -m unittest discover -s tests -p 'test_*.py'"
+
+  campus:
+    kind: node-realtime-service
+    path: campus
+    discoveryName: null
+    port: 2567
+    deploymentStatus: "In Docker Compose (service campus); no CI workflow."
+    owns:
+      - "realtime campus rooms (Colyseus): Plaza channels, avatar positions, proximity chat, emotes"
+      - user reports raised inside a room
+      - instructor zones (one per instructor): title, subtitle, owner
+      - "zone activities: quiz games (host-written questions, scores), the lecture hall's playback and slides, study sessions (voice group, chat, pinned lessons; in memory)"
+      - scheduled events in a zone and the learners' reminders on them (event_reminder)
+      - "the community board of each zone and club: threads, replies, pins, locks and reports on posts"
+      - monthly use of the metered campus features (quota_usage), counted against the owner's plan
+    database:
+      engine: mysql
+      name: campusdb
+      schemaManagement: drizzle
+      migrations: campus/drizzle
+    gatewayRoutes:
+      - /api/v1/campus/**
+      - /campus/** (Colyseus matchmaking and room WebSocket; permitted at the gateway, the room verifies the access token when a seat is reserved)
+    internalApi: []
+    synchronousDependencies:
+      - target: commerce
+        transport: HTTP
+        purpose: the zone owner's campus.* entitlements (zone, seat count, quiz and event quotas), cached for a minute
+        paths: ["/internal/entitlements/users/{userId}"]
+        authentication: service-jwt (cinx-campus-service, audience cinx-commerce-internal)
+      - target: learning
+        transport: HTTP
+        purpose: >-
+          whether a learner holds a course of the zone's instructor (on a seat request); for a lecture, the
+          course's instructors and the lesson's video; the lessons a zone host or club owner can lecture from;
+          how many learners may enter a zone (Studio stats); who to tell about a newly scheduled event; the zone
+          owner's published courses (board, Q&A notice, an event about a course) and a course's learners
+        paths:
+          - /internal/instructors/{instructorId}/learners/{userId}/access
+          - /internal/instructors/{instructorId}/learners/count
+          - /internal/instructors/{instructorId}/learners
+          - /internal/instructors/{instructorId}/courses
+          - /internal/courses/{courseId}/learners
+          - /internal/instructors/{instructorId}/video-lessons
+          - /internal/enrollments/users/{userId}/video-lessons
+          - /internal/courses/{id}/instructor-ids
+          - /internal/courses/{courseId}/lessons/{lessonId}/videos
+        authentication: service-jwt (cinx-campus-service, audience cinx-learning-internal)
+      - target: user
+        transport: HTTP
+        purpose: >-
+          the display name of whoever joins or posts (the profile's, cached five minutes; the token's name when it
+          cannot be read) and the viewer's friends for the friends-online list (cached a minute)
+        paths:
+          - /internal/users/{id}
+          - /internal/users/{userId}/friends
+        authentication: service-jwt (cinx-campus-service, audience cinx-user-internal)
+    publishes:
+      - exchange: cinx.domain.events
+        routingKey: campus.activity.completed
+        version: 1
+        delivery: "outbox table written with the activity, relay with publisher confirms, bounded retry (8 attempts) then FAILED"
+      - exchange: cinx.domain.events
+        routingKeys: [campus.event.scheduled, campus.event.reminder.due, campus.event.cancelled, campus.thread.replied]
+        version: 1
+        delivery: "same outbox and relay; at most 500 recipients per message; the reminder from a 60 s timer that claims each event once"
+    consumes: []
+    externalDependencies:
+      - { target: auth, purpose: JWT issuer, JWKS and the client-credentials service token }
+      - { target: rabbitmq, purpose: "publishing campus.activity.completed, the campus.event.* notices and campus.thread.replied" }
+      - { target: livekit, purpose: "voice room tokens signed with the LiveKit API key pair (LIVEKIT_API_KEY, LIVEKIT_API_SECRET); an empty LIVEKIT_URL turns voice off" }
+    verify:
+      workingDirectory: campus
+      command: "pnpm typecheck && pnpm test"
+
+  livekit:
+    kind: webrtc-sfu
+    path: livekit
+    discoveryName: null
+    port:
+      signaling: 7880
+      rtcTcp: 7881
+      rtcUdp: 7882
+    deploymentStatus: "In Docker Compose (service livekit, no profile); configuration in livekit/livekit.yaml."
+    owns:
+      - campus voice media (WebRTC SFU); no state is persisted
+    database: null
+    gatewayRoutes: []
+    traffic: "Browsers connect to LIVEKIT_URL directly, not through the gateway; campus only signs the room tokens."
+    internalApi: []
+    synchronousDependencies: []
+    publishes: []
+    consumes: []
+    verify:
+      workingDirectory: .
+      command: "docker compose config --quiet"
 
   subtitle-ai:
     kind: fastapi-worker
     path: subtitle-ai
     discoveryName: null
-    port: 8091
-    deploymentStatus: "Manual during development; not in Docker Compose or CI."
+    port: 8093
+    deploymentStatus: "Manual during development; CI in subtitle-ai-ci.yml (compile, unit tests, image build); not in Docker Compose."
     owns:
       - subtitle generation and translation jobs while processing
       - ASR, alignment, segmentation, and subtitle output generation
@@ -821,9 +1007,120 @@ services:
       workingDirectory: subtitle-ai
       command: "python -m unittest discover -s tests"
 
+  runner:
+    kind: node-worker
+    path: runner
+    discoveryName: null
+    port: 8094
+    deploymentStatus: "In Docker Compose under the 'runner' profile (service runner); no CI workflow. Runtime images: runner/images/build.sh."
+    owns:
+      - "grading of LAB attempts in one sandbox container per attempt, started through the host's Docker socket"
+      - the sandbox runtime images (cinx-runner/python:3.12, node:22, java:21, gcc:14, postgres:16)
+    database: null
+    gatewayRoutes: []
+    traffic: "Not routed by the gateway and not registered in Eureka; GET /health is its only HTTP surface."
+    internalApi:
+      - { method: GET, path: /health }
+    synchronousDependencies:
+      - target: learning
+        transport: HTTP
+        purpose: the release bundle (test cases, hidden ones included), cached in memory by contentHash
+        paths: ["/internal/labs/releases/{releaseId}/bundle"]
+        authentication: service-jwt (cinx-runner-service, audience cinx-learning-internal, permission learning.internal.lab.read)
+    publishes:
+      - exchange: cinx.domain.events
+        routingKey: runner.lab.run.completed
+        version: 1
+        delivery: "direct publish on a confirm channel (mandatory); the job is acked only after the confirm; no outbox"
+      - exchange: cinx.domain.events
+        routingKey: runner.lab.session.updated
+        version: 1
+        delivery: "direct publish on a confirm channel; learning applies only updates that move a session forward"
+    consumes:
+      - exchange: learning.events.exchange
+        queue: runner.lab-run.queue
+        routingKeys: [learning.lab.run.requested]
+        deadLetterQueue: runner.lab-run.dlq
+      - exchange: learning.events.exchange
+        queue: runner.lab-project.queue
+        routingKeys: [learning.lab.project-run.requested]
+        deadLetterQueue: runner.lab-project.dlq
+        note: "PROJECT labs (multi-file, unit tests); own prefetch RUNNER_MAX_PARALLEL_PROJECT so a long build never blocks a CODE run"
+      - exchange: learning.events.exchange
+        queue: runner.lab-session.queue
+        routingKeys: [learning.lab.session.requested, learning.lab.session-run.requested]
+        deadLetterQueue: runner.lab-session.dlq
+        note: "ENVIRONMENT labs: START and STOP of a machine and its submits and checks on one queue, so a submit never overtakes the START that made its machine"
+    externalDependencies:
+      - { target: docker-socket, purpose: "sandbox containers; same-host mode reaches every container on the host (demo use). RUNNER_CONTAINER_RUNTIME=runsc (gVisor) on Linux" }
+      - { target: auth, purpose: client-credentials service token }
+    verify:
+      workingDirectory: runner
+      command: "pnpm typecheck && pnpm test"
+
+  render:
+    kind: node-worker
+    path: render
+    discoveryName: null
+    port: 8095
+    deploymentStatus: "In Docker Compose under the 'render' profile (service render); no CI workflow. Phase 1 of ai-lesson-authoring: READING_PDF builds only; VIDEO and SLIDES are answered INVALID_REQUEST until their phases."
+    owns:
+      - "printing an AI lesson draft's scenes to one PDF with headless Chromium, from cinx-web's static scene bundle (RENDER_BUNDLE_URL/print.html)"
+      - "writing the PDF to the object key the request names"
+    database: null
+    gatewayRoutes: []
+    traffic: "Not routed by the gateway and not registered in Eureka; GET /health and GET /metrics are its only HTTP surface."
+    internalApi:
+      - { method: GET, path: /health }
+    synchronousDependencies: []
+    publishes:
+      - exchange: cinx.domain.events
+        routingKey: render.lesson.build.completed
+        version: 1
+        delivery: "direct publish on a confirm channel (mandatory); the job is acked only after the confirm; no outbox"
+      - exchange: cinx.domain.events
+        routingKey: render.lesson.build.failed
+        version: 1
+        delivery: "as completed; INVALID_REQUEST, RENDER_FAILED or UPLOAD_FAILED"
+      - exchange: cinx.domain.events
+        routingKey: render.brand-template.import.completed
+        version: 1
+        delivery: "as the build events; the layouts read from a PowerPoint template"
+      - exchange: cinx.domain.events
+        routingKey: render.brand-template.import.failed
+        version: 1
+        delivery: "as completed; MACROS, ENCRYPTED, INVALID_FILE, NO_MASTER, TOO_LARGE or READ_FAILED"
+    consumes:
+      - exchange: learning.events.exchange
+        queue: render.lesson-build.queue
+        routingKeys: [learning.lesson.build.requested]
+        deadLetterQueue: render.lesson-build.dlq
+        note: "prefetch 1; a body with no buildId goes to the dead-letter queue, a request that breaks the contract is answered INVALID_REQUEST"
+      - exchange: learning.events.exchange
+        queue: render.template-import.queue
+        routingKeys: [learning.brand-template.import.requested]
+        deadLetterQueue: render.template-import.dlq
+        note: "its own channel and prefetch 1, so a template import never waits behind a video render; the file is read as data only (BR-AIS-11)"
+    externalDependencies:
+      - { target: cinx-web-bundle, purpose: "static scene bundle served at RENDER_BUNDLE_URL: print.html draws the scenes, version.json names the version; the worker loads nothing else (BR-AIC-12)" }
+      - { target: object-storage, purpose: "S3-compatible bucket (DigitalOcean Spaces) the PDF is written to, AWS_S3_* as learning" }
+    verify:
+      workingDirectory: render
+      command: "pnpm typecheck && pnpm test"
+
 knownContractGaps:
-  - id: python-deployment-and-ci
+  - id: python-deployment
     severity: verification-gap
     services: [recommendation, subtitle-ai]
-    observation: "Both Python deployables remain intentionally excluded from Docker Compose and service CI; their unit tests must be run explicitly."
-    source: README.md
+    observation: "Both Python deployables have a CI workflow but remain outside Docker Compose, so the full local stack does not exercise them."
+    source: docker-compose.yml
+  - id: campus-ci
+    severity: verification-gap
+    services: [campus]
+    observation: "Campus runs in Docker Compose but has no workflow under .github/workflows; run pnpm typecheck && pnpm test explicitly."
+    source: .github/workflows
+  - id: runner-ci
+    severity: verification-gap
+    services: [runner]
+    observation: "Runner runs in Docker Compose (profile runner) but has no workflow under .github/workflows; run pnpm typecheck && pnpm test explicitly."
+    source: .github/workflows

@@ -50,6 +50,8 @@ public class CommerceOrderJpaEntity {
     private LocalDateTime paidAt;
     private LocalDateTime createdAt;
     private LocalDateTime cancelledAt;
+    // a page of orders loads its items in one query instead of one per order
+    @org.hibernate.annotations.BatchSize(size = 100)
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<CommerceOrderItemJpaEntity> items = new ArrayList<>();
 }

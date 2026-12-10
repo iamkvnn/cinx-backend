@@ -34,7 +34,7 @@ public class CourseImageService implements ICourseImageService{
     @Override
     @Transactional
     public void saveCourseImages(String currentUserId, String courseId, CreateCourseImageCommand request) {
-        Course course = courseRepository.findById(courseId).orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
+        Course course = Courses.require(courseRepository, courseId);
         courseAccessService.ensureEditableCourse(currentUserId, course);
         int nextOrder = course.getImages().stream().mapToInt(CourseImage::getSortOrder).max().orElse(-1) + 1;
         for (CreateCourseImageCommand.ImageDto dto : request.getImages()) {
@@ -53,8 +53,7 @@ public class CourseImageService implements ICourseImageService{
     @Override
     @Transactional
     public void updateCourseImage(String currentUserId, String courseId, String imageId, UpdateCourseImageCommand request) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
+        Course course = Courses.require(courseRepository, courseId);
         courseAccessService.ensureEditableCourse(currentUserId, course);
         CourseImage image = courseImageRepository.findById(imageId)
                 .filter(candidate -> courseId.equals(candidate.getCourseId()))
@@ -67,8 +66,7 @@ public class CourseImageService implements ICourseImageService{
     @Override
     @Transactional
     public void deleteImage(String currentUserId, String courseId, String imageId) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
+        Course course = Courses.require(courseRepository, courseId);
         courseAccessService.ensureEditableCourse(currentUserId, course);
         CourseImage image = courseImageRepository.findById(imageId)
                 .filter(candidate -> courseId.equals(candidate.getCourseId()))
@@ -79,8 +77,7 @@ public class CourseImageService implements ICourseImageService{
     @Override
     @Transactional
     public List<CourseImageView> reorderImages(String currentUserId, String courseId, ReorderCourseImagesCommand request) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
+        Course course = Courses.require(courseRepository, courseId);
         courseAccessService.ensureEditableCourse(currentUserId, course);
 
         List<String> requested = request.getImageIds();

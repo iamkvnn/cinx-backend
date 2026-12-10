@@ -3,10 +3,10 @@ package com.cinx.reporting.analytics.infrastructure.messaging;
 import com.cinx.reporting.analytics.domain.AnalyticsConsentRepository;
 import com.cinx.reporting.shared.infrastructure.messaging.InboxMessage;
 import com.cinx.reporting.shared.infrastructure.messaging.InboxMessageRepository;
+import com.cinx.common.messaging.InboxGuard;
 import lombok.RequiredArgsConstructor;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.amqp.support.AmqpHeaders;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,9 +29,7 @@ public class AnalyticsConsentListener {
     @RabbitListener(queues = "reporting.analytics-consent.queue")
     @Transactional
     public void learningProfileUpdated(Map<String, Object> event, @Header(AmqpHeaders.MESSAGE_ID) String eventId) {
-        try {
-            inbox.saveAndFlush(InboxMessage.builder().messageId(eventId).processedAt(LocalDateTime.now(clock)).build());
-        } catch (DataIntegrityViolationException duplicate) {
+        if (!InboxGuard.claim(() -> inbox.saveAndFlush(InboxMessage.builder().messageId(eventId).processedAt(LocalDateTime.now(clock)).build()))) {
             return;
         }
         Object userId = event.get("userId");

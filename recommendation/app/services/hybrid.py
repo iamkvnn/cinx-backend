@@ -138,18 +138,8 @@ class RecommendationService:
         return picks[:top_k]
 
     def _fallback_popular(self, top_k: int, excluded: set[str]) -> list[Pick]:
-        courses = [course for course in self.course_repo.get_published_courses() if course.id not in excluded]
-
-        def score(c):
-            freshness = 0
-            if c.created_at:
-                age_days = max((datetime.now() - c.created_at).days, 0)
-                freshness = max(0, 30 - min(age_days, 30)) / 30 * 10
-
-            return min((c.rating or 0.0) / 5.0, 1.0) * 60 + min((c.enrollment_count or 0) / 1000.0, 1.0) * 30 + freshness
-
-        ranked = sorted(courses, key=score, reverse=True)
-        return [Pick(c, score(c), "POPULAR_FALLBACK", "POPULAR") for c in ranked[:top_k]]
+        popular = self.course_repo.top_popular(top_k, excluded, datetime.now())
+        return [Pick(course, score, "POPULAR_FALLBACK", "POPULAR") for course, score in popular]
 
     def _slate(self, user_id: str, picks: list[Pick], now: datetime) -> dict:
         """Store the slate, so an interaction can be traced back to it, and shape the response."""

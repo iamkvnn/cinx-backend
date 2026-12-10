@@ -1,0 +1,402 @@
+# The stacks a LAB lesson of kind PROJECT can use: image, fixed libraries, test command, limits and the template tree a
+# new lab starts from. Read by learning (catalog API, templates, limits) and by the runner (images, commands, reports).
+# A stack is added here first; neither service accepts an id this file does not list. Libraries are baked into the
+# image: a lab cannot add its own, and the grading container has no network.
+schemaVersion: "1.0"
+
+# File roles. EDITABLE: the learner edits it (starter derived from BEGIN/END SOLUTION markers, or written by hand);
+# READ_ONLY: shown, locked; VISIBLE_TEST: shown, runs on "Chạy thử"; HIDDEN_TEST: never sent to a learner;
+# STACK: config the stack owns, locked for author and learner alike (listed under stackFiles).
+roles: [EDITABLE, READ_ONLY, VISIBLE_TEST, HIDDEN_TEST, STACK]
+
+# Roles a new file gets from its path, first match wins; the author can change it.
+roleByPath:
+  - { glob: "tests/hidden/**", role: HIDDEN_TEST }
+  - { glob: "**/*.hidden.test.*", role: HIDDEN_TEST }
+  - { glob: "**/test_*_hidden.py", role: HIDDEN_TEST }
+  - { glob: "**/*HiddenTest.java", role: HIDDEN_TEST }
+  - { glob: "tests/**", role: VISIBLE_TEST }
+  - { glob: "**/*.test.*", role: VISIBLE_TEST }
+  - { glob: "**/test_*.py", role: VISIBLE_TEST }
+  - { glob: "src/test/**", role: VISIBLE_TEST }
+  - { glob: "**", role: EDITABLE }
+
+limits:
+  maxFiles: 100
+  maxFileBytes: 262144
+  maxProjectBytes: 2097152
+  learnerFiles: { maxCount: 20, maxBytes: 1048576 }
+  # extensions a learner may give a new file, per language family
+  learnerExtensions:
+    node: [js, mjs, cjs, jsx, ts, tsx, json, css, html, md, txt]
+    python: [py, json, md, txt, csv]
+    java: [java, properties, json, md, txt]
+    sql: [sql, py, md, txt]
+
+# Every stack writes one JUnit XML report: {report} is a per-attempt random path the runner chooses, in a directory
+# the learner's code cannot list. `reportDir` stacks write one file per test class there instead (Maven Surefire).
+stacks:
+  - id: web-static
+    label: HTML · CSS · JavaScript
+    language: node
+    image: cinx-runner/stack-web-static:1
+    testFramework: Vitest + jsdom
+    libraries: ["vitest 3.2", "jsdom 26", "@testing-library/dom 10"]
+    preview: static
+    timeLimitSec: 120
+    memoryLimitMb: 1024
+    stackFiles: [package.json, vitest.config.js]
+    test: vitest run --reporter=junit --outputFile={report}
+    template:
+      - { path: package.json, role: STACK, content: "{ \"type\": \"module\", \"private\": true }\n" }
+      - { path: vitest.config.js, role: STACK, content: "export default { test: { environment: \"jsdom\", include: [\"tests/**/*.test.js\"] } };\n" }
+      - path: index.html
+        role: EDITABLE
+        content: |
+          <!doctype html>
+          <html lang="vi">
+            <head><meta charset="utf-8" /><link rel="stylesheet" href="style.css" /></head>
+            <body>
+              <h1 id="title">Xin chào</h1>
+              <script type="module" src="main.js"></script>
+            </body>
+          </html>
+      - { path: style.css, role: EDITABLE, content: "body { font-family: system-ui, sans-serif; }\n" }
+      - path: main.js
+        role: EDITABLE
+        content: |
+          export function greet(name) {
+            // BEGIN SOLUTION
+            return `Xin chào, ${name}!`;
+            // END SOLUTION
+          }
+      - path: tests/main.test.js
+        role: VISIBLE_TEST
+        content: |
+          import { expect, it } from "vitest";
+          import { greet } from "../main.js";
+
+          it("chào theo tên", () => {
+            expect(greet("An")).toBe("Xin chào, An!");
+          });
+
+  - id: react-vite
+    label: React 19 · Vite · TypeScript
+    language: node
+    image: cinx-runner/stack-react-vite:1
+    testFramework: Vitest + Testing Library
+    libraries: ["react 19.2", "react-dom 19.2", "typescript 5.9", "vitest 3.2", "jsdom 26", "@testing-library/react 16", "@testing-library/user-event 14"]
+    preview: sandpack
+    timeLimitSec: 120
+    memoryLimitMb: 1024
+    stackFiles: [package.json, vite.config.ts, tsconfig.json]
+    test: vitest run --reporter=junit --outputFile={report}
+    template:
+      - { path: package.json, role: STACK, content: "{ \"type\": \"module\", \"private\": true }\n" }
+      - { path: vite.config.ts, role: STACK, content: "export default { test: { environment: \"jsdom\", include: [\"tests/**/*.test.tsx\"] } };\n" }
+      - { path: tsconfig.json, role: STACK, content: "{ \"compilerOptions\": { \"jsx\": \"react-jsx\", \"strict\": true, \"module\": \"ESNext\", \"moduleResolution\": \"Bundler\", \"target\": \"ES2022\" } }\n" }
+      - path: src/App.tsx
+        role: READ_ONLY
+        content: |
+          import { Counter } from "./Counter";
+
+          export default function App() {
+            return <Counter start={0} />;
+          }
+      - path: src/Counter.tsx
+        role: EDITABLE
+        content: |
+          import { useState } from "react";
+
+          export function Counter({ start }: { start: number }) {
+            // BEGIN SOLUTION
+            const [n, setN] = useState(start);
+            return <button onClick={() => setN(n + 1)}>Đã bấm {n} lần</button>;
+            // END SOLUTION
+          }
+      - path: tests/Counter.test.tsx
+        role: VISIBLE_TEST
+        content: |
+          import { render, screen } from "@testing-library/react";
+          import userEvent from "@testing-library/user-event";
+          import { expect, it } from "vitest";
+          import { Counter } from "../src/Counter";
+
+          it("tăng khi bấm", async () => {
+            render(<Counter start={0} />);
+            await userEvent.click(screen.getByRole("button"));
+            expect(screen.getByRole("button").textContent).toBe("Đã bấm 1 lần");
+          });
+
+  - id: node-api
+    label: Node 22 · Express API
+    language: node
+    image: cinx-runner/stack-node-api:1
+    testFramework: Vitest + supertest
+    libraries: ["express 5.1", "fastify 5.4", "zod 4", "vitest 3.2", "supertest 7.1"]
+    preview: none
+    timeLimitSec: 120
+    memoryLimitMb: 1024
+    stackFiles: [package.json, vitest.config.js]
+    test: vitest run --reporter=junit --outputFile={report}
+    template:
+      - { path: package.json, role: STACK, content: "{ \"type\": \"module\", \"private\": true }\n" }
+      - { path: vitest.config.js, role: STACK, content: "export default { test: { include: [\"tests/**/*.test.js\"] } };\n" }
+      - path: src/app.js
+        role: EDITABLE
+        content: |
+          import express from "express";
+
+          export function createApp() {
+            const app = express();
+            app.use(express.json());
+            // BEGIN SOLUTION
+            app.get("/api/health", (req, res) => res.json({ ok: true }));
+            // END SOLUTION
+            return app;
+          }
+      - path: tests/app.test.js
+        role: VISIBLE_TEST
+        content: |
+          import request from "supertest";
+          import { expect, it } from "vitest";
+          import { createApp } from "../src/app.js";
+
+          it("trả trạng thái ok", async () => {
+            const res = await request(createApp()).get("/api/health");
+            expect(res.status).toBe(200);
+            expect(res.body).toEqual({ ok: true });
+          });
+
+  - id: python-pytest
+    label: Python 3.12 · pytest
+    language: python
+    image: cinx-runner/stack-python:1
+    testFramework: pytest
+    libraries: ["pytest 8.4"]
+    preview: none
+    timeLimitSec: 120
+    memoryLimitMb: 1024
+    stackFiles: [pytest.ini, conftest.py]
+    test: python -m pytest -q -p no:cacheprovider --junit-xml={report}
+    template:
+      - { path: pytest.ini, role: STACK, content: "[pytest]\ntestpaths = tests\npythonpath = .\n" }
+      - { path: conftest.py, role: STACK, content: "" }
+      - path: solution/stack.py
+        role: EDITABLE
+        content: |
+          class Stack:
+              def __init__(self):
+                  # BEGIN SOLUTION
+                  self._items = []
+                  # END SOLUTION
+
+              def push(self, item):
+                  # BEGIN SOLUTION
+                  self._items.append(item)
+                  # END SOLUTION
+
+              def pop(self):
+                  # BEGIN SOLUTION
+                  if not self._items:
+                      raise IndexError("ngăn xếp rỗng")
+                  return self._items.pop()
+                  # END SOLUTION
+      - path: tests/test_stack.py
+        role: VISIBLE_TEST
+        content: |
+          import pytest
+          from solution.stack import Stack
+
+          def test_pop_tra_phan_tu_cuoi():
+              s = Stack()
+              s.push(1)
+              s.push(2)
+              assert s.pop() == 2
+
+          def test_pop_rong_bao_loi():
+              with pytest.raises(IndexError):
+                  Stack().pop()
+
+  - id: python-fastapi
+    label: Python 3.12 · FastAPI
+    language: python
+    image: cinx-runner/stack-python-fastapi:1
+    testFramework: pytest + httpx (TestClient)
+    libraries: ["fastapi 0.116", "pydantic 2.11", "httpx 0.28", "pytest 8.4"]
+    preview: none
+    timeLimitSec: 120
+    memoryLimitMb: 1024
+    stackFiles: [pytest.ini, conftest.py]
+    test: python -m pytest -q -p no:cacheprovider --junit-xml={report}
+    template:
+      - { path: pytest.ini, role: STACK, content: "[pytest]\ntestpaths = tests\npythonpath = .\n" }
+      - { path: conftest.py, role: STACK, content: "" }
+      - path: app/main.py
+        role: EDITABLE
+        content: |
+          from fastapi import FastAPI
+
+          app = FastAPI()
+
+          # BEGIN SOLUTION
+          @app.get("/api/health")
+          def health():
+              return {"ok": True}
+          # END SOLUTION
+      - path: tests/test_main.py
+        role: VISIBLE_TEST
+        content: |
+          from fastapi.testclient import TestClient
+          from app.main import app
+
+          def test_health():
+              res = TestClient(app).get("/api/health")
+              assert res.status_code == 200
+              assert res.json() == {"ok": True}
+
+  - id: java-maven
+    label: Java 21 · Maven
+    language: java
+    image: cinx-runner/stack-java-maven:1
+    testFramework: JUnit 5 (Maven Surefire)
+    libraries: ["junit-jupiter 5.13", "assertj 3.27"]
+    preview: none
+    timeLimitSec: 150
+    memoryLimitMb: 1024
+    stackFiles: [pom.xml]
+    test: mvn -o -q -Dmaven.repo.local=/opt/m2 -DreportsDirectory={reportDir} test
+    reportDir: true
+    template:
+      - { path: pom.xml, role: STACK, content: "<!-- generated by the runner image: groupId lab, artifactId project, JUnit 5 and AssertJ, Java 21 -->\n" }
+      - path: src/main/java/lab/Calculator.java
+        role: EDITABLE
+        content: |
+          package lab;
+
+          public class Calculator {
+              public int add(int a, int b) {
+                  // BEGIN SOLUTION
+                  return a + b;
+                  // END SOLUTION
+              }
+          }
+      - path: src/test/java/lab/CalculatorTest.java
+        role: VISIBLE_TEST
+        content: |
+          package lab;
+
+          import static org.junit.jupiter.api.Assertions.assertEquals;
+          import org.junit.jupiter.api.DisplayName;
+          import org.junit.jupiter.api.Test;
+
+          class CalculatorTest {
+              @Test
+              @DisplayName("cộng hai số")
+              void adds() {
+                  assertEquals(5, new Calculator().add(2, 3));
+              }
+          }
+
+  - id: java-spring-boot
+    label: Java 21 · Spring Boot 3.5
+    language: java
+    image: cinx-runner/stack-java-spring:1
+    testFramework: JUnit 5 + Spring Boot Test
+    libraries: ["spring-boot-starter-web 3.5", "spring-boot-starter-validation 3.5", "spring-boot-starter-data-jpa 3.5", "h2 2.3", "spring-boot-starter-test 3.5"]
+    preview: none
+    timeLimitSec: 180
+    memoryLimitMb: 1536
+    stackFiles: [pom.xml, src/main/resources/application.properties]
+    test: mvn -o -q -Dmaven.repo.local=/opt/m2 -DreportsDirectory={reportDir} test
+    reportDir: true
+    template:
+      - { path: pom.xml, role: STACK, content: "<!-- generated by the runner image: Spring Boot 3.5 parent, web, validation, data-jpa, h2, test; Java 21 -->\n" }
+      - { path: src/main/resources/application.properties, role: STACK, content: "spring.main.banner-mode=off\nspring.jpa.open-in-view=false\n" }
+      - path: src/main/java/lab/LabApplication.java
+        role: READ_ONLY
+        content: |
+          package lab;
+
+          import org.springframework.boot.SpringApplication;
+          import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+          @SpringBootApplication
+          public class LabApplication {
+              public static void main(String[] args) {
+                  SpringApplication.run(LabApplication.class, args);
+              }
+          }
+      - path: src/main/java/lab/HealthController.java
+        role: EDITABLE
+        content: |
+          package lab;
+
+          import java.util.Map;
+          import org.springframework.web.bind.annotation.GetMapping;
+          import org.springframework.web.bind.annotation.RestController;
+
+          @RestController
+          public class HealthController {
+              @GetMapping("/api/health")
+              public Map<String, Boolean> health() {
+                  // BEGIN SOLUTION
+                  return Map.of("ok", true);
+                  // END SOLUTION
+              }
+          }
+      - path: src/test/java/lab/HealthControllerTest.java
+        role: VISIBLE_TEST
+        content: |
+          package lab;
+
+          import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+          import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+          import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+          import org.junit.jupiter.api.DisplayName;
+          import org.junit.jupiter.api.Test;
+          import org.springframework.beans.factory.annotation.Autowired;
+          import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+          import org.springframework.test.web.servlet.MockMvc;
+
+          @WebMvcTest(HealthController.class)
+          class HealthControllerTest {
+              @Autowired MockMvc mvc;
+
+              @Test
+              @DisplayName("trả trạng thái ok")
+              void health() throws Exception {
+                  mvc.perform(get("/api/health")).andExpect(status().isOk()).andExpect(jsonPath("$.ok").value(true));
+              }
+          }
+
+  - id: sql-postgres
+    label: PostgreSQL 16 · pytest
+    language: sql
+    image: cinx-runner/stack-sql-postgres:1
+    testFramework: pytest + psycopg (fixture `db`)
+    libraries: ["postgresql 16", "pytest 8.4", "psycopg 3.2"]
+    preview: none
+    timeLimitSec: 120
+    memoryLimitMb: 1024
+    stackFiles: [pytest.ini, conftest.py]
+    # the image starts a throwaway server, loads schema.sql then seed.sql, and gives each test a rolled-back transaction
+    test: cinx-pg-test --junit-xml={report}
+    template:
+      - { path: pytest.ini, role: STACK, content: "[pytest]\ntestpaths = tests\n" }
+      - { path: conftest.py, role: STACK, content: "# provided by the image: fixtures `db` (a cursor in a rolled-back transaction) and `query(path)`\n" }
+      - { path: schema.sql, role: READ_ONLY, content: "CREATE TABLE book (code text PRIMARY KEY, title text NOT NULL, borrowed int NOT NULL DEFAULT 0);\n" }
+      - { path: seed.sql, role: READ_ONLY, content: "INSERT INTO book VALUES ('BK-001', 'Lão Hạc', 12), ('BK-002', 'Số đỏ', 30);\n" }
+      - path: queries/top_books.sql
+        role: EDITABLE
+        content: |
+          -- BEGIN SOLUTION
+          SELECT code, title FROM book ORDER BY borrowed DESC, code LIMIT 1;
+          -- END SOLUTION
+      - path: tests/test_top_books.py
+        role: VISIBLE_TEST
+        content: |
+          def test_sach_muon_nhieu_nhat(db, query):
+              db.execute(query("queries/top_books.sql"))
+              assert db.fetchall() == [("BK-002", "Số đỏ")]

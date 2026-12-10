@@ -2,6 +2,7 @@ package com.cinx.learning.catalog.application;
 
 import com.cinx.common.exception.NotFoundException;
 import com.cinx.learning.catalog.application.command.CreateSectionCommand;
+import com.cinx.learning.catalog.application.event.LessonDeletedEvent;
 import com.cinx.learning.catalog.application.command.MoveSectionCommand;
 import com.cinx.learning.catalog.application.command.UpdateSectionCommand;
 import com.cinx.learning.catalog.application.query.SectionPositionView;
@@ -35,12 +36,12 @@ public class SectionService implements ISectionService {
     private final LessonRepository lessonRepository;
     private final SectionMapper sectionMapper;
     private final ICourseAccessService courseAccessService;
+    private final CourseEvents courseEvents;
 
     @Transactional
     @Override
     public SectionView createSection(String currentUserId, String courseId, CreateSectionCommand request) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
+        Course course = Courses.require(courseRepository, courseId);
         courseAccessService.ensureEditableCourse(currentUserId, course);
         CourseDraft draft = courseDraftService.getOrCreateDraft(course);
         Section section = sectionMapper.toModel(request);
@@ -56,8 +57,7 @@ public class SectionService implements ISectionService {
     @Transactional
     @Override
     public SectionView updateSection(String currentUserId, String courseId, String sectionId, UpdateSectionCommand request) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
+        Course course = Courses.require(courseRepository, courseId);
         courseAccessService.ensureEditableCourse(currentUserId, course);
         Section section = editableSection(courseId, sectionId);
         sectionMapper.partialUpdate(section, request);
@@ -67,8 +67,7 @@ public class SectionService implements ISectionService {
     @Transactional
     @Override
     public SectionPositionView moveSection(String currentUserId, String courseId, String sectionId, MoveSectionCommand request) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
+        Course course = Courses.require(courseRepository, courseId);
         courseAccessService.ensureEditableCourse(currentUserId, course);
         CourseDraft draft = courseDraftService.getOrCreateDraft(course);
         List<Section> currentSections = sectionRepository.findDraftByDraftForUpdate(draft.getId());
@@ -119,20 +118,20 @@ public class SectionService implements ISectionService {
     @Transactional
     @Override
     public void deleteSection(String currentUserId, String courseId, String sectionId) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
+        Course course = Courses.require(courseRepository, courseId);
         courseAccessService.ensureEditableCourse(currentUserId, course);
         Section section = editableSection(courseId, sectionId);
         List<Lesson> lessons = lessonRepository.findBySectionIdsForUpdate(List.of(section.getId()));
         lessonRepository.deleteAll(lessons);
+        lessons.forEach(lesson -> courseEvents.publishLessonDeleted(
+                new LessonDeletedEvent(courseId, lesson.getStableId(), lesson.getLessonType().name())));
         section.getLessons().clear();
         sectionRepository.delete(section);
     }
 
     @Override
     public Section editableSection(String courseId, String sectionId) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
+        Course course = Courses.require(courseRepository, courseId);
         CourseDraft editableDraft = courseDraftService.getOrCreateDraft(course);
         return sectionRepository.findDraftSection(editableDraft.getId(), sectionId)
                 .orElseThrow(() -> new NotFoundException("Section not found with id: " + sectionId));

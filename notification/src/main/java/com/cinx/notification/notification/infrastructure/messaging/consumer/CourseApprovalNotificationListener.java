@@ -21,6 +21,8 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.Map;
 
+import static com.cinx.notification.notification.infrastructure.messaging.consumer.AckingConsumer.Outcome.PROCESSED;
+
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -37,19 +39,13 @@ public class CourseApprovalNotificationListener {
                                               @Header(AmqpHeaders.DELIVERY_TAG) long tag,
                                               @Header(value = AmqpHeaders.MESSAGE_ID, required = false) String messageId) {
         log.info("Received course approval requested event for courseId: {}", event.getCourseId());
-        try {
-            if (idempotencyService.isProcessed(messageId)) {
-                channel.basicAck(tag, false);
-                return;
-            }
+        AckingConsumer.consume(idempotencyService, channel, tag, messageId, "course approval requested event", () -> {
 
             ApiResponse<List<String>> adminIdsResponse = identityClient.getCourseReviewerUserIds();
             if (adminIdsResponse == null || !adminIdsResponse.success()
                     || adminIdsResponse.data() == null || adminIdsResponse.data().isEmpty()) {
                 log.warn("No admin recipients found for course approval notification, courseId={}", event.getCourseId());
-                idempotencyService.markSuccess(messageId);
-                channel.basicAck(tag, false);
-                return;
+                return PROCESSED;
             }
 
             String courseTitle = event.getCourseTitle() == null || event.getCourseTitle().isBlank()
@@ -65,12 +61,8 @@ public class CourseApprovalNotificationListener {
                     .build();
             dispatchService.dispatch(ctx);
 
-            idempotencyService.markSuccess(messageId);
-            channel.basicAck(tag, false);
-        } catch (Exception e) {
-            log.error("Error processing course approval requested event", e);
-            nack(channel, tag);
-        }
+            return PROCESSED;
+        });
     }
 
     private String resolveUserName(String userId) {
@@ -89,11 +81,4 @@ public class CourseApprovalNotificationListener {
         return "An instructor";
     }
 
-    private void nack(Channel channel, long tag) {
-        try {
-            channel.basicNack(tag, false, false);
-        } catch (Exception ex) {
-            log.error("Error nacking message", ex);
-        }
-    }
 }

@@ -84,6 +84,11 @@ public class EngagementLookupService implements EngagementLookup {
         return activityRepository.existsByUserIdAndActivityDate(userId, day);
     }
 
+    @Override
+    public java.util.Set<String> userIdsActiveOn(Collection<String> userIds, LocalDate day) {
+        return userIds.isEmpty() ? java.util.Set.of() : new java.util.HashSet<>(activityRepository.findUserIdsActiveOn(userIds, day));
+    }
+
     private static int value(Integer value) {
         return value == null ? 0 : value;
     }

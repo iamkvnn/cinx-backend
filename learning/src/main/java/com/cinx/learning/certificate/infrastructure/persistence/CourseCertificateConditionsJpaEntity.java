@@ -32,5 +32,8 @@ public class CourseCertificateConditionsJpaEntity extends AuditableEntity {
     private Double minAssignmentScore;
 
     @Column(nullable = false)
+    private Double minLabScore;
+
+    @Column(nullable = false)
     private Boolean autoApprove;
 }

@@ -1,5 +1,6 @@
 package com.cinx.learning.enrollment.application;
 
+import com.cinx.learning.shared.application.CourseLearnerChanges;
 import com.cinx.learning.enrollment.domain.CourseEntitlement;
 import com.cinx.learning.enrollment.domain.CourseAccessGrant;
 import com.cinx.learning.enrollment.domain.CourseEnrollment;
@@ -33,6 +34,14 @@ public class EntitlementService {
         this.accessGrantRepository = accessGrantRepository;
         this.enrollmentRepository = enrollmentRepository;
         this.clock = clock;
+    }
+
+    private CourseLearnerChanges learnerChanges = CourseLearnerChanges.NONE;
+
+    /** Optional hook; unit tests and callers without it keep the no-op. */
+    @Autowired(required = false)
+    void setLearnerChanges(CourseLearnerChanges learnerChanges) {
+        this.learnerChanges = learnerChanges;
     }
 
     /** Compatibility seam for existing unit tests and legacy callers. */
@@ -74,6 +83,7 @@ public class EntitlementService {
         } catch (DataIntegrityViolationException duplicate) {
             return false;
         }
+        learnerChanges.joined(courseId, userId, now);
         String source = orderId == null ? "ADMIN" : "PURCHASE";
         String sourceReference = orderId == null ? entitlement.getId() : orderId;
         ensureAccessGrant(userId, courseId, source, sourceReference, now);

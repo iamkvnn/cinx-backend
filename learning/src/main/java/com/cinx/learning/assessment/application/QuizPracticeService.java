@@ -9,7 +9,6 @@ import com.cinx.learning.assessment.domain.QuizSessionQuestion;
 import com.cinx.learning.courseview.application.CourseService;
 import com.cinx.learning.courseview.application.query.QuizLessonView;
 import com.cinx.learning.courseview.application.query.QuizQuestionView;
-import com.cinx.learning.shared.domain.QuizQuestionType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -70,6 +69,6 @@ public class QuizPracticeService implements QuizPractice {
     }
 
     private static boolean practisable(QuizQuestionView question) {
-        return question.questionType() != QuizQuestionType.ESSAY;
+        return !question.questionType().isManuallyGraded();
     }
 }

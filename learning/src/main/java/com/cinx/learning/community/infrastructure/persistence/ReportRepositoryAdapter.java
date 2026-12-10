@@ -26,6 +26,12 @@ class ReportRepositoryAdapter implements ReportRepository {
     }
 
     @Override
+    @Transactional
+    public void deleteByRefIdInAndType(java.util.Collection<String> refIds, ReportType type) {
+        jpa.deleteByRefIdInAndType(refIds, type);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public PageResult<Report> search(ReportType type, String query, PageQuery pageable) {
         return Pages.result(jpa.search(type, query, Pages.pageable(pageable)), pageable, mapper::toDomain);

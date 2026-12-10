@@ -6,6 +6,7 @@ import com.cinx.commerce.payment.application.query.PaymentLink;
 import com.cinx.commerce.payment.domain.PaymentAttempt;
 import com.cinx.commerce.payment.domain.PaymentAttemptRepository;
 import com.cinx.commerce.payment.domain.PaymentAttemptStatus;
+import com.cinx.commerce.payment.domain.PaymentClient;
 import com.cinx.commerce.payment.domain.PaymentProviderName;
 import com.cinx.common.exception.BadRequestException;
 import com.cinx.common.exception.ConflictException;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -32,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -48,7 +51,7 @@ class OrderPaymentServiceTest {
     void setUp() {
         lenient().when(provider.name()).thenReturn(PaymentProviderName.MOMO);
         service = new OrderPaymentService(orders, attemptRepository, List.of(provider),
-                Clock.fixed(Instant.parse("2026-10-07T03:00:00Z"), ZoneOffset.UTC));
+                Clock.fixed(Instant.parse("2026-10-07T03:00:00Z"), ZoneOffset.UTC), TransactionOperations.withoutTransaction());
     }
 
     @Test
@@ -57,7 +60,7 @@ class OrderPaymentServiceTest {
         givenProviderAcceptsAndCreates();
         when(attemptRepository.save(any(PaymentAttempt.class))).thenAnswer(call -> call.getArgument(0));
 
-        PaymentLink link = service.createPayment("user-1", "order-1", PaymentProviderName.MOMO, "203.0.113.7");
+        PaymentLink link = service.createPayment("user-1", "order-1", PaymentProviderName.MOMO, PaymentClient.WEB, "203.0.113.7");
 
         ArgumentCaptor<OrderPaymentProvider.PaymentRequest> sent = ArgumentCaptor.forClass(OrderPaymentProvider.PaymentRequest.class);
         verify(provider).create(sent.capture());
@@ -69,10 +72,12 @@ class OrderPaymentServiceTest {
         assertFalse(sent.getValue().reference().contains("-"));
         assertEquals(32, sent.getValue().reference().length());
 
+        // saved twice: reserved before the gateway is called, then with its link
         ArgumentCaptor<PaymentAttempt> saved = ArgumentCaptor.forClass(PaymentAttempt.class);
-        verify(attemptRepository).save(saved.capture());
+        verify(attemptRepository, times(2)).save(saved.capture());
         assertEquals(sent.getValue().reference(), saved.getValue().getProviderReference());
         assertEquals(PaymentAttemptStatus.CREATED, saved.getValue().getStatus());
+        assertEquals("https://pay.example/1", saved.getValue().getPaymentUrl());
         assertEquals("https://pay.example/1", link.paymentUrl());
         assertEquals(NOW.plusMinutes(15), link.expiresAt());
         assertEquals(PaymentProviderName.MOMO, link.provider());
@@ -87,7 +92,7 @@ class OrderPaymentServiceTest {
                 .paymentUrl("https://pay.example/live").expiresAt(NOW.plusMinutes(5)).createdAt(NOW).updatedAt(NOW).build();
         when(attemptRepository.findLiveAttempt("order-1", PaymentProviderName.MOMO, NOW)).thenReturn(Optional.of(live));
 
-        PaymentLink link = service.createPayment("user-1", "order-1", PaymentProviderName.MOMO, "203.0.113.7");
+        PaymentLink link = service.createPayment("user-1", "order-1", PaymentProviderName.MOMO, PaymentClient.WEB, "203.0.113.7");
 
         assertEquals("https://pay.example/live", link.paymentUrl());
         verify(provider, never()).create(any());
@@ -100,7 +105,7 @@ class OrderPaymentServiceTest {
         when(orders.lockForUser("someone-else", "order-1")).thenReturn(Optional.empty());
 
         assertThrows(NotFoundException.class,
-                () -> service.createPayment("someone-else", "order-1", PaymentProviderName.MOMO, "203.0.113.7"));
+                () -> service.createPayment("someone-else", "order-1", PaymentProviderName.MOMO, PaymentClient.WEB, "203.0.113.7"));
         verify(provider, never()).create(any());
     }
 
@@ -109,7 +114,7 @@ class OrderPaymentServiceTest {
         when(orders.lockForUser("user-1", "order-1")).thenReturn(Optional.empty());
 
         assertThrows(NotFoundException.class,
-                () -> service.createPayment("user-1", "order-1", PaymentProviderName.MOMO, "203.0.113.7"));
+                () -> service.createPayment("user-1", "order-1", PaymentProviderName.MOMO, PaymentClient.WEB, "203.0.113.7"));
     }
 
     @Test
@@ -117,7 +122,7 @@ class OrderPaymentServiceTest {
         givenOrder(false, true, false, "199000.00");
 
         assertThrows(ConflictException.class,
-                () -> service.createPayment("user-1", "order-1", PaymentProviderName.MOMO, "203.0.113.7"));
+                () -> service.createPayment("user-1", "order-1", PaymentProviderName.MOMO, PaymentClient.WEB, "203.0.113.7"));
         verify(provider, never()).create(any());
     }
 
@@ -126,7 +131,7 @@ class OrderPaymentServiceTest {
         givenOrder(false, false, true, "199000.00");
 
         assertThrows(BadRequestException.class,
-                () -> service.createPayment("user-1", "order-1", PaymentProviderName.MOMO, "203.0.113.7"));
+                () -> service.createPayment("user-1", "order-1", PaymentProviderName.MOMO, PaymentClient.WEB, "203.0.113.7"));
         verify(provider, never()).create(any());
     }
 
@@ -136,7 +141,7 @@ class OrderPaymentServiceTest {
         when(provider.available()).thenReturn(false);
 
         assertThrows(BadRequestException.class,
-                () -> service.createPayment("user-1", "order-1", PaymentProviderName.MOMO, "203.0.113.7"));
+                () -> service.createPayment("user-1", "order-1", PaymentProviderName.MOMO, PaymentClient.WEB, "203.0.113.7"));
         verify(provider, never()).create(any());
     }
 
@@ -147,7 +152,7 @@ class OrderPaymentServiceTest {
         when(provider.accepts(new BigDecimal("500.00"))).thenReturn(false);
 
         assertThrows(BadRequestException.class,
-                () -> service.createPayment("user-1", "order-1", PaymentProviderName.MOMO, "203.0.113.7"));
+                () -> service.createPayment("user-1", "order-1", PaymentProviderName.MOMO, PaymentClient.WEB, "203.0.113.7"));
         verify(provider, never()).create(any());
     }
 
@@ -156,20 +161,39 @@ class OrderPaymentServiceTest {
         givenOrder(true, false, false, "199000.00");
 
         assertThrows(BadRequestException.class,
-                () -> service.createPayment("user-1", "order-1", PaymentProviderName.VNPAY, "203.0.113.7"));
+                () -> service.createPayment("user-1", "order-1", PaymentProviderName.VNPAY, PaymentClient.WEB, "203.0.113.7"));
     }
 
     @Test
-    void aGatewayFailurePropagatesAndLeavesNoAttempt() {
+    void aSecondRequestWhileTheLinkIsBeingCreatedIsAConflict() {
+        givenOrder(true, false, false, "199000.00");
+        givenProviderAcceptsAndCreates();
+        PaymentAttempt creating = PaymentAttempt.builder().id("a1").orderId("order-1").provider(PaymentProviderName.MOMO)
+                .providerReference("ref").status(PaymentAttemptStatus.CREATING).amount(new BigDecimal("199000.00"))
+                .paymentUrl("").expiresAt(NOW.plusMinutes(5)).createdAt(NOW).updatedAt(NOW).build();
+        when(attemptRepository.findCreatingAttempt("order-1", PaymentProviderName.MOMO, NOW)).thenReturn(Optional.of(creating));
+
+        assertThrows(ConflictException.class,
+                () -> service.createPayment("user-1", "order-1", PaymentProviderName.MOMO, PaymentClient.MOBILE, "203.0.113.7"));
+        verify(provider, never()).create(any());
+        verify(attemptRepository, never()).save(any());
+    }
+
+    @Test
+    void aGatewayFailurePropagatesAndMarksTheReservedAttemptFailed() {
         givenOrder(true, false, false, "199000.00");
         when(provider.available()).thenReturn(true);
         when(provider.accepts(any())).thenReturn(true);
         when(provider.lifetime()).thenReturn(Duration.ofMinutes(15));
         when(provider.create(any())).thenThrow(new IllegalStateException("gateway down"));
 
+        when(attemptRepository.save(any(PaymentAttempt.class))).thenAnswer(call -> call.getArgument(0));
+
         assertThrows(IllegalStateException.class,
-                () -> service.createPayment("user-1", "order-1", PaymentProviderName.MOMO, "203.0.113.7"));
-        verify(attemptRepository, never()).save(any());
+                () -> service.createPayment("user-1", "order-1", PaymentProviderName.MOMO, PaymentClient.WEB, "203.0.113.7"));
+        ArgumentCaptor<PaymentAttempt> saved = ArgumentCaptor.forClass(PaymentAttempt.class);
+        verify(attemptRepository, times(2)).save(saved.capture());
+        assertEquals(PaymentAttemptStatus.FAILED, saved.getValue().getStatus());
     }
 
     private void givenOrder(boolean pending, boolean paid, boolean cancelled, String total) {

@@ -9,6 +9,7 @@ import com.cinx.learning.assessment.api.dto.request.LineCommentRequest;
 import com.cinx.learning.assessment.api.dto.request.SaveCriteriaRequest;
 import com.cinx.learning.assessment.api.dto.response.AssignmentGradingResponse;
 import com.cinx.learning.assessment.application.IAssignmentGradingService;
+import com.cinx.learning.assessment.application.ISubmissionReviewService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
@@ -33,6 +34,7 @@ import java.util.List;
 @PreAuthorize("hasAuthority('PERM_learning.submission.grade.own')")
 public class AssignmentGradingController {
     private final IAssignmentGradingService gradingService;
+    private final ISubmissionReviewService reviewService;
     private final AssessmentApiMapper assessmentApiMapper;
 
     @Operation(summary = "Criteria and submissions of an assignment, ungraded first", security = @SecurityRequirement(name = "bearer-jwt"))
@@ -66,14 +68,14 @@ public class AssignmentGradingController {
             @PathVariable String submissionId,
             @Valid @RequestBody LineCommentRequest request) {
         String userId = AuthenticationUtil.extractUserId();
-        return ResponseEntity.ok(ApiResponse.success("Comment added", assessmentApiMapper.toResponse(gradingService.addComment(userId, submissionId, assessmentApiMapper.toCommand(request)))));
+        return ResponseEntity.ok(ApiResponse.success("Comment added", assessmentApiMapper.toResponse(reviewService.addComment(userId, submissionId, assessmentApiMapper.toCommand(request)))));
     }
 
     @Operation(summary = "Delete one of your line comments", security = @SecurityRequirement(name = "bearer-jwt"))
     @DeleteMapping("/assignment-submissions/{submissionId}/comments/{commentId}")
     public ResponseEntity<Void> deleteComment(@PathVariable String submissionId, @PathVariable String commentId) {
         String userId = AuthenticationUtil.extractUserId();
-        gradingService.deleteComment(userId, submissionId, commentId);
+        reviewService.deleteComment(userId, submissionId, commentId);
         return ResponseEntity.noContent().build();
     }
 
@@ -83,6 +85,6 @@ public class AssignmentGradingController {
             @PathVariable String submissionId,
             @PathVariable String attachmentId) {
         String userId = AuthenticationUtil.extractUserId();
-        return ResponseEntity.ok(ApiResponse.success("", assessmentApiMapper.toResponse(gradingService.readAttachmentText(userId, submissionId, attachmentId))));
+        return ResponseEntity.ok(ApiResponse.success("", assessmentApiMapper.toResponse(reviewService.readAttachmentText(userId, submissionId, attachmentId))));
     }
 }

@@ -1,5 +1,9 @@
 package com.cinx.commerce.order.infrastructure.persistence;
 
+import com.cinx.common.paging.PageQuery;
+import com.cinx.common.paging.PageResult;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import com.cinx.commerce.order.domain.CommerceOrder;
 import com.cinx.commerce.order.domain.OrderRepository;
 import com.cinx.commerce.order.domain.OrderStatus;
@@ -36,8 +40,11 @@ class OrderRepositoryAdapter implements OrderRepository {
 
     @Override
     @Transactional(readOnly = true)
-    public List<CommerceOrder> findAllByUserId(String userId) {
-        return jpa.findAllByUserIdOrderByCreatedAtDesc(userId).stream().map(mapper::toDomain).toList();
+    public PageResult<CommerceOrder> findAllByUserId(String userId, PageQuery query) {
+        Page<CommerceOrderJpaEntity> page = jpa.findAllByUserIdOrderByCreatedAtDesc(userId,
+                PageRequest.of(query.page() - 1, query.size()));
+        return new PageResult<>(page.getContent().stream().map(mapper::toDomain).toList(), query.page(), query.size(),
+                page.getTotalElements());
     }
 
     @Override

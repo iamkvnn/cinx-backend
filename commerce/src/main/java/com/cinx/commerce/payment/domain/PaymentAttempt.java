@@ -31,6 +31,13 @@ public class PaymentAttempt {
         return status == PaymentAttemptStatus.CREATED;
     }
 
+    /** The gateway answered: the reserved attempt becomes a link a customer can use. */
+    public void markCreated(String url, LocalDateTime now) {
+        paymentUrl = url;
+        status = PaymentAttemptStatus.CREATED;
+        updatedAt = now;
+    }
+
     public void markPaid(LocalDateTime now) {
         status = PaymentAttemptStatus.PAID;
         updatedAt = now;

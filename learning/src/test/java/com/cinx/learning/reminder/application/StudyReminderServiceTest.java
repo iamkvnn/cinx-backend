@@ -29,7 +29,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -130,11 +132,11 @@ class StudyReminderServiceTest {
     @Test
     void aLearnerAlreadyRemindedOrWhoStudiedTodayIsSkipped() {
         planWithPendingLesson("u1");
-        when(engagement.activeOn("u1", TODAY)).thenReturn(true);
+        when(engagement.userIdsActiveOn(any(), eq(TODAY))).thenReturn(Set.of("u1"));
         assertThat(service.runHour()).isZero();
 
-        when(engagement.activeOn("u1", TODAY)).thenReturn(false);
-        when(logs.existsByUserIdAndReminderDate("u1", TODAY)).thenReturn(true);
+        when(engagement.userIdsActiveOn(any(), eq(TODAY))).thenReturn(Set.of());
+        when(logs.userIdsRemindedOn(any(), eq(TODAY))).thenReturn(Set.of("u1"));
         assertThat(service.runHour()).isZero();
         verify(sender, never()).send(any(), any(), any(), any());
     }
@@ -142,10 +144,10 @@ class StudyReminderServiceTest {
     @Test
     void noMoreThanFourRemindersInAnySevenDays() {
         planWithPendingLesson("u1");
-        when(logs.countByUserIdAndReminderDateBetween("u1", TODAY.minusDays(6), TODAY.minusDays(1))).thenReturn(3L);
+        when(logs.countsByUserIdBetween(any(), eq(TODAY.minusDays(6)), eq(TODAY.minusDays(1)))).thenReturn(Map.of("u1", 3L));
         assertThat(service.runHour()).isEqualTo(1);
 
-        when(logs.countByUserIdAndReminderDateBetween("u1", TODAY.minusDays(6), TODAY.minusDays(1))).thenReturn(4L);
+        when(logs.countsByUserIdBetween(any(), eq(TODAY.minusDays(6)), eq(TODAY.minusDays(1)))).thenReturn(Map.of("u1", 4L));
         assertThat(service.runHour()).isZero();
     }
 
@@ -213,6 +215,19 @@ class StudyReminderServiceTest {
                 .when(sender).send(any(), any(), any(), any());
 
         assertThat(service.runHour()).isZero();
+    }
+
+    @Test
+    void thePerLearnerChecksAreReadOncePerPageNotOncePerLearner() {
+        when(studyPlans.userIdsWithPlan()).thenReturn(List.of("u1", "u2", "u3"));
+
+        service.runHour();
+
+        verify(logs).userIdsRemindedOn(any(), eq(TODAY));
+        verify(logs).countsByUserIdBetween(any(), eq(TODAY.minusDays(6)), eq(TODAY.minusDays(1)));
+        verify(engagement).userIdsActiveOn(any(), eq(TODAY));
+        verify(logs, never()).existsByUserIdAndReminderDate(any(), any());
+        verify(engagement, never()).activeOn(any(), any());
     }
 
     private CourseProgressInfo progressOf(boolean completed) {

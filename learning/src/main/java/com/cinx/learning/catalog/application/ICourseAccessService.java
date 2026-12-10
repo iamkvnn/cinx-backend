@@ -16,6 +16,8 @@ public interface ICourseAccessService {
     /** A course a reviewer reads; the caller's review permission is checked by the endpoint, not here. */
     Course reviewableCourse(String courseId);
     boolean canReadCourse(String currentUserId, Course course);
+    /** The user's access to the course, resolved once: pass it down instead of asking the service again. */
+    CourseAccess accessOf(String currentUserId, Course course);
     boolean canReadCourse(String currentUserId, Course course, Map<String, Boolean> enrollmentByCourseId);
     boolean canManageCourse(String currentUserId, Course course);
     /** False when the course does not exist. */

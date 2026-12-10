@@ -67,6 +67,16 @@ interface LessonJpaRepository extends JpaRepository<LessonJpaEntity, String> {
     List<LessonJpaEntity> findPublishedByCourse(@Param("courseId") String courseId);
 
     @Query("""
+        SELECT c.id, l FROM Lesson l
+        JOIN l.section s
+        JOIN s.course c
+        WHERE c.id IN :courseIds
+            AND c.status = com.cinx.learning.shared.domain.CourseStatus.PUBLISHED
+        ORDER BY s.orderIndex ASC, s.stableId ASC, l.orderIndex ASC, l.stableId ASC
+    """)
+    List<Object[]> findPublishedByCourseIn(@Param("courseIds") java.util.Collection<String> courseIds);
+
+    @Query("""
         SELECT DISTINCT c.id FROM Lesson l
         JOIN l.section s
         JOIN s.course c
@@ -126,6 +136,14 @@ interface LessonJpaRepository extends JpaRepository<LessonJpaEntity, String> {
     """)
     boolean existsByDraft(@Param("draftId") String draftId);
 
+    @Query("""
+        SELECT COALESCE(MAX(l.orderIndex), 0)
+        FROM Lesson l
+        JOIN l.section s
+        WHERE s.id = :sectionId
+    """)
+    int maxOrderIndexOfSection(@Param("sectionId") String sectionId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
         SELECT l
@@ -178,5 +196,14 @@ interface LessonJpaRepository extends JpaRepository<LessonJpaEntity, String> {
         ORDER BY s.orderIndex ASC, s.stableId ASC, l.orderIndex ASC, l.stableId ASC
     """)
     List<LessonJpaEntity> findDraftByDraft(@Param("draftId") String draftId);
+
+    @Query("""
+        SELECT d.id, l FROM Lesson l
+        JOIN l.section s
+        JOIN s.draft d
+        WHERE d.id IN :draftIds
+        ORDER BY s.orderIndex ASC, s.stableId ASC, l.orderIndex ASC, l.stableId ASC
+    """)
+    List<Object[]> findDraftByDraftIn(@Param("draftIds") java.util.Collection<String> draftIds);
 }
 

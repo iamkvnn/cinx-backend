@@ -66,7 +66,8 @@ class SubscriptionServiceTest {
     @BeforeEach
     void setUp() {
         service = new SubscriptionService(subjects, pointers, commands, subscriptions, plans, billingProvider,
-                Clock.fixed(NOW_INSTANT, ZoneOffset.UTC), adjustments, new ObjectMapper());
+                Clock.fixed(NOW_INSTANT, ZoneOffset.UTC), adjustments, new ObjectMapper(),
+                org.springframework.transaction.support.TransactionOperations.withoutTransaction());
         lenient().when(billingProvider.getIfAvailable()).thenReturn(provider);
         lenient().when(subjects.findOrCreate(any(SubscriptionSubject.class))).thenReturn(subject());
     }
@@ -340,8 +341,6 @@ class SubscriptionServiceTest {
         when(pointers.find("s1", "BASE")).thenReturn(Optional.of(CurrentSubscriptionPointer.builder().subjectId("s1").subscriptionSlotCode("BASE").subscriptionId("sub-1").build()));
         CommerceSubscription subscription = subscription("ACTIVE", "ACTIVE");
         when(subscriptions.findById("sub-1")).thenReturn(Optional.of(subscription));
-        when(subscriptions.findAllBySubjectId("s1")).thenReturn(List.of(subscription));
-        when(plans.planCodeOfVersion("pv1")).thenReturn(Optional.of("LEARNER_PLUS"));
         when(plans.grantsOf("pv1")).thenReturn(List.of(
                 new PlanFeatureGrant("a.on", "BOOLEAN", true, null, null, null, null),
                 new PlanFeatureGrant("b.zero", "QUOTA", null, 0L, false, "REQUEST", "CALENDAR_MONTH"),
@@ -351,6 +350,9 @@ class SubscriptionServiceTest {
 
         assertThat(snapshot).containsEntry("accessStatus", "ACTIVE").containsEntry("entitlementVersion", 3L)
                 .containsEntry("subscriptionId", "sub-1");
+        // the subject and the subscription are each read once
+        verify(subjects).findByTypeAndReference("USER", "user-1");
+        verify(subscriptions).findById("sub-1");
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> features = (List<Map<String, Object>>) snapshot.get("features");
         assertThat(features).extracting(feature -> feature.get("key"), feature -> feature.get("enabled"))

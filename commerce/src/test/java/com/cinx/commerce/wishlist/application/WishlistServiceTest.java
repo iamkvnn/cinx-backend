@@ -102,7 +102,7 @@ class WishlistServiceTest {
         LocalDateTime added = LocalDateTime.of(2026, 8, 1, 9, 0);
         when(repository.findAllByUserId("user-1")).thenReturn(List.of(
                 WishlistItem.builder().id("w1").userId("user-1").courseId("course-1").addedAt(added).build()));
-        when(courses.findById("course-1")).thenReturn(Optional.of(course()));
+        when(courses.findAllByIds(List.of("course-1"))).thenReturn(Map.of("course-1", course()));
 
         assertThat(service.findAll("user-1")).containsExactly(new WishlistEntryView("course-1", "Course", new BigDecimal("10.00"), added));
     }
@@ -111,7 +111,7 @@ class WishlistServiceTest {
     void listingFailsWhenACoursesCatalogEntryIsMissing() {
         when(repository.findAllByUserId("user-1")).thenReturn(List.of(
                 WishlistItem.builder().id("w1").userId("user-1").courseId("gone").addedAt(LocalDateTime.now()).build()));
-        when(courses.findById("gone")).thenReturn(Optional.empty());
+        when(courses.findAllByIds(List.of("gone"))).thenReturn(Map.of());
 
         assertThatThrownBy(() -> service.findAll("user-1")).isInstanceOf(NotFoundException.class);
     }

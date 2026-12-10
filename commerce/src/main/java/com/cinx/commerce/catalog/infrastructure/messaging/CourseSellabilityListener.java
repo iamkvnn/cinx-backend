@@ -5,9 +5,9 @@ import com.cinx.commerce.catalog.infrastructure.messaging.event.CourseSellabilit
 import com.cinx.commerce.catalog.domain.SellableCourseRepository;
 import com.cinx.commerce.shared.infrastructure.messaging.InboxMessage;
 import com.cinx.commerce.shared.infrastructure.messaging.InboxMessageRepository;
+import com.cinx.common.messaging.InboxGuard;
 import lombok.RequiredArgsConstructor;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
@@ -21,12 +21,10 @@ public class CourseSellabilityListener {
     @RabbitListener(queues = "${commerce.messaging.course-sellability-queue:commerce.course-sellability}")
     @Transactional
     public void consume(CourseSellabilityChanged event) {
-        try {
-            inboxRepository.saveAndFlush(InboxMessage.builder()
-                    .eventId(event.eventId())
-                    .processedAt(LocalDateTime.now())
-                    .build());
-        } catch (DataIntegrityViolationException duplicate) {
+        if (!InboxGuard.claim(() -> inboxRepository.saveAndFlush(InboxMessage.builder()
+                .eventId(event.eventId())
+                .processedAt(LocalDateTime.now())
+                .build()))) {
             return;
         }
         courseRepository.save(SellableCourse.builder().courseId(event.courseId()).title(event.title())

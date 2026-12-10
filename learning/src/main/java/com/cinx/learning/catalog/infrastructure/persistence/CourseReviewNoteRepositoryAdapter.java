@@ -25,6 +25,16 @@ class CourseReviewNoteRepositoryAdapter implements CourseReviewNoteRepository {
 
     @Override
     @Transactional(readOnly = true)
+    public java.util.Map<String, Integer> countByCourseIdInAndStatus(java.util.Collection<String> courseIds, ReviewNoteStatus status) {
+        java.util.Map<String, Integer> result = new java.util.HashMap<>();
+        if (!courseIds.isEmpty()) {
+            jpa.countByCourseIdInAndStatus(courseIds, status).forEach(row -> result.put((String) row[0], ((Number) row[1]).intValue()));
+        }
+        return result;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<CourseReviewNote> findAllByCourseId(String courseId) {
         return jpa.findAllByCourseId(courseId).stream().map(mapper::toDomain).collect(Collectors.toCollection(ArrayList::new));
     }

@@ -10,7 +10,9 @@ public record ArticleLessonResponse (
         @Schema(example = "application/pdf")
         String fileType,
         @Schema(example = "1048576")
-        Long fileSize
+        Long fileSize,
+        @Schema(example = "false", description = "An AI draft made this file; learners see a label")
+        Boolean aiAssisted
 ){
 }
 

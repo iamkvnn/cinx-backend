@@ -4,7 +4,7 @@
 
 Migrations live in `<service>/src/main/resources/db/migration/` (auth, user, commerce,
 learning, notification, reporting). The rules on what a migration may change are in
-`AGENTS.md` § Data, time, idempotency, and secrets; this guide is about adding one safely.
+`CLAUDE.md` § Data, time, idempotency, and secrets; this guide is about adding one safely.
 
 ## Taking the next version
 

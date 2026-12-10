@@ -11,7 +11,7 @@ import com.cinx.learning.catalog.domain.QuizOptionRepository;
 import com.cinx.learning.catalog.domain.QuizQuestion;
 import com.cinx.learning.catalog.domain.QuizQuestionRepository;
 import com.cinx.learning.shared.domain.LessonType;
-import com.cinx.learning.catalog.domain.QuizQuestionType;
+import com.cinx.learning.shared.domain.QuizQuestionType;
 import com.cinx.learning.catalog.domain.ScoringMethod;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

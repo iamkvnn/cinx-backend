@@ -7,25 +7,52 @@ import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.util.Set;
 
+/**
+ * Claim checks for Cinx access tokens. A user token carries {@code sid}; a service token has
+ * {@code sub == client_id} and no {@code sid}.
+ */
 public final class CinxJwtValidators {
-    private static final OAuth2Error INVALID_KIND = new OAuth2Error(
-            "invalid_token", "Unexpected or missing token_kind", null);
+    /** The JOSE {@code typ} header of an RFC 9068 access token. */
+    public static final String ACCESS_TOKEN_TYPE = "at+jwt";
+
+    private static final OAuth2Error NOT_USER = new OAuth2Error(
+            "invalid_token", "Not a user token", null);
+    private static final OAuth2Error NOT_SERVICE = new OAuth2Error(
+            "invalid_token", "Not a service token", null);
     private static final OAuth2Error INVALID_CLIENT = new OAuth2Error(
             "invalid_token", "Token client is not allowed", null);
 
     private CinxJwtValidators() {
     }
 
-    public static OAuth2TokenValidator<Jwt> tokenKind(String expected) {
-        return jwt -> expected.equals(jwt.getClaimAsString("token_kind"))
+    public static OAuth2TokenValidator<Jwt> userToken() {
+        return jwt -> hasText(jwt.getClaimAsString("sid"))
                 ? OAuth2TokenValidatorResult.success()
-                : OAuth2TokenValidatorResult.failure(INVALID_KIND);
+                : OAuth2TokenValidatorResult.failure(NOT_USER);
     }
 
-    public static OAuth2TokenValidator<Jwt> authorizedParty(Set<String> allowedClients) {
+    public static OAuth2TokenValidator<Jwt> serviceToken() {
+        return jwt -> {
+            String clientId = jwt.getClaimAsString("client_id");
+            boolean service = hasText(clientId)
+                    && clientId.equals(jwt.getSubject())
+                    && !jwt.hasClaim("sid");
+            return service ? OAuth2TokenValidatorResult.success()
+                    : OAuth2TokenValidatorResult.failure(NOT_SERVICE);
+        };
+    }
+
+    public static OAuth2TokenValidator<Jwt> allowedClients(Set<String> allowedClients) {
         Set<String> allowlist = Set.copyOf(allowedClients);
-        return jwt -> allowlist.contains(jwt.getClaimAsString("azp"))
-                ? OAuth2TokenValidatorResult.success()
-                : OAuth2TokenValidatorResult.failure(INVALID_CLIENT);
+        return jwt -> {
+            String clientId = jwt.getClaimAsString("client_id");
+            return clientId != null && allowlist.contains(clientId)
+                    ? OAuth2TokenValidatorResult.success()
+                    : OAuth2TokenValidatorResult.failure(INVALID_CLIENT);
+        };
+    }
+
+    private static boolean hasText(String value) {
+        return value != null && !value.isBlank();
     }
 }

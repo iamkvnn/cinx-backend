@@ -5,6 +5,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.context.ReactiveSecurityContextHolder;
+import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.server.ServerWebExchange;
@@ -38,8 +40,9 @@ final class AuthorizationFreshnessWebFilter implements WebFilter {
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
-        // the verdict is settled first, so a failure further down the chain is never mistaken for a Redis failure
-        return exchange.getPrincipal()
+        // the security context, not exchange.getPrincipal(), which stays empty until a later filter; the verdict is settled first
+        return ReactiveSecurityContextHolder.getContext()
+                .map(SecurityContext::getAuthentication)
                 .filter(JwtAuthenticationToken.class::isInstance)
                 .flatMap(principal -> admits(((JwtAuthenticationToken) principal).getToken()))
                 .defaultIfEmpty(true)

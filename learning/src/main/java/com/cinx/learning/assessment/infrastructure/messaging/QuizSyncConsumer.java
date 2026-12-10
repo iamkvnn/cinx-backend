@@ -1,11 +1,9 @@
 package com.cinx.learning.assessment.infrastructure.messaging;
 
+import com.cinx.learning.assessment.application.QuizProgressSync;
 import com.cinx.learning.assessment.domain.QuizSessionRepository;
-import com.cinx.learning.shared.domain.QuizQuestionType;
 import com.cinx.learning.shared.domain.QuizSessionStatus;
 import com.cinx.learning.shared.domain.ScoringMode;
-import com.cinx.learning.shared.domain.DailyGoalType;
-import com.cinx.learning.progress.application.command.UpdateLearningItemCommand;
 import com.cinx.learning.courseview.application.query.QuizQuestionView;
 import com.cinx.learning.assessment.infrastructure.messaging.event.QuizSyncEvent;
 import com.cinx.learning.assessment.domain.QuizScoreHistory;
@@ -17,7 +15,6 @@ import com.cinx.learning.assessment.domain.QuizSessionQuestionRepository;
 import com.cinx.learning.assessment.domain.QuizSessionSubmissionRepository;
 import com.cinx.learning.engagement.application.IDailyGoalService;
 import com.cinx.learning.progress.application.ILearningProgressService;
-import com.cinx.learning.progress.application.LearningItemProgressUpdateResult;
 import com.cinx.learning.assessment.application.QuizScoreAggregator;
 import com.cinx.learning.assessment.application.QuizSnapshotBuilder;
 import com.cinx.learning.assessment.application.evaluator.IQuestionEvaluator;
@@ -26,7 +23,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.time.LocalDateTime;
 import java.util.*;
@@ -36,7 +33,7 @@ import java.util.stream.Collectors;
 @Component
 @RequiredArgsConstructor
 public class QuizSyncConsumer {
-    private static final double PASSING_SCORE = 5.0;
+    static final int SYNC_CHUNK = 50;
 
     private final QuizScoreAggregator quizScoreAggregator;
     private final QuizSnapshotBuilder snapshotBuilder;
@@ -47,9 +44,13 @@ public class QuizSyncConsumer {
     private final QuizScoreHistoryRepository quizScoreHistoryRepository;
     private final ILearningProgressService learningProgressService;
     private final IDailyGoalService dailyGoalService;
+    private final TransactionOperations transactions;
 
+    /**
+     * Sessions are synced and regraded in chunks, each chunk in a transaction of its own: a chunk's snapshot rows and its
+     * regrades commit together, so a redelivery after a failure finds the finished chunks unchanged and redoes only the rest.
+     */
     @RabbitListener(queues = "learning.sync-and-regrade.queue", containerFactory = "rabbitListenerContainerFactory")
-    @Transactional
     public void receiveQuizSyncEvent(QuizSyncEvent event) {
         log.info("Received QuizSyncEvent: quizLessonId={}, changedQuestions={}",
                 event.getQuizLessonId(), event.getQuestions().size());
@@ -68,46 +69,73 @@ public class QuizSyncConsumer {
             return;
         }
 
-        List<QuizSessionQuestion> needRegrade = new ArrayList<>();
-
+        Map<String, List<QuizSessionQuestion>> rowsBySession = new LinkedHashMap<>();
         for (QuizSessionQuestion row : affectedRows) {
-            QuizQuestionView incoming = incomingMap.get(row.getQuestionId());
-            if (incoming == null) continue;
+            rowsBySession.computeIfAbsent(row.getQuizSessionId() == null ? "" : row.getQuizSessionId(), id -> new ArrayList<>()).add(row);
+        }
 
-            String newCorrectAnswer = snapshotBuilder.buildCorrectAnswer(incoming);
-            String newOptionsSnapshot = snapshotBuilder.buildOptionsSnapshot(incoming, false);
-
-            boolean scoringAffected = false;
-
-            if (!Objects.equals(row.getCorrectAnswer(), newCorrectAnswer)) {
-                row.setCorrectAnswer(newCorrectAnswer);
-                scoringAffected = true;
+        int regradeCount = 0;
+        RuntimeException failure = null;
+        List<String> sessionIds = new ArrayList<>(rowsBySession.keySet());
+        for (int from = 0; from < sessionIds.size(); from += SYNC_CHUNK) {
+            List<String> chunk = sessionIds.subList(from, Math.min(sessionIds.size(), from + SYNC_CHUNK));
+            try {
+                Integer regraded = transactions.execute(status -> syncChunk(event, incomingMap, rowsBySession, chunk));
+                regradeCount += regraded == null ? 0 : regraded;
+            } catch (RuntimeException ex) {
+                log.error("Quiz sync failed for a chunk of {} sessions of quizLessonId={}", chunk.size(), event.getQuizLessonId(), ex);
+                failure = ex;
             }
-            if (incoming.scoringMethod() != null
-                    && !Objects.equals(row.getScoringMethod(), incoming.scoringMethod())) {
-                row.setScoringMethod(incoming.scoringMethod());
-                scoringAffected = true;
-            }
+        }
+        if (failure != null) {
+            throw failure;
+        }
+        log.info("Quiz sync complete for quizLessonId={}: {} QuizSessionQuestion rows updated, {} sessions regraded.",
+                event.getQuizLessonId(), affectedRows.size(), regradeCount);
+    }
 
-            row.setQuestionText(incoming.questionText());
-            row.setOptionsSnapshot(newOptionsSnapshot);
+    /** Applies the new snapshot to the chunk's rows and regrades the sessions it changed the scoring of; returns how many. */
+    private int syncChunk(QuizSyncEvent event, Map<String, QuizQuestionView> incomingMap,
+                          Map<String, List<QuizSessionQuestion>> rowsBySession, List<String> chunk) {
+        List<QuizSessionQuestion> chunkRows = new ArrayList<>();
+        Set<String> needRegrade = new LinkedHashSet<>();
 
-            if (scoringAffected) {
-                needRegrade.add(row);
+        for (String sessionId : chunk) {
+            for (QuizSessionQuestion row : rowsBySession.get(sessionId)) {
+                chunkRows.add(row);
+                QuizQuestionView incoming = incomingMap.get(row.getQuestionId());
+                if (incoming == null) continue;
+
+                String newCorrectAnswer = snapshotBuilder.buildCorrectAnswer(incoming);
+                String newOptionsSnapshot = snapshotBuilder.buildOptionsSnapshot(incoming, false);
+
+                boolean scoringAffected = false;
+
+                if (!Objects.equals(row.getCorrectAnswer(), newCorrectAnswer)) {
+                    row.setCorrectAnswer(newCorrectAnswer);
+                    scoringAffected = true;
+                }
+                if (incoming.scoringMethod() != null
+                        && !Objects.equals(row.getScoringMethod(), incoming.scoringMethod())) {
+                    row.setScoringMethod(incoming.scoringMethod());
+                    scoringAffected = true;
+                }
+
+                row.setQuestionText(incoming.questionText());
+                row.setOptionsSnapshot(newOptionsSnapshot);
+
+                if (scoringAffected && row.getQuizSessionId() != null) {
+                    needRegrade.add(row.getQuizSessionId());
+                }
             }
         }
 
-        quizSessionQuestionRepository.saveAll(affectedRows);
-        log.info("Updated {} QuizSessionQuestion rows; {} need regrade", affectedRows.size(), needRegrade.size());
-
+        quizSessionQuestionRepository.saveAll(chunkRows);
         if (needRegrade.isEmpty()) {
-            log.info("No scoring impact detected — snapshot updated, no regrade needed.");
-            return;
+            return 0;
         }
 
-        Map<String, QuizSession> affectedSessions = quizSessionRepository
-                .findAllById(needRegrade.stream().map(QuizSessionQuestion::getQuizSessionId).filter(Objects::nonNull).distinct().toList())
-                .stream()
+        Map<String, QuizSession> affectedSessions = quizSessionRepository.findAllById(List.copyOf(needRegrade)).stream()
                 .collect(Collectors.toMap(QuizSession::getId, s -> s, (a, b) -> a));
         Map<String, QuizSessionSubmission> submissionMap = quizSessionSubmissionRepository
                 .findAllByQuizSessionIdIn(affectedSessions.keySet())
@@ -134,7 +162,7 @@ public class QuizSyncConsumer {
             double totalFraction = 0.0;
             int correctCount = 0;
             for (QuizSessionQuestion q : allSessionQuestions) {
-                if (q.getQuestionType() == QuizQuestionType.ESSAY) {
+                if (q.isManuallyGraded()) {
                     // PENDING_GRADE: keep existing essay score, non-essay will be re-evaluated
                     totalFraction += q.getScore() != null ? q.getScore() : 0.0;
                     continue;
@@ -156,35 +184,29 @@ public class QuizSyncConsumer {
             submission.setTotalCorrectAnswers(correctCount);
             quizSessionSubmissionRepository.save(submission);
 
-            quizScoreHistoryRepository.save(QuizScoreHistory.builder()
-                    .quizSessionId(session.getId())
-                    .oldScore(oldScore)
-                    .newScore(newRawScore)
-                    .reason(event.getChangeReason())
-                    .gradedAt(LocalDateTime.now())
-                    .build());
+            // A redelivered chunk regrades to the same score and must not add a history row.
+            if (Double.compare(oldScore, newRawScore) != 0) {
+                quizScoreHistoryRepository.save(QuizScoreHistory.builder()
+                        .quizSessionId(session.getId())
+                        .oldScore(oldScore)
+                        .newScore(newRawScore)
+                        .reason(event.getChangeReason())
+                        .gradedAt(LocalDateTime.now())
+                        .build());
+            }
             regradeCount++;
             log.info("Regraded session {} | old={} new={}", session.getId(), oldScore, newRawScore);
             if (status != QuizSessionStatus.PENDING_GRADE) {
                 updateLearningProgress(session.getUserId(), session.getQuizLessonId(), event.getScoringMode());
             }
         }
-
-        log.info("Regrade complete for quizLessonId={}. {} sessions had score changes.",
-                event.getQuizLessonId(), regradeCount);
+        return regradeCount;
     }
 
     private void updateLearningProgress(String userId, String quizLessonId, ScoringMode scoringMode) {
         double effectiveScore = quizScoreAggregator.aggregateScore(userId, quizLessonId, scoringMode);
 
-        LearningItemProgressUpdateResult result = learningProgressService.updateLearningItemProgress(
-                userId,
-                quizLessonId,
-                new UpdateLearningItemCommand(true, effectiveScore >= PASSING_SCORE, effectiveScore)
-        );
-        if (result.passedTransition()) {
-            dailyGoalService.recordProgress(userId, DailyGoalType.QUIZZES_PASSED, 1);
-        }
+        QuizProgressSync.record(learningProgressService, dailyGoalService, userId, quizLessonId, effectiveScore);
 
         log.info("Updated learning progress for userId={} quizLessonId={} effectiveScore={}",
                 userId, quizLessonId, effectiveScore);

@@ -17,9 +17,16 @@ interface CourseAnswerJpaRepository extends JpaRepository<CourseAnswerJpaEntity,
     Page<CourseAnswerJpaEntity> findByParentAnswerIdOrderByCreatedAtAsc(String parentAnswerId, Pageable pageable);
     List<CourseAnswerJpaEntity> findByQuestionId(String questionId);
     List<CourseAnswerJpaEntity> findByParentAnswerId(String parentAnswerId);
+    List<CourseAnswerJpaEntity> findByParentAnswerIdIn(Collection<String> parentAnswerIds);
     void deleteByIdIn(Collection<String> answerIds);
     int countByQuestionId(String questionId);
     int countByParentAnswerId(String parentAnswerId);
+
+    @Query("select a.questionId, count(a) from CourseAnswer a where a.questionId in :questionIds group by a.questionId")
+    List<Object[]> countByQuestionIdIn(Collection<String> questionIds);
+
+    @Query("select a.parentAnswerId, count(a) from CourseAnswer a where a.parentAnswerId in :parentAnswerIds group by a.parentAnswerId")
+    List<Object[]> countByParentAnswerIdIn(Collection<String> parentAnswerIds);
 
     @Query("""
         SELECT COUNT(a)

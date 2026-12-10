@@ -1,0 +1,82 @@
+format: cinx-lab-package
+version: 1
+kind: ENVIRONMENT
+template:
+  id: env-node-broken-app
+  title: "Sửa ứng dụng Node bị hỏng"
+  summary: "Ứng dụng tự chạy khi máy bật nhưng sập ở /books; đọc log, sửa, khởi động lại bằng labctl."
+  stack: "Ubuntu 24.04 · Node 22 · ứng dụng của bài"
+lab:
+  statement: |
+    ## Ứng dụng bị hỏng
+
+    Máy có một ứng dụng Node trong `app/`, chạy bằng tài khoản của bạn ở cổng 3000 ngay khi máy bật.
+    Gọi `/books` làm ứng dụng sập. Tìm nguyên nhân trong `/tmp/lab-app.log`, sửa mã, rồi chạy lại bằng `labctl restart app`.
+  estimatedMinutes: 40
+  passScore: 8
+  imageId: ubuntu-node
+  profile: STANDARD
+  sessionMinutes: 45
+  workDir: /home/learner/lab
+  previewPorts:
+    - { port: 3000, label: "Ứng dụng" }
+  recipe:
+    packages: [curl]
+    services: []
+    files:
+      - path: app/server.js
+        content: |
+          const http = require("http");
+          const books = require("./books.json");
+
+          http.createServer((req, res) => {
+            if (req.url === "/books") {
+              res.setHeader("content-type", "application/json; charset=utf-8");
+              // books.json has "items", not "list"
+              return res.end(JSON.stringify(books.list.map((b) => b.title)));
+            }
+            res.statusCode = 500;
+            res.end("lỗi");
+          }).listen(3000, "127.0.0.1");
+        executable: false
+      - path: app/books.json
+        content: |
+          { "items": [ { "title": "Dế Mèn phiêu lưu ký" }, { "title": "Số đỏ" } ] }
+        executable: false
+    learnerScript: ""
+    app: { command: "node server.js", dir: app, port: 3000 }
+  steps:
+    - title: "/books trả danh sách"
+      body: |
+        Ứng dụng tự chạy khi máy bật nhưng `/books` làm nó sập. Đọc `/tmp/lab-app.log`, sửa `app/server.js`, rồi `labctl restart app`.
+      checkScript: |
+        body=$(curl -fsS http://localhost:3000/books 2>/dev/null) || { echo 'GET /books chưa trả 200'; exit 1; }
+        echo "$body" | grep -q 'Dế Mèn' || { echo '/books chưa có tên sách'; exit 1; }
+      solveScript: |
+        cat > /home/learner/lab/app/server.js <<'JS'
+        const http = require("http");
+        const books = require("./books.json");
+
+        http.createServer((req, res) => {
+          if (req.url === "/books") {
+            res.setHeader("content-type", "application/json; charset=utf-8");
+            return res.end(JSON.stringify(books.items.map((b) => b.title)));
+          }
+          res.statusCode = 404;
+          res.end("không có");
+        }).listen(3000, "127.0.0.1");
+        JS
+        labctl restart app
+        for i in $(seq 1 50); do curl -fsS http://localhost:3000/books >/dev/null 2>&1 && break; sleep 0.2; done
+      hints:
+        - "Lỗi nằm ở tên khoá trong books.json"
+    - title: "Đường dẫn lạ trả 404"
+      body: |
+        Mọi đường dẫn khác `/books` trả mã **404** thay vì 500.
+      checkScript: |
+        code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/khong-co)
+        [ "$code" = 404 ] || { echo "Đường dẫn lạ trả $code, cần 404"; exit 1; }
+      solveScript: |
+        true
+      hints:
+        - "res.statusCode = 404"

@@ -24,6 +24,8 @@ import java.util.Locale;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 
+import static com.cinx.notification.notification.infrastructure.messaging.consumer.AckingConsumer.Outcome.PROCESSED;
+
 @Component
 @RequiredArgsConstructor
 @Slf4j
@@ -39,11 +41,7 @@ public class PaymentNotificationListener {
                                      @Header(AmqpHeaders.DELIVERY_TAG) long tag,
                                      @Header(value = AmqpHeaders.MESSAGE_ID, required = false) String messageId) {
         log.info("Received payment success event for order: {}", event.getOrderId());
-        try {
-            if (idempotencyService.isProcessed(messageId)) {
-                channel.basicAck(tag, false);
-                return;
-            }
+        AckingConsumer.consume(idempotencyService, channel, tag, messageId, "payment success event", () -> {
             String userId = event.getUserId();
             if (userId == null || userId.isBlank()) {
                 throw new IllegalStateException("Payment event is missing userId");
@@ -68,17 +66,8 @@ public class PaymentNotificationListener {
                     .build();
 
             dispatchService.dispatch(ctx);
-            idempotencyService.markSuccess(messageId);
-            channel.basicAck(tag, false);
-
-        } catch (Exception e) {
-            log.error("Error processing payment success event: ", e);
-            try {
-                channel.basicNack(tag, false, false);
-            } catch (Exception ex) {
-                log.error("Error nacking message", ex);
-            }
-        }
+            return PROCESSED;
+        });
     }
 
     private String formatMoney(BigDecimal amount) {

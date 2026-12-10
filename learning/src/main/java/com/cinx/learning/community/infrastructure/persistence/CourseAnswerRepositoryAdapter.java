@@ -1,5 +1,7 @@
 package com.cinx.learning.community.infrastructure.persistence;
 
+import java.util.HashMap;
+import java.util.Map;
 import com.cinx.common.paging.PageQuery;
 import com.cinx.common.paging.PageResult;
 import com.cinx.learning.community.domain.CourseAnswer;
@@ -46,6 +48,12 @@ class CourseAnswerRepositoryAdapter implements CourseAnswerRepository {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<CourseAnswer> findByParentAnswerIdIn(java.util.Collection<String> parentAnswerIds) {
+        return jpa.findByParentAnswerIdIn(parentAnswerIds).stream().map(mapper::toDomain).collect(Collectors.toCollection(ArrayList::new));
+    }
+
+    @Override
     @Transactional
     public void deleteByIdIn(Collection<String> answerIds) {
         jpa.deleteByIdIn(answerIds);
@@ -61,6 +69,24 @@ class CourseAnswerRepositoryAdapter implements CourseAnswerRepository {
     @Transactional(readOnly = true)
     public int countByParentAnswerId(String parentAnswerId) {
         return jpa.countByParentAnswerId(parentAnswerId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, Integer> countByQuestionIdIn(Collection<String> questionIds) {
+        return questionIds.isEmpty() ? Map.of() : counts(jpa.countByQuestionIdIn(questionIds));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, Integer> countByParentAnswerIdIn(Collection<String> parentAnswerIds) {
+        return parentAnswerIds.isEmpty() ? Map.of() : counts(jpa.countByParentAnswerIdIn(parentAnswerIds));
+    }
+
+    private static Map<String, Integer> counts(List<Object[]> rows) {
+        Map<String, Integer> result = new HashMap<>();
+        rows.forEach(row -> result.put((String) row[0], ((Number) row[1]).intValue()));
+        return result;
     }
 
     @Override

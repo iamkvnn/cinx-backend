@@ -7,7 +7,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import jakarta.persistence.Version;
+import org.hibernate.annotations.DynamicUpdate;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -17,7 +17,8 @@ import lombok.Setter;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "identity_account")
+@Table(name = "account")
+@DynamicUpdate
 @Getter
 @Setter
 @Builder
@@ -25,7 +26,7 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class IdentityAccountJpaEntity {
     @Id
-    @Column(name = "user_id", length = 255)
+    @Column(name = "id", length = 36)
     private String userId;
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 40)
@@ -42,6 +43,7 @@ public class IdentityAccountJpaEntity {
     private LocalDateTime createdAt;
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
-    @Version
+    /** The account feature owns the lock version; this view reads it only, and locks with a write lock instead. */
+    @Column(name = "version", insertable = false, updatable = false)
     private Long version;
 }

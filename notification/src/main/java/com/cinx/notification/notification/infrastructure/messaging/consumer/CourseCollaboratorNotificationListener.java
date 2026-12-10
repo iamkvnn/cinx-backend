@@ -20,6 +20,8 @@ import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.List;
 
+import static com.cinx.notification.notification.infrastructure.messaging.consumer.AckingConsumer.Outcome.PROCESSED;
+
 /** Tells an instructor they were invited to co-teach a course: in-app, plus email when the address is known. */
 @Slf4j
 @Component
@@ -36,11 +38,7 @@ public class CourseCollaboratorNotificationListener {
                                           @Header(AmqpHeaders.DELIVERY_TAG) long tag,
                                           @Header(value = AmqpHeaders.MESSAGE_ID, required = false) String messageId) {
         log.info("Received course collaborator invited event for courseId: {}", event.getCourseId());
-        try {
-            if (idempotencyService.isProcessed(messageId)) {
-                channel.basicAck(tag, false);
-                return;
-            }
+        AckingConsumer.consume(idempotencyService, channel, tag, messageId, "course collaborator invited event", () -> {
             if (event.getInviteeId() == null || event.getInviteeId().isBlank()) {
                 throw new IllegalStateException("Collaborator invited event missing inviteeId");
             }
@@ -58,12 +56,8 @@ public class CourseCollaboratorNotificationListener {
             }
             dispatchService.dispatch(ctx.channels(channels).build());
 
-            idempotencyService.markSuccess(messageId);
-            channel.basicAck(tag, false);
-        } catch (Exception e) {
-            log.error("Error processing course collaborator invited event", e);
-            nack(channel, tag);
-        }
+            return PROCESSED;
+        });
     }
 
     private static String roleLabel(String role) {
@@ -89,11 +83,4 @@ public class CourseCollaboratorNotificationListener {
         }
     }
 
-    private void nack(Channel channel, long tag) {
-        try {
-            channel.basicNack(tag, false, false);
-        } catch (Exception ex) {
-            log.error("Error nacking message", ex);
-        }
-    }
 }

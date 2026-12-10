@@ -5,10 +5,10 @@ import java.time.Instant;
 
 /**
  * The Redis entry auth writes after a user's status or roles change, and the gateway reads on each request. It outlives
- * the realm's access-token lifespan (300 s), so once it expires every token issued before the change has expired too.
+ * auth's user access-token lifetime (15 minutes), so once it expires every token issued before the change has expired too.
  */
 public final class AuthorizationChangeKey {
-    public static final Duration TTL = Duration.ofSeconds(360);
+    public static final Duration TTL = Duration.ofMinutes(16);
     private static final String PREFIX = "authz:changed:";
     private static final String ACTIVE = "ACTIVE";
 

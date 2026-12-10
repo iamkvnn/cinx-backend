@@ -30,6 +30,13 @@ class PaymentAttemptRepositoryAdapter implements PaymentAttemptRepository {
                 orderId, provider, PaymentAttemptStatus.CREATED, now).map(mapper::toDomain);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<PaymentAttempt> findCreatingAttempt(String orderId, PaymentProviderName provider, LocalDateTime now) {
+        return jpa.findFirstByOrderIdAndProviderAndStatusAndExpiresAtAfterOrderByCreatedAtDesc(
+                orderId, provider, PaymentAttemptStatus.CREATING, now).map(mapper::toDomain);
+    }
+
     /** Inserts a new attempt, or writes the changes onto the stored row. */
     @Override
     @Transactional

@@ -30,6 +30,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
@@ -154,8 +155,13 @@ public class VoucherService implements IVoucherService, VoucherCheckout {
     private List<SellableCourseView> cartCourses(String userId) {
         List<String> courseIds = cart.courseIdsOf(userId);
         if (courseIds.isEmpty()) throw new BadRequestException("Cart is empty");
-        return courseIds.stream().map(id -> courses.findSellable(id)
-                .orElseThrow(() -> new BadRequestException(ErrorCode.COURSE_UNAVAILABLE_FOR_PURCHASE, "Cart contains a course that is not sellable"))).toList();
+        Map<String, SellableCourseView> found = courses.findAllByIds(courseIds);
+        List<SellableCourseView> cartCourses = courseIds.stream().map(found::get)
+                .filter(course -> course != null && course.sellable())
+                .toList();
+        if (cartCourses.size() != courseIds.size())
+            throw new BadRequestException(ErrorCode.COURSE_UNAVAILABLE_FOR_PURCHASE, "Cart contains a course that is not sellable");
+        return cartCourses;
     }
 
     private Set<VoucherTargetRule> rules(Set<VoucherTargetRuleCommand> commands) {

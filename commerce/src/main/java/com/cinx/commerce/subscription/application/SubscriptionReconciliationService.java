@@ -11,7 +11,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -34,9 +34,10 @@ public class SubscriptionReconciliationService {
     private final ObjectProvider<BillingProvider> provider;
     private final EntitlementSnapshots snapshotPublisher;
     private final Clock clock;
+    private final TransactionOperations transactions;
 
+    /** Asks the provider outside any transaction, then saves each changed subscription in its own. */
     @Scheduled(fixedDelayString = "${cinx.subscription.reconciliation-interval-ms:60000}")
-    @Transactional
     public void reconcile() {
         BillingProvider billingProvider = provider.getIfAvailable();
         if (billingProvider == null) return;
@@ -44,77 +45,44 @@ public class SubscriptionReconciliationService {
             try {
                 BillingProvider.ProviderSubscription remote = billingProvider.fetchSubscription(
                         subscription.getProviderSubscriptionRef());
-                if (remote == null || (remote.providerVersion() > 0
-                        && remote.providerVersion() <= subscription.getProviderObjectVersion())) {
-                    continue;
-                }
-                if (remote.providerVersion() > 0) {
-                    subscription.setProviderObjectVersion(remote.providerVersion());
-                }
-                subscription.setBillingStatus(normalizeBillingStatus(remote.status()));
-                subscription.setAccessStatus(eligible(subscription)
-                        ? normalizeAccessStatus(remote.status()) : "INELIGIBLE");
-                if (remote.periodStart() != null) {
-                    subscription.setCurrentPeriodStart(LocalDateTime.ofInstant(remote.periodStart(), ZoneOffset.UTC));
-                }
-                if (remote.periodEnd() != null) {
-                    subscription.setCurrentPeriodEnd(LocalDateTime.ofInstant(remote.periodEnd(), ZoneOffset.UTC));
-                }
-                subscription.setCancelAtPeriodEnd(remote.cancelAtPeriodEnd());
-                subscription.advanceVersion();
-                subscription.setUpdatedAt(LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
-                subscriptions.save(subscription);
-                java.util.Map<String, Object> snapshot = new java.util.LinkedHashMap<>();
-                snapshot.put("subjectType", "USER");
-                snapshot.put("subjectId", subscription.getSubjectId());
-                snapshot.put("userId", subjects.findById(subscription.getSubjectId())
-                        .map(SubscriptionSubject::getSubjectReference).orElse(subscription.getSubjectId()));
-                snapshot.put("entitlementVersion", subscription.getAggregateVersion());
-                snapshot.put("accessStatus", subscription.getAccessStatus());
-                snapshot.put("effectiveFrom", clock.instant());
-                snapshot.put("accessEffectiveUntil", subscription.getCurrentPeriodEnd() == null
-                        ? null : subscription.getCurrentPeriodEnd().toInstant(ZoneOffset.UTC));
-                snapshot.put("reconcileBy", clock.instant().plusSeconds(300));
-                snapshot.put("currentPeriodStart", subscription.getCurrentPeriodStart() == null
-                        ? null : subscription.getCurrentPeriodStart().toInstant(ZoneOffset.UTC));
-                snapshot.put("currentPeriodEnd", subscription.getCurrentPeriodEnd() == null
-                        ? null : subscription.getCurrentPeriodEnd().toInstant(ZoneOffset.UTC));
-                snapshot.put("sources", java.util.List.of(java.util.Map.of(
-                        "subscriptionId", subscription.getId(),
-                        "subscriptionAggregateVersion", subscription.getAggregateVersion(),
-                        "subscriptionSlot", "BASE",
-                        "productLine", "DEFAULT_USER_BASE",
-                        "planCode", subscription.getPlanVersionId(),
-                        "planVersion", 1L)));
-                java.time.Instant periodStart = subscription.getCurrentPeriodStart() == null ? null
-                        : subscription.getCurrentPeriodStart().toInstant(ZoneOffset.UTC);
-                java.time.Instant periodEnd = subscription.getCurrentPeriodEnd() == null ? null
-                        : subscription.getCurrentPeriodEnd().toInstant(ZoneOffset.UTC);
-                snapshot.put("features", plans.grantsOf(subscription.getPlanVersionId()).stream().map(feature -> {
-                    java.util.Map<String, Object> value = new java.util.LinkedHashMap<>();
-                    value.put("key", feature.featureKey());
-                    value.put("type", feature.grantType());
-                    value.put("enabled", "BOOLEAN".equalsIgnoreCase(feature.grantType())
-                            ? Boolean.TRUE.equals(feature.booleanValue())
-                            : Boolean.TRUE.equals(feature.quotaUnlimited())
-                            || (feature.quotaLimit() != null && feature.quotaLimit() > 0));
-                    value.put("limit", feature.quotaLimit());
-                    value.put("unlimited", feature.quotaUnlimited());
-                    value.put("unit", feature.quotaUnit());
-                    value.put("resetPolicy", feature.resetPolicy());
-                    value.put("periodStart", periodStart);
-                    value.put("periodEnd", periodEnd);
-                    value.put("effectiveUntil", periodEnd);
-                    return value;
-                }).toList());
-                snapshot.put("occurredAt", clock.instant());
-                snapshotPublisher.publish(subscription.getSubjectId(), snapshot);
+                if (remote == null || isStale(remote, subscription)) continue;
+                boolean eligible = eligible(subscription);
+                transactions.executeWithoutResult(status -> apply(subscription.getId(), remote, eligible));
             } catch (RuntimeException exception) {
                 // A single provider/API failure must not prevent the bounded
                 // worker from reconciling other subjects on the next pass.
                 log.warn("Subscription reconciliation failed subscriptionId={}", subscription.getId(), exception);
             }
         }
+    }
+
+    private void apply(String subscriptionId, BillingProvider.ProviderSubscription remote, boolean eligible) {
+        CommerceSubscription subscription = subscriptions.findById(subscriptionId).orElse(null);
+        // a webhook may have written the same or a newer provider version while the provider was being asked
+        if (subscription == null || isStale(remote, subscription)) return;
+        if (remote.providerVersion() > 0) {
+            subscription.setProviderObjectVersion(remote.providerVersion());
+        }
+        subscription.setBillingStatus(normalizeBillingStatus(remote.status()));
+        subscription.setAccessStatus(eligible ? normalizeAccessStatus(remote.status()) : "INELIGIBLE");
+        if (remote.periodStart() != null) {
+            subscription.setCurrentPeriodStart(LocalDateTime.ofInstant(remote.periodStart(), ZoneOffset.UTC));
+        }
+        if (remote.periodEnd() != null) {
+            subscription.setCurrentPeriodEnd(LocalDateTime.ofInstant(remote.periodEnd(), ZoneOffset.UTC));
+        }
+        subscription.setCancelAtPeriodEnd(remote.cancelAtPeriodEnd());
+        subscription.advanceVersion();
+        subscription.setUpdatedAt(LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
+        subscriptions.save(subscription);
+        String userId = subjects.findById(subscription.getSubjectId())
+                .map(SubscriptionSubject::getSubjectReference).orElse(subscription.getSubjectId());
+        snapshotPublisher.publish(subscription.getSubjectId(),
+                EntitlementSnapshotBuilder.build(subscription, userId, plans, clock.instant()));
+    }
+
+    private boolean isStale(BillingProvider.ProviderSubscription remote, CommerceSubscription subscription) {
+        return remote.providerVersion() > 0 && remote.providerVersion() <= subscription.getProviderObjectVersion();
     }
 
     private boolean eligible(CommerceSubscription subscription) {

@@ -11,7 +11,7 @@ import java.time.Clock;
 import java.time.Instant;
 
 /**
- * Adds a short-lived client-credentials token for an internal Feign call.
+ * Adds a short-lived client-credentials token, issued by the auth service at {@code AUTH_TOKEN_URI}, to an internal Feign call.
  * The requested audience is explicit so a service token cannot be replayed
  * against a different internal resource server.
  */

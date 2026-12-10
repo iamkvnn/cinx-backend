@@ -125,7 +125,7 @@ public class CourseReviewNoteService implements ICourseReviewNoteService {
 
     private void requireCourse(String courseId) {
         if (!courseRepository.existsById(courseId)) {
-            throw new NotFoundException("Course not found with id: " + courseId);
+            throw Courses.notFound(courseId);
         }
     }
 

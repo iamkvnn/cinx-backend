@@ -142,8 +142,26 @@
 			<artifactId>cloudinary-http44</artifactId>
 			<version>1.39.0</version>
 		</dependency>
+		<dependency>
+			<groupId>com.fasterxml.jackson.dataformat</groupId>
+			<artifactId>jackson-dataformat-yaml</artifactId>
+		</dependency>
 	</dependencies>
 	<build>
+		<resources>
+			<resource>
+				<directory>src/main/resources</directory>
+			</resource>
+			<resource>
+				<directory>../contracts/labs</directory>
+				<targetPath>contracts/labs</targetPath>
+				<includes>
+					<include>cinx-lab-runtimes.yaml</include>
+					<include>cinx-lab-stacks.yaml</include>
+					<include>cinx-lab-environments.yaml</include>
+				</includes>
+			</resource>
+		</resources>
 		<plugins>
 			<plugin>
 				<groupId>org.springframework.boot</groupId>

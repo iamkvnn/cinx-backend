@@ -45,16 +45,17 @@ eureka:
     service-url:
       defaultZone: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE}
 security:
-  keycloak:
-    issuer-uri: ${KEYCLOAK_ISSUER_URI}
-    jwk-set-uri: ${KEYCLOAK_JWK_SET_URI}
-    audience: ${KEYCLOAK_AUDIENCE}
+  jwt:
+    issuer-uri: ${AUTH_ISSUER_URI}
+    jwk-set-uri: ${AUTH_JWK_SET_URI}
+    audience: ${AUTH_AUDIENCE}
 gateway.url: ${GATEWAY_URL}
 aws:
   s3:
     endpoint: ${AWS_S3_ENDPOINT}
     cdn-url: ${AWS_S3_CDN_URL}
     bucket: ${AWS_S3_BUCKET}
+    path-style: ${AWS_S3_PATH_STYLE:false}
   region: ${AWS_REGION}
   credentials:
     access-key: ${AWS_ACCESS_KEY}
@@ -65,15 +66,29 @@ cloudinary:
   api-secret: ${CLOUDINARY_API_SECRET}
 server:
   port: 8084
+# the public spec (gateway /v3/api-docs/learning, admin codegen) leaves out service-only routes: those are contracts/openapi/cinx-internal.yaml
+springdoc:
+  paths-to-exclude: /internal/**
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
 cinx:
   assistant:
     # rewrites study reminders; not in Eureka
     internal-base-url: ${ASSISTANT_INTERNAL_BASE_URL:http://assistant:8092}
+  lab:
+    session:
+      # signs the socket and preview tickets; the runner holds the same value
+      ticket-secret: ${LAB_SESSION_TICKET_SECRET}
+      # where the browser opens the terminal socket (the gateway) and the preview (the runner's own origin)
+      socket-base-url: ${LAB_SESSION_SOCKET_BASE_URL:ws://localhost:9090}
+      preview-base-url: ${LAB_SESSION_PREVIEW_BASE_URL:http://localhost:8094}
+      # most machines running at once, over STARTING and READY; the rest of the learners queue
+      max-sessions: ${LAB_ENV_MAX_SESSIONS:3}
   security:
     authorization-freshness:
-      enabled: true
-      auth-base-url: ${AUTH_INTERNAL_BASE_URL:http://auth:8888}
-      token-uri: ${KEYCLOAK_SERVICE_TOKEN_URI:http://keycloak:8080/realms/cinx/protocol/openid-connect/token}
+      token-uri: ${AUTH_TOKEN_URI:http://auth:8888/oauth/token}
       client-id: ${SERVICE_CLIENT_ID:cinx-learning-service}
       client-secret: ${CINX_LEARNING_SERVICE_CLIENT_SECRET:}
-      maximum-age: PT5S

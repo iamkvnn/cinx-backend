@@ -205,7 +205,8 @@ public class PlanCatalogService {
                     return feature != null && feature.isSaleable() && feature.isActive();
                 })
                 .map(entitlement -> {
-                    boolean quota = "QUOTA".equals(registry.get(entitlement.getFeatureKey()).getValueType());
+                    // QUOTA and LIMIT both carry a number; only BOOLEAN reads the switch
+                    boolean quota = !"BOOLEAN".equals(registry.get(entitlement.getFeatureKey()).getValueType());
                     boolean unlimited = Boolean.TRUE.equals(entitlement.getQuotaUnlimited());
                     boolean enabled = quota
                             ? unlimited || (entitlement.getQuotaLimit() != null && entitlement.getQuotaLimit() > 0)
@@ -228,7 +229,8 @@ public class PlanCatalogService {
                             "Plan references an unknown feature: " + entitlement.getFeatureKey()));
             boolean booleanGrant = "BOOLEAN".equalsIgnoreCase(entitlement.getGrantType());
             boolean quotaGrant = "QUOTA".equalsIgnoreCase(entitlement.getGrantType());
-            if (!booleanGrant && !quotaGrant) {
+            boolean limitGrant = "LIMIT".equalsIgnoreCase(entitlement.getGrantType());
+            if (!booleanGrant && !quotaGrant && !limitGrant) {
                 throw new BadRequestException(ErrorCode.FEATURE_NOT_ENTITLED,
                         "Unknown plan feature grant type: " + entitlement.getGrantType());
             }
@@ -245,6 +247,14 @@ public class PlanCatalogService {
                     && (entitlement.getQuotaLimit() == null || entitlement.getQuotaLimit() < 0)))) {
                 throw new BadRequestException(ErrorCode.FEATURE_NOT_ENTITLED,
                         "QUOTA feature grants require a unit, reset policy and one limit mode");
+            }
+            if (limitGrant && (entitlement.getBooleanValue() != null
+                    || entitlement.getQuotaUnit() != null || entitlement.getResetPolicy() != null
+                    || (Boolean.TRUE.equals(entitlement.getQuotaUnlimited()) && entitlement.getQuotaLimit() != null)
+                    || (!Boolean.TRUE.equals(entitlement.getQuotaUnlimited())
+                    && (entitlement.getQuotaLimit() == null || entitlement.getQuotaLimit() < 0)))) {
+                throw new BadRequestException(ErrorCode.FEATURE_NOT_ENTITLED,
+                        "LIMIT feature grants require one limit mode and no unit, reset policy or switch");
             }
             if (definition.getValueType() == null
                     || !definition.getValueType().equalsIgnoreCase(entitlement.getGrantType())

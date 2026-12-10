@@ -13,6 +13,9 @@ interface AnswerHelpfulMarkJpaRepository extends JpaRepository<AnswerHelpfulMark
 
     long countByAnswerId(String answerId);
 
+    @Query("select m.answerId, count(m) from AnswerHelpfulMark m where m.answerId in :answerIds group by m.answerId")
+    List<Object[]> countByAnswerIdIn(Collection<String> answerIds);
+
     void deleteByAnswerIdAndUserId(String answerId, String userId);
 
     void deleteByAnswerIdIn(Collection<String> answerIds);

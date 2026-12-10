@@ -52,6 +52,7 @@ class CourseDeletionServiceTest {
     private ICourseAccessService courseAccessService;
     private CourseDeletionHook firstHook;
     private CourseDeletionHook secondHook;
+    private CourseEvents courseEvents;
     private CourseDeletionService service;
 
     @BeforeEach
@@ -64,13 +65,14 @@ class CourseDeletionServiceTest {
         courseAccessService = mock(ICourseAccessService.class);
         firstHook = mock(CourseDeletionHook.class);
         secondHook = mock(CourseDeletionHook.class);
+        courseEvents = mock(CourseEvents.class);
         service = new CourseDeletionService(enrollmentAccess, courseRepository, courseDraftRepository, sectionRepository,
                 videoLessonRepository, mock(VideoQuestionRepository.class), mock(SubtitleTrackRepository.class),
                 mock(SubtitleJobRepository.class), mock(ArticleLessonRepository.class), mock(AssignmentLessonRepository.class),
                 mock(AssignmentAttachmentRepository.class), mock(QuizLessonRepository.class), mock(QuizQuestionRepository.class),
                 mock(QuizOptionRepository.class), mock(RejectCourseReasonRepository.class), mock(CourseReviewNoteRepository.class),
                 mock(CourseAccessPolicyRepository.class), mock(CourseInstructorMembershipRepository.class), courseAccessService,
-                mock(ObjectStorage.class), List.of(firstHook, secondHook));
+                mock(ObjectStorage.class), List.of(firstHook, secondHook), courseEvents);
     }
 
     @Test
@@ -88,6 +90,24 @@ class CourseDeletionServiceTest {
         order.verify(secondHook).onCourseDeleted("course-1", new java.util.LinkedHashSet<>(List.of("lesson-a", "lesson-b")));
         order.verify(videoLessonRepository).findByLessonId("lesson-a");
         order.verify(courseRepository).delete(course);
+    }
+
+    @Test
+    void everyLessonOfTheDeletedCourseIsAnnouncedByItsStableId() {
+        when(courseRepository.findById("course-1")).thenReturn(Optional.of(draftCourse()));
+        Section section = section("stable-a", "stable-b");
+        section.getLessons().get(0).setId("row-a");
+        section.getLessons().get(0).setLessonType(com.cinx.learning.shared.domain.LessonType.VIDEO);
+        section.getLessons().get(1).setId("row-b");
+        section.getLessons().get(1).setLessonType(com.cinx.learning.shared.domain.LessonType.ARTICLE);
+        when(sectionRepository.findPublishedByCourse("course-1")).thenReturn(List.of(section));
+        when(courseDraftRepository.findByCourse("course-1")).thenReturn(Optional.empty());
+        when(videoLessonRepository.findByLessonId(any())).thenReturn(Optional.empty());
+
+        service.deleteDraftCourse("owner-1", "course-1");
+
+        verify(courseEvents).publishLessonDeleted(new com.cinx.learning.catalog.application.event.LessonDeletedEvent("course-1", "stable-a", "VIDEO"));
+        verify(courseEvents).publishLessonDeleted(new com.cinx.learning.catalog.application.event.LessonDeletedEvent("course-1", "stable-b", "ARTICLE"));
     }
 
     @Test

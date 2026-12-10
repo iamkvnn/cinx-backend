@@ -8,10 +8,10 @@ import com.cinx.reporting.reporting.infrastructure.persistence.EnrollmentProject
 import com.cinx.reporting.reporting.infrastructure.persistence.OrderProjectionRepository;
 import com.cinx.reporting.shared.infrastructure.messaging.InboxMessage;
 import com.cinx.reporting.shared.infrastructure.messaging.InboxMessageRepository;
+import com.cinx.common.messaging.InboxGuard;
 import lombok.RequiredArgsConstructor;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.amqp.support.AmqpHeaders;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -79,7 +79,7 @@ public class ReportingEventListener {
                     .orElseGet(() -> AccountProjection.builder().userId(userId).status("ACTIVE").build());
             account.setRole(switch (routingKey) {
                 case "user.instructor.verified" -> "INSTRUCTOR";
-                case "user.instructor.pending", "user.instructor.application.submitted" -> "INSTRUCTOR_APPLICANT";
+                case "user.instructor.application.submitted" -> "INSTRUCTOR_APPLICANT";
                 case "user.instructor.rejected", "user.instructor.terminated" -> "STUDENT";
                 default -> account.getRole();
             });
@@ -104,12 +104,10 @@ public class ReportingEventListener {
     }
 
     private void processOnce(String eventId, Runnable handler) {
-        try {
-            inbox.saveAndFlush(InboxMessage.builder()
-                    .messageId(eventId)
-                    .processedAt(LocalDateTime.now())
-                    .build());
-        } catch (DataIntegrityViolationException duplicate) {
+        if (!InboxGuard.claim(() -> inbox.saveAndFlush(InboxMessage.builder()
+                .messageId(eventId)
+                .processedAt(LocalDateTime.now())
+                .build()))) {
             return;
         }
         handler.run();

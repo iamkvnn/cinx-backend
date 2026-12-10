@@ -23,10 +23,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import static com.cinx.notification.notification.infrastructure.messaging.consumer.AckingConsumer.Outcome.PROCESSED;
+import static com.cinx.notification.notification.infrastructure.messaging.consumer.AckingConsumer.Outcome.IGNORED;
+
 @Component
 @RequiredArgsConstructor
 @Slf4j
 public class CourseNotificationListener {
+    private static final int EMAIL_LOOKUP_BATCH = 100;
 
     private final EnrollmentClient enrollmentClient;
     private final CourseClient courseClient;
@@ -40,11 +44,7 @@ public class CourseNotificationListener {
                                              @Header(AmqpHeaders.DELIVERY_TAG) long tag,
                                              @Header(value = AmqpHeaders.MESSAGE_ID, required = false) String messageId) {
         log.info("Received course content published event for courseId: {}", event.getCourseId());
-        try {
-            if (idempotencyService.isProcessed(messageId)) {
-                channel.basicAck(tag, false);
-                return;
-            }
+        AckingConsumer.consume(idempotencyService, channel, tag, messageId, "course content published event", () -> {
             String courseTitle = event.getCourseTitle();
             if (courseTitle == null || courseTitle.isBlank()) {
                 courseTitle = "your course";
@@ -56,8 +56,7 @@ public class CourseNotificationListener {
             if (enrolledRes == null || !enrolledRes.success()
                     || enrolledRes.data() == null || enrolledRes.data().isEmpty()) {
                 log.info("No enrolled users for courseId: {}", event.getCourseId());
-                channel.basicAck(tag, false);
-                return;
+                return IGNORED;
             }
 
             List<String> userIds = enrolledRes.data();
@@ -72,34 +71,38 @@ public class CourseNotificationListener {
                     .build();
             dispatchService.dispatch(inAppCtx);
 
-            // Email: one per user (requires their email — still needs Feign)
-            for (String userId : userIds) {
+            // Email: addresses come from the user service, a batch of learners per call
+            for (int from = 0; from < userIds.size(); from += EMAIL_LOOKUP_BATCH) {
+                List<String> batch = userIds.subList(from, Math.min(userIds.size(), from + EMAIL_LOOKUP_BATCH));
                 try {
-                    ApiResponse<UserDto> userRes = userClient.getUserById(userId);
-                    if (userRes != null && userRes.success() && userRes.data() != null) {
-                        String email = userRes.data().email();
-                        if (email != null && !email.isBlank()) {
-                            NotificationContext emailCtx = NotificationContext.builder()
-                                    .channels(List.of("EMAIL"))
-                                    .emailPayload(notification.emailPayload(email))
-                                    .build();
-                            dispatchService.dispatch(emailCtx);
-                        }
+                    ApiResponse<List<UserDto>> users = userClient.getUsersByIds(batch);
+                    if (users == null || !users.success() || users.data() == null) {
+                        continue;
+                    }
+                    for (UserDto user : users.data()) {
+                        sendCoursePublishedEmail(notification, user);
                     }
                 } catch (Exception ex) {
-                    log.warn("Could not send email for userId={}: {}", userId, ex.getMessage());
+                    log.warn("Could not read {} learners for the course-published email: {}", batch.size(), ex.getMessage());
                 }
             }
 
-            idempotencyService.markSuccess(messageId);
-            channel.basicAck(tag, false);
-        } catch (Exception e) {
-            log.error("Error processing course content published event: ", e);
-            try {
-                channel.basicNack(tag, false, false);
-            } catch (Exception ex) {
-                log.error("Error nacking message", ex);
-            }
+            return PROCESSED;
+        });
+    }
+
+    private void sendCoursePublishedEmail(NotificationMessage notification, UserDto user) {
+        String email = user == null ? null : user.email();
+        if (email == null || email.isBlank()) {
+            return;
+        }
+        try {
+            dispatchService.dispatch(NotificationContext.builder()
+                    .channels(List.of("EMAIL"))
+                    .emailPayload(notification.emailPayload(email))
+                    .build());
+        } catch (Exception ex) {
+            log.warn("Could not send email for userId={}: {}", user.userId(), ex.getMessage());
         }
     }
 

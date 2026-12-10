@@ -3,6 +3,11 @@ spring:
     name: eureka
 server:
   port: 8761
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
 eureka:
   client:
     register-with-eureka: false

@@ -33,4 +33,9 @@ public class QuizSessionQuestion extends Model {
     /** Copied from the question when the attempt starts, like the explanation; always shown. */
     @Builder.Default
     private Boolean aiAssisted = false;
+
+    /** An essay waits for an instructor's score instead of being evaluated. */
+    public boolean isManuallyGraded() {
+        return questionType != null && questionType.isManuallyGraded();
+    }
 }

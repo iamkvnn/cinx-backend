@@ -1,5 +1,8 @@
 package com.cinx.learning.catalog.infrastructure.persistence;
 
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
 import com.cinx.learning.catalog.domain.CourseDraft;
 import com.cinx.learning.catalog.domain.CourseDraftRepository;
 import java.util.Optional;
@@ -17,6 +20,16 @@ class CourseDraftRepositoryAdapter implements CourseDraftRepository {
     @Transactional(readOnly = true)
     public Optional<CourseDraft> findByCourse(String courseId) {
         return jpa.findByCourse(courseId).map(mapper::toDomain);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, CourseDraft> findByCourseIn(Collection<String> courseIds) {
+        Map<String, CourseDraft> result = new HashMap<>();
+        if (!courseIds.isEmpty()) {
+            jpa.findByCourseIn(courseIds).forEach(row -> result.put((String) row[0], mapper.toDomain((CourseDraftJpaEntity) row[1])));
+        }
+        return result;
     }
 
     @Override

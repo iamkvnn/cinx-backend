@@ -11,6 +11,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -39,6 +40,14 @@ class SellableCourseServiceTest {
         assertThat(service.findSellable("gone")).isEmpty();
         // a course that is off sale is still known, so a cart can show it as unavailable
         assertThat(service.findById("off")).isPresent();
+    }
+
+    @Test
+    void severalCoursesAreReadInOneBatchAndUnknownIdsAreAbsent() {
+        when(repository.findAllByIds(List.of("c1", "gone"))).thenReturn(List.of(course(true)));
+
+        assertThat(service.findAllByIds(List.of("c1", "gone"))).containsOnlyKeys("c1");
+        assertThat(service.findAllByIds(List.of())).isEmpty();
     }
 
     private static SellableCourse course(boolean sellable) {

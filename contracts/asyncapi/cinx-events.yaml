@@ -19,6 +19,8 @@ info:
       description: Subtitle worker result events.
     - name: assistant
       description: Outcomes of actions the AI assistant proposed.
+    - name: runner
+      description: Results of sandboxed LAB code runs.
 defaultContentType: application/json
 
 servers:
@@ -78,6 +80,34 @@ channels:
       - { service: reporting, queue: reporting.auth.queue, bindingKey: auth.# }
       - { service: commerce, queue: commerce.auth-authorization.queue, bindingKey: auth.authorization.changed }
 
+  authMailCodeRequested:
+    address: auth.mail.code-requested
+    description: |
+      A one-time code to mail. Its own exchange keeps the code off `auth.events.exchange`,
+      whose `auth.#` bindings feed reporting.
+    servers:
+      - $ref: "#/servers/rabbitmq"
+    messages:
+      AuthMailCodeRequested:
+        $ref: "#/components/messages/AuthMailCodeRequested"
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: auth.mail.exchange
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: "0.3.0"
+    x-delivery: at-least-once
+    x-compatibility: v1
+    x-producer:
+      service: auth
+      implementation: com.cinx.auth.account.infrastructure.messaging.MailCodePublisher
+    x-consumers:
+      - { service: notification, queue: notification.auth-mail.queue, bindingKey: auth.mail.code-requested }
+
   commerceOrderPaid:
     address: commerce.order.paid
     servers:
@@ -108,6 +138,131 @@ channels:
       - service: reporting
         queue: reporting.commerce.queue
         bindingKey: commerce.order.paid
+
+  campusActivityCompleted:
+    address: campus.activity.completed
+    servers:
+      - $ref: "#/servers/rabbitmq"
+    messages:
+      CampusActivityCompleted:
+        $ref: "#/components/messages/CampusActivityCompleted"
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: cinx.domain.events
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: "0.3.0"
+    x-producer:
+      service: campus
+      implementation: campus/src/activity.ts (outbox) and campus/src/relay.ts (publisher confirms)
+    x-consumers:
+      - service: learning
+        queue: learning.campus-activity.queue
+        bindingKey: campus.activity.completed
+
+  campusEventScheduled:
+    address: campus.event.scheduled
+    servers:
+      - $ref: "#/servers/rabbitmq"
+    messages:
+      CampusEventScheduled:
+        $ref: "#/components/messages/CampusEventScheduled"
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: cinx.domain.events
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: "0.3.0"
+    x-producer:
+      service: campus
+      implementation: campus/src/events.ts insertEvent (outbox, same transaction as the event) and campus/src/relay.ts
+    x-consumers:
+      - service: notification
+        queue: notification.campus.queue
+        bindingKey: campus.event.scheduled
+
+  campusEventReminderDue:
+    address: campus.event.reminder.due
+    servers:
+      - $ref: "#/servers/rabbitmq"
+    messages:
+      CampusEventReminderDue:
+        $ref: "#/components/messages/CampusEventReminderDue"
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: cinx.domain.events
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: "0.3.0"
+    x-producer:
+      service: campus
+      implementation: campus/src/events.ts sendDueReminders (60 s timer, outbox) and campus/src/relay.ts
+    x-consumers:
+      - service: notification
+        queue: notification.campus.queue
+        bindingKey: campus.event.reminder.due
+
+  campusEventCancelled:
+    address: campus.event.cancelled
+    servers:
+      - $ref: "#/servers/rabbitmq"
+    messages:
+      CampusEventCancelled:
+        $ref: "#/components/messages/CampusEventCancelled"
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: cinx.domain.events
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: "0.3.0"
+    x-producer:
+      service: campus
+      implementation: campus/src/events.ts cancelEvent (outbox, same transaction as the cancellation) and campus/src/relay.ts
+    x-consumers:
+      - service: notification
+        queue: notification.campus.queue
+        bindingKey: campus.event.cancelled
+
+  campusThreadReplied:
+    address: campus.thread.replied
+    servers:
+      - $ref: "#/servers/rabbitmq"
+    messages:
+      CampusThreadReplied:
+        $ref: "#/components/messages/CampusThreadReplied"
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: cinx.domain.events
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: "0.3.0"
+    x-producer:
+      service: campus
+      implementation: campus/src/threads.ts (outbox, same transaction as the reply) and campus/src/relay.ts
+    x-consumers:
+      - service: notification
+        queue: notification.campus.queue
+        bindingKey: campus.thread.replied
 
   commerceWishlistAdded:
     address: commerce.wishlist.added
@@ -396,6 +551,9 @@ channels:
       - service: notification
         queue: notification.course-approval.queue
         bindingKey: course.approval.requested
+      - service: assistant
+        queue: assistant.suggestions.queue
+        bindingKey: course.approval.requested
 
   courseCollaboratorInvited:
     address: course.collaborator.invited
@@ -598,6 +756,31 @@ channels:
         queue: notification.social.queue
         bindingKey: social.review.created
 
+  assignmentSubmissionCreated:
+    address: assignment.submission.created
+    servers:
+      - $ref: "#/servers/rabbitmq"
+    messages:
+      AssignmentSubmissionCreated:
+        $ref: "#/components/messages/AssignmentSubmissionCreated"
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: learning.events.exchange
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: "0.3.0"
+    x-producer:
+      service: learning
+      implementation: com.cinx.learning.assessment.infrastructure.messaging.AssignmentEventPublisher
+    x-consumers:
+      - service: assistant
+        queue: assistant.suggestions.queue
+        bindingKey: assignment.submission.created
+
   courseQuestionCreated:
     address: question.created
     servers:
@@ -621,6 +804,9 @@ channels:
     x-consumers:
       - service: notification
         queue: notification.social.queue
+        bindingKey: question.created
+      - service: assistant
+        queue: assistant.suggestions.queue
         bindingKey: question.created
 
   courseAnswerCreated:
@@ -697,6 +883,549 @@ channels:
       - service: subtitle-ai
         queue: subtitle-ai.learning.translate.queue
         bindingKey: learning.subtitle.translate.requested
+
+  lessonBuildRequested:
+    address: learning.lesson.build.requested
+    description: |
+      One export of an AI lesson draft (flow ai-lesson-authoring): the scenes snapshotted from assistant, what to make and
+      the object keys to write. The render worker keeps no state and reports by the render.lesson.build.* events.
+    servers:
+      - $ref: "#/servers/rabbitmq"
+    messages:
+      LessonBuildRequested:
+        $ref: "#/components/messages/LessonBuildRequested"
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: learning.events.exchange
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: "0.3.0"
+    x-producer:
+      service: learning
+      implementation: com.cinx.learning.catalog.infrastructure.messaging.CourseEventProducer (outbox)
+    x-consumers:
+      - service: render
+        queue: render.lesson-build.queue
+        bindingKey: learning.lesson.build.requested
+
+  lessonBuildCancelRequested:
+    address: learning.lesson.build.cancel.requested
+    description: |
+      An author cancelled a running build. The worker running it stops between frames and answers
+      render.lesson.build.failed CANCELLED with the seconds it had rendered; a worker not running it ignores it.
+    servers:
+      - $ref: "#/servers/rabbitmq"
+    messages:
+      LessonBuildCancelRequested:
+        $ref: "#/components/messages/LessonBuildCancelRequested"
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: learning.events.exchange
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: "0.3.0"
+    x-producer:
+      service: learning
+      implementation: com.cinx.learning.catalog.infrastructure.messaging.CourseEventProducer (outbox)
+    x-consumers:
+      - service: render
+        queue: one exclusive queue per worker
+        bindingKey: learning.lesson.build.cancel.requested
+
+  lessonBuildProgress:
+    address: render.lesson.build.progress
+    description: |
+      How far a running build is; learning shows it to the author. Best effort: a lost or late one changes nothing.
+    servers:
+      - $ref: "#/servers/rabbitmq"
+    messages:
+      LessonBuildProgress:
+        $ref: "#/components/messages/LessonBuildProgress"
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: cinx.domain.events
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: "0.3.0"
+    x-producer:
+      service: render
+      implementation: render/src/amqp.ts (direct publish with confirms; no database)
+    x-consumers:
+      - service: learning
+        queue: learning.render-build.queue
+        bindingKey: render.lesson.build.progress
+
+  lessonBuildCompleted:
+    address: render.lesson.build.completed
+    description: |
+      A build's files are written to the keys the request named; learning stores them and settles what the build held.
+    servers:
+      - $ref: "#/servers/rabbitmq"
+    messages:
+      LessonBuildCompleted:
+        $ref: "#/components/messages/LessonBuildCompleted"
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: cinx.domain.events
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: "0.3.0"
+    x-producer:
+      service: render
+      implementation: render/src/amqp.ts (direct publish with confirms; no database)
+    x-consumers:
+      - service: learning
+        queue: learning.render-build.queue
+        bindingKey: render.lesson.build.completed
+
+  lessonBuildFailed:
+    address: render.lesson.build.failed
+    description: |
+      A build that made no files: the worker's error, or the author's cancellation (phase 2) with the seconds already
+      rendered. Learning releases or charges what the build held.
+    servers:
+      - $ref: "#/servers/rabbitmq"
+    messages:
+      LessonBuildFailed:
+        $ref: "#/components/messages/LessonBuildFailed"
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: cinx.domain.events
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: "0.3.0"
+    x-producer:
+      service: render
+      implementation: render/src/amqp.ts (direct publish with confirms; no database)
+    x-consumers:
+      - service: learning
+        queue: learning.render-build.queue
+        bindingKey: render.lesson.build.failed
+
+  lessonDeleted:
+    address: learning.lesson.deleted
+    description: |
+      A lesson was deleted from a course; the assistant drops the lesson's AI draft.
+    servers:
+      - $ref: "#/servers/rabbitmq"
+    messages:
+      LessonDeleted:
+        $ref: "#/components/messages/LessonDeleted"
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: cinx.domain.events
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: "0.3.0"
+    x-producer:
+      service: learning
+      implementation: com.cinx.learning.catalog.infrastructure.messaging.CourseEventProducer (outbox)
+    x-consumers:
+      - service: assistant
+        queue: assistant.lesson-deleted.queue
+        bindingKey: learning.lesson.deleted
+
+  brandTemplateImportRequested:
+    address: learning.brand-template.import.requested
+    description: |
+      An instructor uploaded a PowerPoint template to their brand kit (spec ai-lesson-styles, UC-AIS-02). The render
+      worker reads its theme, first slide master and layouts as data (never runs anything in the file, BR-AIS-11),
+      writes the images it extracts under outputPrefix and answers render.brand-template.import.*.
+    servers:
+      - $ref: "#/servers/rabbitmq"
+    messages:
+      BrandTemplateImportRequested:
+        $ref: "#/components/messages/BrandTemplateImportRequested"
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: learning.events.exchange
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: "0.3.0"
+    x-producer:
+      service: learning
+      implementation: com.cinx.learning.catalog.infrastructure.messaging.CourseEventProducer (outbox)
+    x-consumers:
+      - service: render
+        queue: render.template-import.queue
+        bindingKey: learning.brand-template.import.requested
+
+  brandTemplateImportCompleted:
+    address: render.brand-template.import.completed
+    description: |
+      The template was read: its layouts as boxes and shapes, the layout proposed for each scene kind, the fonts
+      replaced by the nearest listed face, and what was not kept. Learning stores it and asks the instructor to review
+      the mapping. Redelivery is possible: learning dedups on eventId.
+    servers:
+      - $ref: "#/servers/rabbitmq"
+    messages:
+      BrandTemplateImportCompleted:
+        $ref: "#/components/messages/BrandTemplateImportCompleted"
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: cinx.domain.events
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: "0.3.0"
+    x-producer:
+      service: render
+      implementation: render/src/amqp.ts (direct publish with confirms; no database)
+    x-consumers:
+      - service: learning
+        queue: learning.brand-template.queue
+        bindingKey: render.brand-template.import.completed
+
+  brandTemplateImportFailed:
+    address: render.brand-template.import.failed
+    description: |
+      The template could not be read (macros, password, broken package, no slide master, over the size caps).
+    servers:
+      - $ref: "#/servers/rabbitmq"
+    messages:
+      BrandTemplateImportFailed:
+        $ref: "#/components/messages/BrandTemplateImportFailed"
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: cinx.domain.events
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: "0.3.0"
+    x-producer:
+      service: render
+      implementation: render/src/amqp.ts (direct publish with confirms; no database)
+    x-consumers:
+      - service: learning
+        queue: learning.brand-template.queue
+        bindingKey: render.brand-template.import.failed
+
+  lessonBuildFinished:
+    address: learning.lesson.build.finished
+    description: |
+      An AI lesson build ended (ready for review or failed); notification tells the author who started it.
+    servers:
+      - $ref: "#/servers/rabbitmq"
+    messages:
+      LessonBuildFinished:
+        $ref: "#/components/messages/LessonBuildFinished"
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: learning.events.exchange
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: "0.3.0"
+    x-producer:
+      service: learning
+      implementation: com.cinx.learning.catalog.infrastructure.messaging.CourseEventProducer (outbox)
+    x-consumers:
+      - service: notification
+        queue: notification.learning.queue
+        bindingKey: learning.lesson.build.finished
+
+  labRunRequested:
+    address: learning.lab.run.requested
+    description: |
+      One attempt to run code of a LAB lesson: a learner's run or submission, or one step of the instructor's check
+      (fill expected outputs, starter must fail, solution must pass). Carries ids, the source and the limits only;
+      the runner reads the test cases from GET /internal/labs/releases/{releaseId}/bundle, cached by contentHash.
+    servers:
+      - $ref: "#/servers/rabbitmq"
+    messages:
+      LabRunRequested:
+        $ref: "#/components/messages/LabRunRequested"
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: learning.events.exchange
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: "0.3.0"
+    x-producer:
+      service: learning
+      implementation: com.cinx.learning.lab.infrastructure.messaging.LabRunPublisher (outbox)
+    x-consumers:
+      - service: runner
+        queue: runner.lab-run.queue
+        bindingKey: learning.lab.run.requested
+        note: Manual ack after the result is published with a publisher confirm; a poison message goes to runner.lab-run.dlq.
+
+  labProjectRunRequested:
+    address: learning.lab.project-run.requested
+    description: |
+      The same LabRunRequested for a LAB lesson of kind PROJECT, on its own routing key and queue so a build of up to
+      three minutes never waits in front of a CODE run; the runner consumes it with its own parallelism.
+    servers:
+      - $ref: "#/servers/rabbitmq"
+    messages:
+      LabRunRequested:
+        $ref: "#/components/messages/LabRunRequested"
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: learning.events.exchange
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: "0.3.0"
+    x-producer:
+      service: learning
+      implementation: com.cinx.learning.lab.infrastructure.messaging.LabRunPublisher (outbox)
+    x-consumers:
+      - service: runner
+        queue: runner.lab-project.queue
+        bindingKey: learning.lab.project-run.requested
+        note: As runner.lab-run.queue, with RUNNER_MAX_PARALLEL_PROJECT as its prefetch; poison messages go to runner.lab-project.dlq.
+
+  labRunCompleted:
+    address: runner.lab.run.completed
+    description: |
+      The graded result of one attempt. The runner keeps no state; learning stores the result, scores a submission,
+      settles the run quota and never shows a hidden case's data to a learner.
+    servers:
+      - $ref: "#/servers/rabbitmq"
+    messages:
+      LabRunCompleted:
+        $ref: "#/components/messages/LabRunCompleted"
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: cinx.domain.events
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: "0.3.0"
+    x-producer:
+      service: runner
+      implementation: runner/src/amqp.ts (direct publish with confirms; no database)
+    x-consumers:
+      - service: learning
+        queue: learning.lab-run.queue
+        bindingKey: runner.lab.run.completed
+        note: Inbox dedup on eventId; an attempt already settled ignores a second result. Dead letters go to learning.lab-run.dlq.
+
+  labSessionRequested:
+    address: learning.lab.session.requested
+    description: |
+      Start or stop a learner's machine for a LAB lesson of kind ENVIRONMENT, or an instructor's test machine. Learning
+      owns the session (quota, the system-wide cap and the queue) and sends START only when a slot is free. The runner
+      reads the image, setup script and limits from GET /internal/labs/releases/{releaseId}/bundle and answers with
+      LabSessionUpdated.
+    servers:
+      - $ref: "#/servers/rabbitmq"
+    messages:
+      LabSessionRequested:
+        $ref: "#/components/messages/LabSessionRequested"
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: learning.events.exchange
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: "0.3.0"
+    x-producer:
+      service: learning
+      implementation: com.cinx.learning.lab.infrastructure.messaging.LabSessionPublisher (outbox)
+    x-consumers:
+      - service: runner
+        queue: runner.lab-session.queue
+        bindingKey: learning.lab.session.requested
+        note: Manual ack after the machine is created (or removed) and LabSessionUpdated is published; a START for a session that already has a machine is acknowledged without a second one. Poison messages go to runner.lab-session.dlq.
+
+  labSessionRunRequested:
+    address: learning.lab.session-run.requested
+    description: |
+      LabRunRequested for a LAB lesson of kind ENVIRONMENT: a learner's submission, run in their live machine
+      (sessionId set), or the instructor's check, run on a throwaway machine (purpose VALIDATE_ENVIRONMENT, no
+      sessionId). Same queue as LabSessionRequested, so a submit is never handled before the START that made its machine.
+    servers:
+      - $ref: "#/servers/rabbitmq"
+    messages:
+      LabRunRequested:
+        $ref: "#/components/messages/LabRunRequested"
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: learning.events.exchange
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: "0.3.0"
+    x-producer:
+      service: learning
+      implementation: com.cinx.learning.lab.infrastructure.messaging.LabRunPublisher (outbox)
+    x-consumers:
+      - service: runner
+        queue: runner.lab-session.queue
+        bindingKey: learning.lab.session-run.requested
+        note: The result comes back as LabRunCompleted with steps (and environmentCheck for a check).
+
+  labSessionUpdated:
+    address: runner.lab.session.updated
+    description: |
+      A machine's state as the runner sees it: STARTING (with the stage), READY, ENDED (stopped, expired, idle) or
+      FAILED. The runner enforces the length and idle limits it was given; learning also ends sessions it has lost
+      track of. Learning applies an update only if it moves the session forward.
+    servers:
+      - $ref: "#/servers/rabbitmq"
+    messages:
+      LabSessionUpdated:
+        $ref: "#/components/messages/LabSessionUpdated"
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: cinx.domain.events
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: "0.3.0"
+    x-producer:
+      service: runner
+      implementation: runner/src/amqp.ts (direct publish with confirms; no database)
+    x-consumers:
+      - service: learning
+        queue: learning.lab-session.queue
+        bindingKey: runner.lab.session.updated
+        note: Inbox dedup on eventId; ENDED settles the session's minutes and frees a slot for the next queued learner. Dead letters go to learning.lab-session.dlq.
+
+  labSessionReady:
+    address: learning.lab.session.ready
+    description: |
+      A learner's machine became READY after the learner waited in the queue. Not sent when the machine started at once,
+      since the learner is watching the page then.
+    servers:
+      - $ref: "#/servers/rabbitmq"
+    messages:
+      LabSessionReady:
+        $ref: "#/components/messages/LabSessionReady"
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: learning.events.exchange
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: "0.3.0"
+    x-producer:
+      service: learning
+      implementation: com.cinx.learning.lab.infrastructure.messaging.LabNotificationPublisher (outbox)
+    x-consumers:
+      - service: notification
+        queue: notification.learning.queue
+        bindingKey: learning.lab.session.ready
+        note: Inbox dedup on eventId; IN_APP and PUSH to the learner, linking to the lesson.
+
+  labSessionEnding:
+    address: learning.lab.session.ending
+    description: |
+      A learner's session has 10, then 2, minutes left. The session sweeper sends each once (lab_session.warned_minutes);
+      a session that starts with fewer minutes left skips the warnings it has passed.
+    servers:
+      - $ref: "#/servers/rabbitmq"
+    messages:
+      LabSessionEnding:
+        $ref: "#/components/messages/LabSessionEnding"
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: learning.events.exchange
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: "0.3.0"
+    x-producer:
+      service: learning
+      implementation: com.cinx.learning.lab.infrastructure.messaging.LabNotificationPublisher (outbox)
+    x-consumers:
+      - service: notification
+        queue: notification.learning.queue
+        bindingKey: learning.lab.session.ending
+        note: Inbox dedup on eventId; IN_APP and PUSH to the learner. A warning that arrives after the session ended is dropped.
+
+  labReviewDecided:
+    address: learning.lab.review.decided
+    description: |
+      An admin approved or rejected a ROOT lab release. Sent to the instructor who submitted it; a rejection carries the
+      admin's reason.
+    servers:
+      - $ref: "#/servers/rabbitmq"
+    messages:
+      LabReviewDecided:
+        $ref: "#/components/messages/LabReviewDecided"
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: learning.events.exchange
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: "0.3.0"
+    x-producer:
+      service: learning
+      implementation: com.cinx.learning.lab.infrastructure.messaging.LabNotificationPublisher (outbox)
+    x-consumers:
+      - service: notification
+        queue: notification.learning.queue
+        bindingKey: learning.lab.review.decided
+        note: Inbox dedup on eventId; IN_APP and PUSH to the instructor, linking to the lesson in Studio.
 
   userInstructorVerified:
     address: user.instructor.verified
@@ -781,34 +1510,6 @@ channels:
       - service: auth
         queue: auth.user-lifecycle.queue
         bindingKey: user.instructor.terminated
-      - service: notification
-        queue: notification.user.queue
-        bindingKey: user.#
-      - service: reporting
-        queue: reporting.user.queue
-        bindingKey: user.instructor.#
-
-  userInstructorPending:
-    address: user.instructor.pending
-    servers:
-      - $ref: "#/servers/rabbitmq"
-    messages:
-      UserInstructorPending:
-        $ref: "#/components/messages/UserInstructorPending"
-    bindings:
-      amqp:
-        is: routingKey
-        exchange:
-          name: user.events.exchange
-          type: topic
-          durable: true
-          autoDelete: false
-          vhost: /
-        bindingVersion: "0.3.0"
-    x-producer:
-      service: user
-      implementation: com.cinx.user.profile.infrastructure.messaging.UserEventProducer
-    x-consumers:
       - service: notification
         queue: notification.user.queue
         bindingKey: user.#
@@ -995,6 +1696,66 @@ channels:
         queue: assistant.policy.queue
         bindingKey: user.policy.archived
 
+  userFriendRequested:
+    address: user.friend.requested
+    servers:
+      - $ref: "#/servers/rabbitmq"
+    messages:
+      UserFriendRequested:
+        $ref: "#/components/messages/UserFriendRequested"
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: user.events.exchange
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: "0.3.0"
+    x-delivery: at-least-once
+    x-producer:
+      service: user
+      implementation: com.cinx.user.friend.infrastructure.messaging.FriendEventProducer
+    x-consumers:
+      - service: notification
+        queue: notification.friend.queue
+        bindingKey: user.friend.requested
+      - service: notification
+        queue: notification.user.queue
+        bindingKey: user.#
+        note: Received through the wildcard binding and acknowledged without touching the inbox; notification.friend.queue handles it.
+
+  userFriendAccepted:
+    address: user.friend.accepted
+    servers:
+      - $ref: "#/servers/rabbitmq"
+    messages:
+      UserFriendAccepted:
+        $ref: "#/components/messages/UserFriendAccepted"
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: user.events.exchange
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: "0.3.0"
+    x-delivery: at-least-once
+    x-producer:
+      service: user
+      implementation: com.cinx.user.friend.infrastructure.messaging.FriendEventProducer
+    x-consumers:
+      - service: notification
+        queue: notification.friend.queue
+        bindingKey: user.friend.accepted
+      - service: notification
+        queue: notification.user.queue
+        bindingKey: user.#
+        note: Received through the wildcard binding and acknowledged without touching the inbox; notification.friend.queue handles it.
+
   subtitleJobProgress:
     address: ai.subtitle.job.progress
     servers:
@@ -1148,6 +1909,16 @@ operations:
     x-producer: auth
     x-consumers: [notification, reporting, commerce]
 
+  publishAuthMailCodeRequested:
+    action: send
+    description: Written in the same transaction as the code row; the mail is sent once, a duplicate eventId is a no-op.
+    channel:
+      $ref: "#/channels/authMailCodeRequested"
+    bindings:
+      amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
+    x-producer: auth
+    x-consumers: [notification]
+
   publishCommerceOrderPaid:
     action: send
     description: Written by the payment callback, and by checkout itself when a voucher brings the total to zero; same payload either way.
@@ -1157,6 +1928,69 @@ operations:
       amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
     x-producer: commerce
     x-consumers: [learning, notification, reporting]
+
+  publishCampusActivityCompleted:
+    action: send
+    description: >-
+      One per learner when a campus activity ends: a quiz game they answered in, or a lecture they sat through for
+      five minutes or more. Learning decides the XP and counts the day.
+    channel:
+      $ref: "#/channels/campusActivityCompleted"
+    bindings:
+      amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
+    x-producer: campus
+    x-consumers: [learning]
+
+  publishCampusEventScheduled:
+    action: send
+    description: >-
+      An instructor scheduled an event in their zone. Written in the same transaction as the event, to the learners who
+      hold any of the instructor's courses (learning), or only that course's learners for an event about one course
+      (courseId), without the instructor; at most 500 recipients per message, so a
+      large audience gets several messages with their own ids. When learning cannot be read the event is scheduled and
+      nothing is sent.
+    channel:
+      $ref: "#/channels/campusEventScheduled"
+    bindings:
+      amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
+    x-producer: campus
+    x-consumers: [notification]
+
+  publishCampusEventReminderDue:
+    action: send
+    description: >-
+      Once per event, from 15 minutes before it starts until it starts, to the learners who set a reminder on it. A
+      60-second timer claims the event by setting its reminder_sent_at in the same transaction as the outbox rows, so
+      overlapping ticks send it once; an event whose window passed while the campus was down is not reminded late.
+    channel:
+      $ref: "#/channels/campusEventReminderDue"
+    bindings:
+      amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
+    x-producer: campus
+    x-consumers: [notification]
+
+  publishCampusEventCancelled:
+    action: send
+    description: >-
+      The host cancelled a scheduled event; sent to the learners who set a reminder on it, nothing when nobody did.
+    channel:
+      $ref: "#/channels/campusEventCancelled"
+    bindings:
+      amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
+    x-producer: campus
+    x-consumers: [notification]
+
+  publishCampusThreadReplied:
+    action: send
+    description: >-
+      Someone replied to a thread on a zone's or club's board. Written in the same transaction as the reply, to the
+      thread's author; nothing when the author replied to their own thread.
+    channel:
+      $ref: "#/channels/campusThreadReplied"
+    bindings:
+      amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
+    x-producer: campus
+    x-consumers: [notification]
 
   publishCommerceWishlistAdded:
     action: send
@@ -1255,7 +2089,7 @@ operations:
     bindings:
       amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
     x-producer: learning
-    x-consumers: [notification]
+    x-consumers: [notification, assistant]
 
   publishCourseCollaboratorInvited:
     action: send
@@ -1336,7 +2170,16 @@ operations:
     bindings:
       amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
     x-producer: learning
-    x-consumers: [notification]
+    x-consumers: [notification, assistant]
+
+  publishAssignmentSubmissionCreated:
+    action: send
+    channel:
+      $ref: "#/channels/assignmentSubmissionCreated"
+    bindings:
+      amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
+    x-producer: learning
+    x-consumers: [assistant]
 
   publishCourseAnswerCreated:
     action: send
@@ -1392,15 +2235,6 @@ operations:
     x-producer: user
     x-consumers: [auth, notification, reporting]
 
-  publishUserInstructorPending:
-    action: send
-    channel:
-      $ref: "#/channels/userInstructorPending"
-    bindings:
-      amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
-    x-producer: user
-    x-consumers: [notification, reporting]
-
   publishUserInstructorApplicationSubmitted:
     action: send
     channel:
@@ -1455,6 +2289,31 @@ operations:
     x-producer: user
     x-consumers: [recommendation, notification, assistant]
 
+  publishUserFriendRequested:
+    action: send
+    description: >-
+      A user asked another to be friends; written to the outbox in the same transaction as the pending request.
+      Notification sends FRIEND_REQUEST in the app to toUserId, action /user-profile?tab=friends. A send that finds the
+      other user's open request accepts it instead and publishes user.friend.accepted, not this event.
+    channel:
+      $ref: "#/channels/userFriendRequested"
+    bindings:
+      amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
+    x-producer: user
+    x-consumers: [notification]
+
+  publishUserFriendAccepted:
+    action: send
+    description: >-
+      The recipient accepted (or asked back, which accepts); written with the friendship. Notification sends
+      FRIEND_ACCEPTED in the app to requesterId. Declines, cancels and unfriends publish nothing.
+    channel:
+      $ref: "#/channels/userFriendAccepted"
+    bindings:
+      amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
+    x-producer: user
+    x-consumers: [notification]
+
   publishSubtitleJobProgress:
     action: send
     channel:
@@ -1462,6 +2321,177 @@ operations:
     bindings:
       amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
     x-producer: subtitle-ai
+    x-consumers: [learning]
+
+  publishLessonBuildRequested:
+    action: send
+    channel:
+      $ref: "#/channels/lessonBuildRequested"
+    bindings:
+      amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
+    x-producer: learning
+    x-consumers: [render]
+
+  publishLessonBuildCancelRequested:
+    action: send
+    channel:
+      $ref: "#/channels/lessonBuildCancelRequested"
+    bindings:
+      amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
+    x-producer: learning
+    x-consumers: [render]
+
+  publishLessonBuildProgress:
+    action: send
+    channel:
+      $ref: "#/channels/lessonBuildProgress"
+    bindings:
+      amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
+    x-producer: render
+    x-consumers: [learning]
+
+  publishLessonBuildCompleted:
+    action: send
+    channel:
+      $ref: "#/channels/lessonBuildCompleted"
+    bindings:
+      amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
+    x-producer: render
+    x-consumers: [learning]
+
+  publishLessonBuildFailed:
+    action: send
+    channel:
+      $ref: "#/channels/lessonBuildFailed"
+    bindings:
+      amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
+    x-producer: render
+    x-consumers: [learning]
+
+  publishBrandTemplateImportRequested:
+    action: send
+    channel:
+      $ref: "#/channels/brandTemplateImportRequested"
+    bindings:
+      amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
+    x-producer: learning
+    x-consumers: [render]
+
+  publishBrandTemplateImportCompleted:
+    action: send
+    channel:
+      $ref: "#/channels/brandTemplateImportCompleted"
+    bindings:
+      amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
+    x-producer: render
+    x-consumers: [learning]
+
+  publishBrandTemplateImportFailed:
+    action: send
+    channel:
+      $ref: "#/channels/brandTemplateImportFailed"
+    bindings:
+      amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
+    x-producer: render
+    x-consumers: [learning]
+
+  publishLessonDeleted:
+    action: send
+    channel:
+      $ref: "#/channels/lessonDeleted"
+    bindings:
+      amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
+    x-producer: learning
+    x-consumers: [assistant]
+
+  publishLessonBuildFinished:
+    action: send
+    channel:
+      $ref: "#/channels/lessonBuildFinished"
+    bindings:
+      amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
+    x-producer: learning
+    x-consumers: [notification]
+
+  publishLabRunRequested:
+    action: send
+    channel:
+      $ref: "#/channels/labRunRequested"
+    bindings:
+      amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
+    x-producer: learning
+    x-consumers: [runner]
+
+  publishLabProjectRunRequested:
+    action: send
+    channel:
+      $ref: "#/channels/labProjectRunRequested"
+    bindings:
+      amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
+    x-producer: learning
+    x-consumers: [runner]
+
+  publishLabRunCompleted:
+    action: send
+    channel:
+      $ref: "#/channels/labRunCompleted"
+    bindings:
+      amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
+    x-producer: runner
+    x-consumers: [learning]
+
+  publishLabSessionReady:
+    action: send
+    channel:
+      $ref: "#/channels/labSessionReady"
+    bindings:
+      amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
+    x-producer: learning
+    x-consumers: [notification]
+
+  publishLabSessionEnding:
+    action: send
+    channel:
+      $ref: "#/channels/labSessionEnding"
+    bindings:
+      amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
+    x-producer: learning
+    x-consumers: [notification]
+
+  publishLabReviewDecided:
+    action: send
+    channel:
+      $ref: "#/channels/labReviewDecided"
+    bindings:
+      amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
+    x-producer: learning
+    x-consumers: [notification]
+
+  publishLabSessionRequested:
+    action: send
+    channel:
+      $ref: "#/channels/labSessionRequested"
+    bindings:
+      amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
+    x-producer: learning
+    x-consumers: [runner]
+
+  publishLabSessionRunRequested:
+    action: send
+    channel:
+      $ref: "#/channels/labSessionRunRequested"
+    bindings:
+      amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
+    x-producer: learning
+    x-consumers: [runner]
+
+  publishLabSessionUpdated:
+    action: send
+    channel:
+      $ref: "#/channels/labSessionUpdated"
+    bindings:
+      amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
+    x-producer: runner
     x-consumers: [learning]
 
   publishSubtitleJobCompleted:
@@ -1507,6 +2537,15 @@ components:
       x-event-type: AuthAuthorizationChanged
       x-event-version: 3
 
+    AuthMailCodeRequested:
+      name: AuthMailCodeRequested
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/AuthMailCodeRequestedPayload"
+      x-event-type: AuthMailCodeRequested
+      x-event-version: 1
+
     CommerceOrderPaid:
       name: CommerceOrderPaid
       headers:
@@ -1514,6 +2553,51 @@ components:
       payload:
         $ref: "#/components/schemas/CommerceOrderPaidPayload"
       x-event-type: CommerceOrderPaid
+      x-event-version: 1
+
+    CampusActivityCompleted:
+      name: CampusActivityCompleted
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/CampusActivityCompletedPayload"
+      x-event-type: CampusActivityCompleted
+      x-event-version: 1
+
+    CampusEventScheduled:
+      name: CampusEventScheduled
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/CampusEventScheduledPayload"
+      x-event-type: CampusEventScheduled
+      x-event-version: 1
+
+    CampusEventReminderDue:
+      name: CampusEventReminderDue
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/CampusEventReminderDuePayload"
+      x-event-type: CampusEventReminderDue
+      x-event-version: 1
+
+    CampusEventCancelled:
+      name: CampusEventCancelled
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/CampusEventCancelledPayload"
+      x-event-type: CampusEventCancelled
+      x-event-version: 1
+
+    CampusThreadReplied:
+      name: CampusThreadReplied
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/CampusThreadRepliedPayload"
+      x-event-type: CampusThreadReplied
       x-event-version: 1
 
     CommerceWishlistAdded:
@@ -1689,6 +2773,15 @@ components:
       x-event-type: CourseReviewCreated
       x-event-version: 1
 
+    AssignmentSubmissionCreated:
+      name: AssignmentSubmissionCreated
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/AssignmentSubmissionCreatedPayload"
+      x-event-type: AssignmentSubmissionCreated
+      x-event-version: 1
+
     CourseQuestionCreated:
       name: CourseQuestionCreated
       headers:
@@ -1725,41 +2818,188 @@ components:
       x-event-type: SubtitleTranslateRequested
       x-event-version: 1
 
+    LessonBuildRequested:
+      name: LessonBuildRequested
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/LessonBuildRequestedPayload"
+      x-event-type: LessonBuildRequested
+      x-event-version: 1
+
+    BrandTemplateImportRequested:
+      name: BrandTemplateImportRequested
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/BrandTemplateImportRequestedPayload"
+      x-event-type: BrandTemplateImportRequested
+      x-event-version: 1
+
+    BrandTemplateImportCompleted:
+      name: BrandTemplateImportCompleted
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/BrandTemplateImportCompletedPayload"
+      x-event-type: BrandTemplateImportCompleted
+      x-event-version: 1
+
+    BrandTemplateImportFailed:
+      name: BrandTemplateImportFailed
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/BrandTemplateImportFailedPayload"
+      x-event-type: BrandTemplateImportFailed
+      x-event-version: 1
+
+    LessonBuildCancelRequested:
+      name: LessonBuildCancelRequested
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/LessonBuildCancelRequestedPayload"
+      x-event-type: LessonBuildCancelRequested
+      x-event-version: 1
+
+    LessonBuildProgress:
+      name: LessonBuildProgress
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/LessonBuildProgressPayload"
+      x-event-type: LessonBuildProgress
+      x-event-version: 1
+
+    LessonBuildCompleted:
+      name: LessonBuildCompleted
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/LessonBuildCompletedPayload"
+      x-event-type: LessonBuildCompleted
+      x-event-version: 1
+
+    LessonBuildFailed:
+      name: LessonBuildFailed
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/LessonBuildFailedPayload"
+      x-event-type: LessonBuildFailed
+      x-event-version: 1
+
+    LessonDeleted:
+      name: LessonDeleted
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/LessonDeletedPayload"
+      x-event-type: LessonDeleted
+      x-event-version: 1
+
+    LessonBuildFinished:
+      name: LessonBuildFinished
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/LessonBuildFinishedPayload"
+      x-event-type: LessonBuildFinished
+      x-event-version: 1
+
+    LabRunRequested:
+      name: LabRunRequested
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/LabRunRequestedPayload"
+      x-event-type: LabRunRequested
+      x-event-version: 1
+
+    LabRunCompleted:
+      name: LabRunCompleted
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/LabRunCompletedPayload"
+      x-event-type: LabRunCompleted
+      x-event-version: 1
+
+    LabSessionRequested:
+      name: LabSessionRequested
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/LabSessionRequestedPayload"
+      x-event-type: LabSessionRequested
+      x-event-version: 1
+
+    LabSessionReady:
+      name: LabSessionReady
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/LabSessionReadyPayload"
+      x-event-type: LabSessionReady
+      x-event-version: 1
+
+    LabSessionEnding:
+      name: LabSessionEnding
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/LabSessionEndingPayload"
+      x-event-type: LabSessionEnding
+      x-event-version: 1
+
+    LabReviewDecided:
+      name: LabReviewDecided
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/LabReviewDecidedPayload"
+      x-event-type: LabReviewDecided
+      x-event-version: 1
+
+    LabSessionUpdated:
+      name: LabSessionUpdated
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/LabSessionUpdatedPayload"
+      x-event-type: LabSessionUpdated
+      x-event-version: 1
+
     UserInstructorVerified:
       name: UserInstructorVerified
+      summary: v2 carries ids and facts (email, name, reason) and no to, subject or body; notification words the email.
       headers:
         $ref: "#/components/schemas/EventHeaders"
       payload:
         $ref: "#/components/schemas/UserInstructorVerifiedPayload"
       x-event-type: user.instructor.verified
-      x-event-version: 1
+      x-event-version: 2
 
     UserInstructorRejected:
       name: UserInstructorRejected
+      summary: v2 carries ids and facts (email, name, reason) and no to, subject or body; notification words the email.
       headers:
         $ref: "#/components/schemas/EventHeaders"
       payload:
         $ref: "#/components/schemas/UserInstructorRejectedPayload"
       x-event-type: user.instructor.rejected
-      x-event-version: 1
+      x-event-version: 2
 
     UserInstructorTerminated:
       name: UserInstructorTerminated
+      summary: v2 carries ids and facts (email, name, reason) and no to, subject or body; notification words the email.
       headers:
         $ref: "#/components/schemas/EventHeaders"
       payload:
         $ref: "#/components/schemas/UserInstructorTerminatedPayload"
       x-event-type: user.instructor.terminated
-      x-event-version: 1
-
-    UserInstructorPending:
-      name: UserInstructorPending
-      headers:
-        $ref: "#/components/schemas/EventHeaders"
-      payload:
-        $ref: "#/components/schemas/UserInstructorPendingPayload"
-      x-event-type: user.instructor.pending
-      x-event-version: 1
+      x-event-version: 2
 
     UserInstructorApplicationSubmitted:
       name: UserInstructorApplicationSubmitted
@@ -1815,6 +3055,42 @@ components:
         $ref: "#/components/schemas/UserPolicyArchivedPayload"
       x-event-type: user.policy.archived
       x-event-version: 1
+
+    UserFriendRequested:
+      name: UserFriendRequested
+      summary: A friend request is waiting for toUserId.
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/UserFriendRequestedPayload"
+      x-event-type: user.friend.requested
+      x-event-version: 1
+      examples:
+        - name: requested
+          payload:
+            requestId: 6f1c2d3e-0000-4000-8000-000000000001
+            fromUserId: 1b2c3d4e-0000-4000-8000-0000000000aa
+            fromName: Trần Minh Anh
+            toUserId: 1b2c3d4e-0000-4000-8000-0000000000bb
+            occurredAt: "2026-11-10T08:00:00Z"
+
+    UserFriendAccepted:
+      name: UserFriendAccepted
+      summary: accepterId accepted the request requesterId sent; the two are friends.
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/UserFriendAcceptedPayload"
+      x-event-type: user.friend.accepted
+      x-event-version: 1
+      examples:
+        - name: accepted
+          payload:
+            requestId: 6f1c2d3e-0000-4000-8000-000000000001
+            accepterId: 1b2c3d4e-0000-4000-8000-0000000000bb
+            accepterName: Lê Bình
+            requesterId: 1b2c3d4e-0000-4000-8000-0000000000aa
+            occurredAt: "2026-11-10T09:30:00Z"
 
     SubtitleJobProgress:
       name: SubtitleJobProgress
@@ -1919,7 +3195,7 @@ components:
       required: [key, type, effectiveUntil]
       properties:
         key: { type: string, pattern: "^[a-z][a-z0-9-]*(?:\\.[a-z0-9-]+)+$" }
-        type: { type: string, enum: [BOOLEAN, QUOTA] }
+        type: { type: string, enum: [BOOLEAN, QUOTA, LIMIT] }
         enabled: { type: boolean }
         limit: { type: integer, format: int64, minimum: 0 }
         unlimited: { type: boolean }
@@ -2010,6 +3286,20 @@ components:
         changedAt:
           $ref: "#/components/schemas/Timestamp"
 
+    AuthMailCodeRequestedPayload:
+      type: object
+      additionalProperties: false
+      required: [eventId, email, displayName, purpose, code, locale, expiresAt]
+      properties:
+        eventId: { type: string, minLength: 1 }
+        email: { type: string, format: email }
+        displayName: { type: string }
+        purpose: { type: string, enum: [VERIFY_EMAIL, RESET_PASSWORD] }
+        code: { type: string, pattern: "^[0-9]{6}$", description: "Plain code to mail; auth stores only its hash. Never logged." }
+        locale: { type: string, enum: [vi, en] }
+        expiresAt:
+          $ref: "#/components/schemas/Timestamp"
+
     CommerceOrderPaidPayload:
       type: object
       additionalProperties: false
@@ -2039,6 +3329,118 @@ components:
         title: { type: string, minLength: 1 }
         price:
           $ref: "#/components/schemas/MonetaryAmount"
+
+    CampusActivityCompletedPayload:
+      type: object
+      additionalProperties: false
+      required: [eventId, userId, zoneId, activity, occurredAt]
+      properties:
+        eventId: { type: string, minLength: 1 }
+        userId: { type: string, minLength: 1 }
+        zoneId: { type: string, minLength: 1 }
+        activity: { type: string, enum: [QUIZ_GAME, LECTURE] }
+        correct:
+          type: integer
+          minimum: 0
+          description: QUIZ_GAME only, questions answered right.
+        total:
+          type: integer
+          minimum: 1
+          description: QUIZ_GAME only, questions in the game.
+        minutes:
+          type: integer
+          minimum: 1
+          description: LECTURE only, minutes spent.
+        occurredAt: { type: string, format: date-time }
+
+    CampusEventScheduledPayload:
+      type: object
+      additionalProperties: false
+      description: >-
+        eventId is the campus event's id, the same in every message about it; each message's own id is the eventId
+        header and the AMQP message id, which consumers deduplicate on.
+      required: [eventId, zoneId, zoneTitle, instructorId, title, kind, startsAt, endsAt, recipientIds, occurredAt]
+      properties:
+        eventId: { type: string, minLength: 1 }
+        zoneId: { type: string, minLength: 1 }
+        zoneTitle: { type: string }
+        instructorId: { type: string, minLength: 1 }
+        title: { type: string, minLength: 1 }
+        kind: { type: string, enum: [quiz, lecture, meetup] }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        courseId:
+          type: string
+          minLength: 1
+          description: Only for an event about one of the instructor's courses; then only that course's learners are told.
+        courseTitle:
+          type: string
+          description: The course's title, present with courseId.
+        recipientIds:
+          $ref: "#/components/schemas/CampusRecipientIds"
+        occurredAt: { type: string, format: date-time }
+
+    CampusEventReminderDuePayload:
+      type: object
+      additionalProperties: false
+      description: eventId is the campus event's id; the message's own id is the eventId header.
+      required: [eventId, zoneId, zoneTitle, title, kind, startsAt, recipientIds, occurredAt]
+      properties:
+        eventId: { type: string, minLength: 1 }
+        zoneId: { type: string, minLength: 1 }
+        zoneTitle: { type: string }
+        title: { type: string, minLength: 1 }
+        kind: { type: string, enum: [quiz, lecture, meetup] }
+        startsAt: { type: string, format: date-time }
+        recipientIds:
+          $ref: "#/components/schemas/CampusRecipientIds"
+        occurredAt: { type: string, format: date-time }
+
+    CampusEventCancelledPayload:
+      type: object
+      additionalProperties: false
+      description: eventId is the campus event's id; the message's own id is the eventId header.
+      required: [eventId, zoneId, zoneTitle, title, startsAt, recipientIds, occurredAt]
+      properties:
+        eventId: { type: string, minLength: 1 }
+        zoneId: { type: string, minLength: 1 }
+        zoneTitle: { type: string }
+        title: { type: string, minLength: 1 }
+        startsAt: { type: string, format: date-time }
+        recipientIds:
+          $ref: "#/components/schemas/CampusRecipientIds"
+        occurredAt: { type: string, format: date-time }
+
+    CampusThreadRepliedPayload:
+      type: object
+      additionalProperties: false
+      description: >-
+        One reply on a board thread; title is the thread's. The message's own id is the eventId header and the AMQP
+        message id, which consumers deduplicate on.
+      required: [threadId, replyId, placeKind, placeId, title, replierId, replierName, recipientIds, occurredAt]
+      properties:
+        threadId: { type: string, minLength: 1 }
+        replyId: { type: string, minLength: 1 }
+        placeKind: { type: string, enum: [zone, club] }
+        placeId: { type: string, minLength: 1 }
+        title: { type: string, minLength: 1 }
+        placeTitle:
+          type: string
+          minLength: 1
+          description: The zone's or club's title at the time of the reply; absent when unknown.
+        replierId: { type: string, minLength: 1 }
+        replierName: { type: string }
+        recipientIds:
+          $ref: "#/components/schemas/CampusRecipientIds"
+        occurredAt: { type: string, format: date-time }
+
+    CampusRecipientIds:
+      type: array
+      description: Distinct user ids, one notification each; never more than 500 in one message.
+      minItems: 1
+      maxItems: 500
+      uniqueItems: true
+      items: { type: string, minLength: 1 }
 
     CommerceWishlistPayload:
       type: object
@@ -2440,6 +3842,20 @@ components:
         occurredAt:
           $ref: "#/components/schemas/Timestamp"
 
+    AssignmentSubmissionCreatedPayload:
+      type: object
+      additionalProperties: false
+      description: A learner sent an assignment; no learner identity. assignmentId is the assignment lesson's stable id.
+      required: [eventId, submissionId, assignmentId, lessonId, courseId, occurredAt]
+      properties:
+        eventId: { type: string, minLength: 1 }
+        submissionId: { type: string, minLength: 1 }
+        assignmentId: { type: string, minLength: 1 }
+        lessonId: { type: string, minLength: 1 }
+        courseId: { type: string, minLength: 1 }
+        occurredAt:
+          $ref: "#/components/schemas/Timestamp"
+
     CourseQuestionCreatedPayload:
       type: object
       additionalProperties: false
@@ -2512,50 +3928,541 @@ components:
         displayName: { type: string, minLength: 1 }
         expectedOutputFileKey: { type: string, minLength: 1 }
 
+    LabRunRequestedPayload:
+      type: object
+      additionalProperties: false
+      required: [attemptId, lessonId, releaseId, contentHash, purpose, runtimeId, source, caseIds, limits]
+      properties:
+        attemptId: { type: string, minLength: 1, description: Also the aggregate id; the result echoes it. }
+        lessonId: { type: string, minLength: 1 }
+        kind:
+          type: string
+          enum: [CODE, PROJECT, ENVIRONMENT]
+          description: |
+            Absent means CODE. A PROJECT attempt carries files instead of source and runs the stack's test command. An
+            ENVIRONMENT attempt carries neither: a SUBMIT runs every step's check script in the machine of sessionId, a
+            VALIDATE_ENVIRONMENT runs the whole check on a throwaway machine.
+        sessionId:
+          description: ENVIRONMENT SUBMIT only, the live session whose machine is graded.
+          oneOf:
+            - { type: string, minLength: 1 }
+            - type: "null"
+        releaseId: { type: string, minLength: 1, description: A published release, or the snapshot an instructor's check runs on. }
+        contentHash: { type: string, minLength: 1, description: Bundle cache key; a bundle never changes under one hash. }
+        purpose:
+          type: string
+          enum: [RUN, SUBMIT, EXPECTED, VALIDATE_STARTER, VALIDATE_SOLUTION, VALIDATE_ENVIRONMENT]
+          description: |
+            EXPECTED runs the reference solution and returns each case's output as its expected value.
+            VALIDATE_ENVIRONMENT: setup, every check (each must fail), every solve script in order, every check again (each must pass).
+        runtimeId: { type: string, minLength: 1, description: "CODE: an id of contracts/labs/cinx-lab-runtimes.yaml. PROJECT: a stack id of contracts/labs/cinx-lab-stacks.yaml. ENVIRONMENT: an image id of contracts/labs/cinx-lab-environments.yaml." }
+        source: { type: string, maxLength: 65536, description: "The code to run; at most 64 KB. Empty for PROJECT and ENVIRONMENT." }
+        files:
+          type: object
+          description: |
+            PROJECT only: path → content of the files the attempt supplies (the learner's editable and own files, or the
+            starter or solution files on a check). The bundle's fixed files are laid over them; a path that names a fixed
+            file is refused. At most 120 files and 3 MB (the 2 MB project plus 1 MB of the learner's own files).
+          maxProperties: 120
+          additionalProperties: { type: string, maxLength: 262144 }
+        customInput:
+          description: RUN only; when set, the program runs once on it and nothing is graded (caseIds is empty).
+          oneOf:
+            - { type: string, maxLength: 65536 }
+            - type: "null"
+        caseIds:
+          type: array
+          items: { type: string, minLength: 1 }
+          maxItems: 50
+          description: The cases to run, in order; RUN uses the visible ones, SUBMIT and the checks use all (EXPECTED only the unlocked ones). Empty for PROJECT, where RUN runs the visible test files and the rest every test file.
+        limits:
+          type: object
+          additionalProperties: false
+          required: [timeLimitMs, memoryLimitMb, outputLimitBytes]
+          properties:
+            timeLimitMs: { type: integer, minimum: 100, maximum: 1800000, description: "CODE: per case, already multiplied by the runtime's timeFactor (at most 20 000). PROJECT: the whole run, install to report (at most 300 000). ENVIRONMENT: the whole submit or check (at most 1 800 000, a check's setup and solve scripts included)." }
+            memoryLimitMb: { type: integer, minimum: 32, maximum: 2048 }
+            outputLimitBytes: { type: integer, minimum: 1024, maximum: 65536, description: Output kept per case; more is cut and flagged. }
+
+    LessonBuildRequestedPayload:
+      type: object
+      additionalProperties: false
+      required: [buildId, courseId, lessonId, kind, language, lessonTitle, draftVersion, scenes, outputKeys]
+      properties:
+        buildId: { type: string, minLength: 1 }
+        courseId: { type: string }
+        lessonId: { type: string }
+        kind:
+          type: string
+          enum: [READING_PDF, VIDEO, SLIDES, VOICE_SAMPLE]
+          description: |
+            VOICE_SAMPLE speaks one sentence (scenes[0].narration) with an instructor's own cloned voice so they can
+            hear it after recording; it writes outputKeys.audio and holds no minutes.
+        language: { type: string, enum: [vi, en] }
+        voice:
+          type: [string, "null"]
+          description: |
+            A preset voice id from the worker's list, or "own" for the instructor's cloned voice (then voiceSampleKey
+            is set); VIDEO and VOICE_SAMPLE only.
+        voiceSampleKey:
+          type: [string, "null"]
+          description: Object key of the instructor's recorded voice sample (WAV, mono); set only when voice is "own".
+        lessonTitle: { type: string, maxLength: 200 }
+        draftVersion: { type: integer, minimum: 1 }
+        style:
+          description: |
+            The course's lesson style snapshotted at export (spec ai-lesson-styles, BR-AIS-09); absent or null draws the
+            Cinx default. Optional and additive: a worker that ignores it still renders. It may carry the course's art
+            direction (`artDirection`, with its motif) and layouts using glyphs, patterns, the motif and emphasis
+            (BR-AIS-33 to 37), and the style of each page part (`artDirection.components`: frame, code, card, list,
+            heading, from `lesson-style/components.json`; BR-AIS-38 to 42); every renderer draws them alike.
+          oneOf:
+            - type: "null"
+            - $ref: "../lesson-style/style-spec.schema.json"
+        scenes:
+          type: array
+          minItems: 1
+          maxItems: 40
+          description: The draft's scenes as assistant stores them (app/lesson_drafts/schemas.py Scene); the worker draws only these, never code.
+          items: { $ref: "#/components/schemas/LessonScene" }
+        outputKeys:
+          type: object
+          additionalProperties: false
+          description: Object keys in learning's bucket the worker writes, one per file the kind makes.
+          properties:
+            pdf: { type: string }
+            video: { type: string }
+            subtitles: { type: string }
+            pptx: { type: string }
+            audio: { type: string, description: VOICE_SAMPLE only. }
+    LessonScene:
+      type: object
+      required: [id, kind, heading, narration]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [title, bullets, code, compare, takeaway] }
+        heading: { type: string }
+        lines: { type: array, items: { type: string } }
+        code: { type: [string, "null"] }
+        columns:
+          type: [array, "null"]
+          items:
+            type: object
+            properties:
+              title: { type: string }
+              items: { type: array, items: { type: string } }
+              icon: { type: [string, "null"], maxLength: 80, description: "An icon id `pack:name` from contracts/lesson-style/icons (BR-AIS-26)." }
+        narration: { type: string }
+        seconds: { type: integer }
+        layout:
+          type: [string, "null"]
+          maxLength: 40
+          description: |
+            The variant this scene uses (BR-AIS-18, 30): `slot-N` (the N-th variant of its kind, 1 to 6, in the layout
+            set that applies to the scene: the lesson's set, else the course's, wrapping when the set has fewer), or a
+            variant id an author picked. A family-A name reads as a slot (split, list, wide, columns, card are slot-1;
+            centred, spotlight, beside, table, tiles are slot-2). An id the set does not have draws slot-1. Without any
+            layout set, slots map onto family A.
+        page:
+          description: A page CozX drew for this scene alone (BR-AIS-29); wins over every layout set.
+          oneOf:
+            - type: "null"
+            - $ref: "../lesson-style/style-spec.schema.json#/$defs/layoutVariant"
+        illustration:
+          description: The scene's illustration (UC-AIS-09, BR-AIS-31), drawn where its layout has an illustration region.
+          oneOf:
+            - type: "null"
+            - $ref: "../lesson-style/illustration.schema.json"
+        label:
+          type: [string, "null"]
+          maxLength: 24
+          description: A short tag shown where its layout has a label region ("Bước 1", "Lưu ý").
+        icons:
+          type: [array, "null"]
+          description: One entry per item of lines, an icon id `pack:name` or null (BR-AIS-26, 28).
+          items: { type: [string, "null"], maxLength: 80 }
+        cues:
+          type: [array, "null"]
+          description: |
+            One entry per item of lines: the index of the narration sentence that speaks it (BR-AIS-15), or null to
+            show it at the scene's start. Sentences are split like Intl.Segmenter("vi"|"en", sentence).
+          items: { type: [integer, "null"], minimum: 0 }
+        steps:
+          type: [array, "null"]
+          maxItems: 24
+          description: A code scene's steps (BR-AIS-16), each on a narration sentence; no output and no code is run.
+          items:
+            type: object
+            additionalProperties: false
+            required: [action, line, cue]
+            properties:
+              action: { type: string, enum: [type, focus] }
+              line: { type: integer, minimum: 0, description: Zero-based line of code. }
+              text: { type: string, maxLength: 120, description: "focus: the part of the line to highlight." }
+              label: { type: string, maxLength: 40, description: "focus: a short note shown beside it." }
+              cue: { type: integer, minimum: 0 }
+    BrandTemplateImportRequestedPayload:
+      type: object
+      additionalProperties: false
+      required: [templateId, ownerId, sourceKey, outputPrefix]
+      properties:
+        templateId: { type: string, minLength: 1, maxLength: 36 }
+        ownerId: { type: string }
+        sourceKey: { type: string, description: The uploaded .pptx or .potx in learning's bucket. }
+        outputPrefix: { type: string, description: Where the worker writes the images it extracts (PNG). }
+    BrandTemplateImportCompletedPayload:
+      type: object
+      additionalProperties: false
+      required: [templateId, aspect, layouts, mapping, replacedFonts, warnings]
+      properties:
+        templateId: { type: string }
+        aspect: { type: number }
+        layouts:
+          type: array
+          items: { $ref: "../lesson-style/style-spec.schema.json#/$defs/templateLayout" }
+        mapping: { $ref: "../lesson-style/style-spec.schema.json#/$defs/template/properties/mapping" }
+        theme:
+          type: object
+          additionalProperties: false
+          description: Colours and faces of the template's theme, for the brand kit's palette.
+          properties:
+            colors: { type: array, items: { type: string, pattern: "^#[0-9A-Fa-f]{6}$" } }
+            fonts: { type: array, items: { type: string } }
+        replacedFonts:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [from, to]
+            properties:
+              from: { type: string }
+              to: { type: string, enum: [jakarta, bevietnam, noto-sans, noto-serif] }
+        warnings:
+          type: array
+          description: What was not kept (effects, SmartArt, charts), in English codes the web translates.
+          items: { type: string, maxLength: 200 }
+    BrandTemplateImportFailedPayload:
+      type: object
+      additionalProperties: false
+      required: [templateId, code]
+      properties:
+        templateId: { type: string }
+        code: { type: string, enum: [MACROS, ENCRYPTED, INVALID_FILE, NO_MASTER, TOO_LARGE, READ_FAILED] }
+        message: { type: string, maxLength: 500 }
+    LessonBuildCancelRequestedPayload:
+      type: object
+      additionalProperties: false
+      required: [buildId]
+      properties:
+        buildId: { type: string }
+    LessonBuildProgressPayload:
+      type: object
+      additionalProperties: false
+      required: [buildId, percent]
+      properties:
+        buildId: { type: string }
+        percent: { type: integer, minimum: 0, maximum: 100 }
+        renderedSeconds: { type: integer, minimum: 0 }
+    LessonBuildCompletedPayload:
+      type: object
+      additionalProperties: false
+      required: [buildId, files, rendererVersion]
+      properties:
+        buildId: { type: string }
+        files:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [role, key, contentType, bytes]
+            properties:
+              role: { type: string, enum: [pdf, video, subtitles, pptx, audio] }
+              key: { type: string }
+              contentType: { type: string }
+              bytes: { type: integer, minimum: 0 }
+        durationSeconds: { type: number, minimum: 0, description: The video's measured length; VIDEO only. }
+        pages: { type: integer, minimum: 0 }
+        rendererVersion: { type: string, description: The scene bundle the files were drawn from. }
+    LessonBuildFailedPayload:
+      type: object
+      additionalProperties: false
+      required: [buildId, code]
+      properties:
+        buildId: { type: string }
+        code: { type: string, enum: [CANCELLED, INVALID_REQUEST, RENDER_FAILED, UPLOAD_FAILED] }
+        message: { type: string, maxLength: 500 }
+        renderedSeconds: { type: integer, minimum: 0, description: What was rendered before a cancellation. }
+    LessonDeletedPayload:
+      type: object
+      additionalProperties: false
+      required: [courseId, lessonId]
+      properties:
+        courseId: { type: string }
+        lessonId: { type: string }
+        lessonType: { type: string }
+    LessonBuildFinishedPayload:
+      type: object
+      additionalProperties: false
+      required: [buildId, courseId, lessonId, kind, outcome, recipientUserId]
+      properties:
+        buildId: { type: string }
+        courseId: { type: string }
+        lessonId: { type: string }
+        lessonTitle: { type: string }
+        courseTitle: { type: string }
+        kind: { type: string, enum: [READING_PDF, VIDEO, SLIDES, VOICE_SAMPLE] }
+        outcome: { type: string, enum: [READY, FAILED] }
+        recipientUserId: { type: string, description: The author who started the export. }
+    LabRunCompletedPayload:
+      type: object
+      additionalProperties: false
+      required: [attemptId, outcome, cases, startedAt, finishedAt]
+      properties:
+        attemptId: { type: string, minLength: 1 }
+        outcome:
+          type: string
+          enum: [OK, COMPILE_ERROR, BUILD_ERROR, TIME_LIMIT, SESSION_GONE, INTERNAL_ERROR]
+          description: |
+            INTERNAL_ERROR is the runner's own failure (image missing, sandbox error); the attempt is not charged.
+            SESSION_GONE (ENVIRONMENT): the session's machine no longer exists, so nothing was graded.
+            BUILD_ERROR (PROJECT): compilation or test collection failed before any test ran. TIME_LIMIT (PROJECT): the
+            whole run passed its limit; tests that reported before it still count.
+        compileOutput:
+          oneOf:
+            - { type: string, maxLength: 8192 }
+            - type: "null"
+        customOutput:
+          description: RUN with customInput only.
+          oneOf:
+            - { type: string, maxLength: 65536 }
+            - type: "null"
+        cases:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/LabCaseResult"
+        tests:
+          type: array
+          maxItems: 500
+          description: PROJECT only, every test the framework reported. Learning scores them against the release's test list and strips every message from a SUBMIT before a learner sees it.
+          items:
+            $ref: "#/components/schemas/LabTestResult"
+        buildLog:
+          description: PROJECT only, the last 16 KB of the build and test output.
+          oneOf:
+            - { type: string, maxLength: 16384 }
+            - type: "null"
+        steps:
+          type: array
+          maxItems: 20
+          description: ENVIRONMENT SUBMIT only, each step's check run in the learner's machine, in step order.
+          items:
+            $ref: "#/components/schemas/LabStepResult"
+        environmentCheck:
+          description: VALIDATE_ENVIRONMENT only, the instructor's check phase by phase.
+          oneOf:
+            - $ref: "#/components/schemas/LabEnvironmentCheck"
+            - type: "null"
+        startedAt: { type: string, format: date-time }
+        finishedAt: { type: string, format: date-time }
+
+    LabCaseResult:
+      type: object
+      additionalProperties: false
+      required: [caseId, status, timeMs, memoryKb]
+      properties:
+        caseId: { type: string, minLength: 1 }
+        status: { type: string, enum: [PASSED, WRONG_ANSWER, TIME_LIMIT, MEMORY_LIMIT, RUNTIME_ERROR, OUTPUT_LIMIT] }
+        timeMs: { type: integer, minimum: 0 }
+        memoryKb: { type: integer, minimum: 0 }
+        stdout:
+          description: What the program printed (FUNCTION mode, the returned value as a literal); learning hides it for hidden cases.
+          oneOf:
+            - { type: string, maxLength: 65536 }
+            - type: "null"
+        stderr:
+          oneOf:
+            - { type: string, maxLength: 4096 }
+            - type: "null"
+
+    LabTestResult:
+      type: object
+      additionalProperties: false
+      required: [testId, file, name, status, timeMs]
+      properties:
+        testId: { type: string, minLength: 1, description: "<file>::<name path>, as the stack's report names it; stable across runs of one release." }
+        file: { type: string, minLength: 1 }
+        name: { type: string, minLength: 1 }
+        status: { type: string, enum: [PASSED, FAILED, ERROR, SKIPPED, TIME_LIMIT] }
+        timeMs: { type: integer, minimum: 0 }
+        message:
+          oneOf:
+            - { type: string, maxLength: 4096 }
+            - type: "null"
+
+
+    LabStepResult:
+      type: object
+      additionalProperties: false
+      required: [stepId, passed, timeMs]
+      properties:
+        stepId: { type: string, minLength: 1 }
+        passed: { type: boolean, description: The check script exited 0 within its time limit. }
+        message:
+          description: The check script's stdout, cut to 500 characters; the instructor writes it for the learner.
+          oneOf:
+            - { type: string, maxLength: 500 }
+            - type: "null"
+        timeMs: { type: integer, minimum: 0 }
+
+    LabEnvironmentCheck:
+      type: object
+      additionalProperties: false
+      required: [setupOk, steps]
+      properties:
+        setupOk: { type: boolean }
+        setupLog:
+          description: The last 16 KB of the setup script's output.
+          oneOf:
+            - { type: string, maxLength: 16384 }
+            - type: "null"
+        setupMs: { type: integer, minimum: 0 }
+        steps:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            additionalProperties: false
+            required: [stepId]
+            properties:
+              stepId: { type: string, minLength: 1 }
+              before: { description: "The check on the fresh machine; must be false.", oneOf: [{ type: boolean }, { type: "null" }] }
+              beforeMessage: { oneOf: [{ type: string, maxLength: 500 }, { type: "null" }] }
+              solveOk: { oneOf: [{ type: boolean }, { type: "null" }] }
+              solveLog: { description: The last 4 KB of the solve script's output., oneOf: [{ type: string, maxLength: 4096 }, { type: "null" }] }
+              after: { description: "The check after every solve script; must be true.", oneOf: [{ type: boolean }, { type: "null" }] }
+              afterMessage: { oneOf: [{ type: string, maxLength: 500 }, { type: "null" }] }
+
+    LabSessionRequestedPayload:
+      type: object
+      additionalProperties: false
+      required: [sessionId, action, requestedAt]
+      properties:
+        sessionId: { type: string, minLength: 1, description: Also the aggregate id. }
+        action: { type: string, enum: [START, STOP] }
+        lessonId: { type: string, minLength: 1, description: START only. }
+        releaseId: { type: string, minLength: 1, description: "START only: the published release, or the draft snapshot of an instructor's test machine." }
+        contentHash: { type: string, minLength: 1, description: START only; bundle cache key. }
+        purpose: { type: string, enum: [LEARN, AUTHOR], description: "START only. AUTHOR is an instructor's test machine: longer idle limit, never metered." }
+        minutes: { type: integer, minimum: 1, maximum: 120, description: "START only: the session's length, already shortened to the learner's minutes left." }
+        idleMinutes: { type: integer, minimum: 1, maximum: 60, description: START only. }
+        requestedAt: { type: string, format: date-time }
+
+    LabSessionReadyPayload:
+      type: object
+      additionalProperties: false
+      required: [userId, sessionId, lessonId, courseId, lessonTitle, expiresAt, occurredAt]
+      properties:
+        userId: { type: string, minLength: 1, description: The learner. }
+        sessionId: { type: string, minLength: 1, description: Also the aggregate id. }
+        lessonId: { type: string, minLength: 1 }
+        courseId: { type: string, minLength: 1 }
+        lessonTitle: { type: string, minLength: 1 }
+        expiresAt: { type: string, format: date-time, description: When the machine will be removed. }
+        occurredAt:
+          $ref: "#/components/schemas/Timestamp"
+
+    LabSessionEndingPayload:
+      type: object
+      additionalProperties: false
+      required: [userId, sessionId, lessonId, courseId, lessonTitle, minutesLeft, expiresAt, occurredAt]
+      properties:
+        userId: { type: string, minLength: 1, description: The learner. }
+        sessionId: { type: string, minLength: 1, description: Also the aggregate id. }
+        lessonId: { type: string, minLength: 1 }
+        courseId: { type: string, minLength: 1 }
+        lessonTitle: { type: string, minLength: 1 }
+        minutesLeft: { type: integer, enum: [10, 2] }
+        expiresAt: { type: string, format: date-time }
+        occurredAt:
+          $ref: "#/components/schemas/Timestamp"
+
+    LabReviewDecidedPayload:
+      type: object
+      additionalProperties: false
+      required: [instructorId, lessonId, courseId, lessonTitle, releaseId, decision, occurredAt]
+      properties:
+        instructorId: { type: string, minLength: 1, description: The instructor who submitted the release. }
+        lessonId: { type: string, minLength: 1 }
+        courseId: { type: string, minLength: 1 }
+        lessonTitle: { type: string, minLength: 1 }
+        releaseId: { type: string, minLength: 1, description: Also the aggregate id. }
+        decision: { type: string, enum: [APPROVED, REJECTED] }
+        reason:
+          description: REJECTED only, the admin's reason as written.
+          oneOf:
+            - { type: string, minLength: 1, maxLength: 1000 }
+            - type: "null"
+        occurredAt:
+          $ref: "#/components/schemas/Timestamp"
+
+    LabSessionUpdatedPayload:
+      type: object
+      additionalProperties: false
+      required: [sessionId, status, occurredAt]
+      properties:
+        sessionId: { type: string, minLength: 1 }
+        status: { type: string, enum: [STARTING, READY, ENDED, FAILED] }
+        stage:
+          description: STARTING only, what the runner is doing.
+          oneOf:
+            - { type: string, enum: [PULLING, BOOTING, SETUP] }
+            - type: "null"
+        endReason:
+          description: ENDED and FAILED only.
+          oneOf:
+            - { type: string, enum: [STOPPED, EXPIRED, IDLE, FAILED] }
+            - type: "null"
+        detail:
+          description: FAILED only, a short reason for the instructor's eyes (the setup script's last lines); never shown to a learner.
+          oneOf:
+            - { type: string, maxLength: 2048 }
+            - type: "null"
+        startedAt: { oneOf: [{ type: string, format: date-time }, { type: "null" }] }
+        expiresAt: { description: READY only, when the runner will remove the machine., oneOf: [{ type: string, format: date-time }, { type: "null" }] }
+        occurredAt: { type: string, format: date-time }
     UserInstructorVerifiedPayload:
       type: object
       additionalProperties: false
-      required: [userId, role, to, subject, body]
+      description: Ids and facts only; notification words the email.
+      required: [userId, role, email]
       properties:
         userId: { type: string, minLength: 1 }
         role: { type: string, enum: [INSTRUCTOR] }
-        to: { type: string, format: email }
-        subject: { type: string, minLength: 1 }
-        body: { type: string, minLength: 1 }
+        email: { type: string, format: email }
+        name: { type: string, description: Absent when the profile has no name. }
 
     UserInstructorRejectedPayload:
       type: object
       additionalProperties: false
-      required: [userId, to, subject, body]
+      description: Ids and facts only; notification words the email.
+      required: [userId, email]
       properties:
         userId: { type: string, minLength: 1 }
-        to: { type: string, format: email }
-        subject: { type: string, minLength: 1 }
-        body: { type: string, minLength: 1 }
+        email: { type: string, format: email }
+        name: { type: string, description: Absent when the profile has no name. }
 
     UserInstructorTerminatedPayload:
       type: object
       additionalProperties: false
-      required: [userId, to, subject, body]
+      description: Ids and facts only; notification words the email. The reason fields are absent when none was given.
+      required: [userId, email]
       properties:
         userId: { type: string, minLength: 1 }
-        to: { type: string, format: email }
-        subject: { type: string, minLength: 1 }
-        body: { type: string, minLength: 1 }
-
-    UserInstructorPendingPayload:
-      type: object
-      additionalProperties: false
-      required: [userId, userIds, title, message, instructorEmail]
-      properties:
-        userId: { type: string, minLength: 1 }
-        userIds:
-          type: array
-          minItems: 1
-          items: { type: string, minLength: 1 }
-        title: { type: string, minLength: 1 }
-        message: { type: string, minLength: 1 }
-        instructorEmail: { type: string, format: email }
+        email: { type: string, format: email }
+        name: { type: string, description: Absent when the profile has no name. }
+        reasonType: { type: string, description: Name of the termination reason type, for example POLICY_VIOLATION. }
+        reasonDetail: { type: string }
 
     UserInstructorApplicationSubmittedPayload:
       type: object
@@ -2665,6 +4572,34 @@ components:
         publishedAt:
           $ref: "#/components/schemas/Timestamp"
 
+    UserFriendRequestedPayload:
+      type: object
+      additionalProperties: false
+      description: requestId is the friend request's id; the message's own id is the eventId header.
+      required: [requestId, fromUserId, fromName, toUserId, occurredAt]
+      properties:
+        requestId: { type: string, minLength: 1 }
+        fromUserId: { type: string, minLength: 1 }
+        fromName:
+          type: string
+          description: The sender's profile name when the request was made; empty when the profile has none.
+        toUserId: { type: string, minLength: 1 }
+        occurredAt: { type: string, format: date-time }
+
+    UserFriendAcceptedPayload:
+      type: object
+      additionalProperties: false
+      description: requestId is the accepted request (sent by requesterId); the message's own id is the eventId header.
+      required: [requestId, accepterId, accepterName, requesterId, occurredAt]
+      properties:
+        requestId: { type: string, minLength: 1 }
+        accepterId: { type: string, minLength: 1 }
+        accepterName:
+          type: string
+          description: The accepter's profile name; empty when the profile has none.
+        requesterId: { type: string, minLength: 1 }
+        occurredAt: { type: string, format: date-time }
+
     SubtitleJobProgressPayload:
       type: object
       additionalProperties: false
@@ -2702,6 +4637,13 @@ components:
           $ref: "#/components/schemas/NullableString"
         quality:
           $ref: "#/components/schemas/SubtitleQualityReport"
+        durationSeconds:
+          oneOf:
+            - { type: number, minimum: 0 }
+            - type: "null"
+          description: >-
+            Optional (workers before it send none). The audio length transcribed; learning charges the course
+            owner's subtitle minutes from it, and the minutes it held when it is absent (a translation sends none).
 
     SubtitleQualityReport:
       type: object

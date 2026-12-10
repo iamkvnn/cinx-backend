@@ -35,5 +35,10 @@ env/**/*.env
 !env/**/*.env.example
 cinx-d9301-72bfc680e59c.json
 AGENTS.md
+
+# Python bytecode (assistant, recommendation, subtitle-ai)
 __pycache__/
-*.pyc
+*.py[cod]
+
+env/dev/keys/
+env/prod/keys/

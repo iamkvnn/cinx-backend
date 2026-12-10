@@ -42,9 +42,9 @@ eureka:
       defaultZone: http://localhost:8761/eureka/
 
 security:
-  keycloak:
-    issuer-uri: http://localhost:8180/realms/cinx
-    jwk-set-uri: http://localhost:8180/realms/cinx/protocol/openid-connect/certs
+  jwt:
+    issuer-uri: http://localhost:8888
+    jwk-set-uri: http://localhost:8888/.well-known/jwks.json
     audience: cinx-api
 
 aws:
@@ -102,6 +102,14 @@ MoMo:
 platform:
   fee:
     percentage: 20
+
+cinx:
+  lab:
+    session:
+      ticket-secret: test-ticket-secret
+      socket-base-url: ws://localhost:9095
+      preview-base-url: http://localhost:8094
+      max-sessions: 3
 
 app:
   outbox:

@@ -3,6 +3,15 @@ import asyncio
 import logging
 from dataclasses import dataclass
 
+from cinx_messaging import (
+    RETRY_DELAYS_SECONDS,
+    declare_retry_queue,
+    dead_letter,
+    original_routing_key,
+    retry_count,
+    retry_or_dead_letter,
+)
+
 from app.core.logging import reset_context, set_context, trace_headers_from_values
 from app.core.config import settings
 from app.core.metrics import EVENTS
@@ -10,11 +19,6 @@ from app.messaging.event_handlers import event_identity, process_message
 
 logger = logging.getLogger(__name__)
 
-# Delays before each retry of a transient failure; after the last one the
-# message goes to the queue's error queue.
-RETRY_DELAYS_SECONDS = (5, 30, 120)
-RETRY_COUNT_HEADER = "x-retry-count"
-ORIGINAL_ROUTING_KEY_HEADER = "x-original-routing-key"
 # A message that cannot be read or fails validation will not improve with time.
 # pydantic's ValidationError, JSONDecodeError and UnicodeDecodeError are ValueErrors.
 PERMANENT_ERRORS = (ValueError, KeyError, TypeError)
@@ -56,13 +60,7 @@ async def start_consumer():
         exchange = await channel.declare_exchange(exchange_name, aio_pika.ExchangeType.TOPIC, durable=True)
         queue = await channel.declare_queue(queue_name, durable=True)
         await channel.declare_queue(error_queue_name, durable=True)
-        # A retried message waits here for its per-message TTL, then dead-letters
-        # back to the queue it came from.
-        retry_queue = await channel.declare_queue(
-            f"{queue_name}.retry",
-            durable=True,
-            arguments={"x-dead-letter-exchange": "", "x-dead-letter-routing-key": queue_name},
-        )
+        retry_queue = await declare_retry_queue(channel, queue_name)
         for routing_key in [key.strip() for key in routing_keys.split(",") if key.strip()]:
             await queue.bind(exchange, routing_key)
             logger.info("Bound recommendation queue=%s routing_key=%s", queue_name, routing_key)
@@ -85,12 +83,8 @@ async def handle_delivery(channel, lane: ConsumedQueue, message) -> None:
     the connection returns the message.
     """
     headers = dict(message.headers or {})
-    # A retried message arrives through the default exchange, under the queue's name.
-    original = headers.get(ORIGINAL_ROUTING_KEY_HEADER)
-    if isinstance(original, bytes):
-        original = original.decode("utf-8", errors="replace")
-    routing_key = str(original or message.routing_key or "")
-    retry_count = _int(headers.get(RETRY_COUNT_HEADER))
+    routing_key = original_routing_key(headers, message)
+    retries = retry_count(headers)
     tokens = set_context(
         trace_headers_from_values(
             str(headers.get("traceparent")) if headers.get("traceparent") else None,
@@ -101,30 +95,23 @@ async def handle_delivery(channel, lane: ConsumedQueue, message) -> None:
         try:
             outcome = await process_message(message.body, routing_key, headers, message.message_id)
         except PERMANENT_ERRORS as exc:
-            _log_failure("Permanent failure; sending to the error queue", lane, routing_key, message, retry_count, exc)
-            await _publish_copy(channel, message, lane.error_queue, _failure_headers(headers, lane, routing_key, retry_count, exc))
+            _log_failure("Permanent failure; sending to the error queue", lane, routing_key, message, retries, exc)
+            await dead_letter(channel, message, lane.error_queue, headers, routing_key, **_failure_fields(lane, routing_key, retries, exc))
             outcome = "dead_lettered"
         except Exception as exc:
-            if retry_count < len(RETRY_DELAYS_SECONDS):
-                _log_failure("Transient failure; retrying later", lane, routing_key, message, retry_count, exc)
-                retry_headers = {
-                    **headers,
-                    RETRY_COUNT_HEADER: retry_count + 1,
-                    ORIGINAL_ROUTING_KEY_HEADER: routing_key,
-                    "lastFailureReason": type(exc).__name__,
-                }
-                await _publish_copy(
-                    channel,
-                    message,
-                    lane.retry_queue,
-                    retry_headers,
-                    expiration=RETRY_DELAYS_SECONDS[retry_count],
-                )
-                outcome = "retried"
-            else:
-                _log_failure("Retries exhausted; sending to the error queue", lane, routing_key, message, retry_count, exc)
-                await _publish_copy(channel, message, lane.error_queue, _failure_headers(headers, lane, routing_key, retry_count, exc))
-                outcome = "dead_lettered"
+            summary = ("Transient failure; retrying later" if retries < len(RETRY_DELAYS_SECONDS)
+                       else "Retries exhausted; sending to the error queue")
+            _log_failure(summary, lane, routing_key, message, retries, exc)
+            outcome = await retry_or_dead_letter(
+                channel,
+                message,
+                retry_queue=lane.retry_queue,
+                dead_queue=lane.error_queue,
+                headers=headers,
+                routing_key=routing_key,
+                retry_failure={"lastFailureReason": type(exc).__name__},
+                dead_failure=_failure_fields(lane, routing_key, retries, exc),
+            )
         await message.ack()
         EVENTS.labels(lane.queue.name, outcome).inc()
     except Exception:
@@ -142,32 +129,17 @@ async def handle_delivery(channel, lane: ConsumedQueue, message) -> None:
         reset_context(tokens)
 
 
-async def _publish_copy(channel, message, queue_name: str, headers: dict, expiration: float | None = None) -> None:
-    await channel.default_exchange.publish(
-        aio_pika.Message(
-            body=message.body,
-            content_type=message.content_type,
-            message_id=message.message_id,
-            headers=headers,
-            delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
-            expiration=expiration,
-        ),
-        routing_key=queue_name,
-    )
-
-
-def _failure_headers(headers: dict, lane: ConsumedQueue, routing_key: str, retry_count: int, exc: Exception) -> dict:
+def _failure_fields(lane: ConsumedQueue, routing_key: str, retries: int, exc: Exception) -> dict:
     return {
-        **headers,
         "failedRoutingKey": routing_key,
         "failedQueue": lane.queue.name,
         # The class only: an exception message can quote the payload.
         "failureReason": type(exc).__name__,
-        "retryCount": retry_count,
+        "retryCount": retries,
     }
 
 
-def _log_failure(summary: str, lane: ConsumedQueue, routing_key: str, message, retry_count: int, exc: Exception) -> None:
+def _log_failure(summary: str, lane: ConsumedQueue, routing_key: str, message, retries: int, exc: Exception) -> None:
     identity = event_identity(routing_key, message.body, dict(message.headers or {}), message.message_id)
     logger.warning(
         "%s - queue=%s routing_key=%s event_id=%s retry_count=%s error=%s",
@@ -175,15 +147,9 @@ def _log_failure(summary: str, lane: ConsumedQueue, routing_key: str, message, r
         lane.queue.name,
         routing_key,
         identity.event_id,
-        retry_count,
+        retries,
         type(exc).__name__,
         # A validation error's text quotes the payload, so only other failures get a traceback.
         exc_info=not isinstance(exc, PERMANENT_ERRORS),
     )
 
-
-def _int(value) -> int:
-    try:
-        return max(0, int(value))
-    except (TypeError, ValueError):
-        return 0

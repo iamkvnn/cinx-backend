@@ -11,4 +11,7 @@ import java.util.List;
 public interface IdentityClient {
     @GetMapping("/permissions/learning.course.review.any/user-ids")
     ApiResponse<List<String>> getCourseReviewerUserIds();
+
+    @GetMapping("/permissions/user.instructor.review.any/user-ids")
+    ApiResponse<List<String>> getInstructorReviewerUserIds();
 }

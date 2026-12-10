@@ -66,6 +66,7 @@ permissions:
       - auth.internal.authorization-state.read
     cinx-user-internal:
       - user.internal.profile.read
+      - user.internal.friends.read
     cinx-commerce-internal:
       - commerce.internal.entitlement.read
     cinx-learning-internal:
@@ -74,6 +75,10 @@ permissions:
       - learning.internal.transcript.read
       - learning.internal.material.read
       - learning.internal.report.read
+      - learning.internal.course-review.read
+      - learning.internal.qna.read
+      - learning.internal.grading.read
+      - learning.internal.lab.read
     cinx-reporting-internal:
       - reporting.internal.overview.read
 
@@ -154,16 +159,20 @@ serviceGrants:
   cinx-user-internal:
     cinx-learning-service: [user.internal.profile.read]
     cinx-notification-service: [user.internal.profile.read]
+    cinx-campus-service: [user.internal.profile.read, user.internal.friends.read]
   cinx-commerce-internal:
     cinx-learning-service: [commerce.internal.entitlement.read]
     cinx-recommendation-service: [commerce.internal.entitlement.read]
     cinx-assistant-service: [commerce.internal.entitlement.read]
+    cinx-campus-service: [commerce.internal.entitlement.read]
   cinx-learning-internal:
     cinx-commerce-service: [learning.internal.course.read]
     cinx-notification-service: [learning.internal.course.read, learning.internal.enrollment.read]
     cinx-recommendation-service: [learning.internal.course.read]
     cinx-reporting-service: [learning.internal.enrollment.read]
-    cinx-assistant-service: [learning.internal.transcript.read, learning.internal.material.read, learning.internal.report.read]
+    cinx-assistant-service: [learning.internal.transcript.read, learning.internal.material.read, learning.internal.report.read, learning.internal.course-review.read, learning.internal.qna.read, learning.internal.grading.read]
+    cinx-campus-service: [learning.internal.course.read, learning.internal.enrollment.read]
+    cinx-runner-service: [learning.internal.lab.read]
   cinx-reporting-internal:
     cinx-assistant-service: [reporting.internal.overview.read]
 

@@ -208,7 +208,8 @@ class VideoServiceTest {
                 questionCount,
                 false,
                 0,
-                null);
+                null,
+                false);
     }
 
     private VideoLessonTrackingHistory trackingHistory(String watchedRanges) {
@@ -219,5 +220,20 @@ class VideoServiceTest {
                 .watchedRanges(watchedRanges)
                 .lastTrackingTime(LocalDateTime.now())
                 .build();
+    }
+
+    @Test
+    void aHeartbeatOnAFinishedLessonLocksTheRowOnceAndRecomputesNothing() {
+        when(courseService.getVideoLessonById("course-1", "video-1")).thenReturn(
+                new ApiResponse<>(true, "ok", videoLesson(100, false, 0)));
+        when(videoLessonTrackingHistoryRepository.findForUpdateByUserIdAndVideoLessonId("user-1", "video-1"))
+                .thenReturn(Optional.empty());
+        when(learningProgressService.isLearningItemCompleted("user-1", "video-1")).thenReturn(true);
+
+        videoService.trackVideoProgress("course-1", "video-1", "user-1", new TrackingVideoLessonCommand(30));
+
+        verify(videoLessonTrackingHistoryRepository, org.mockito.Mockito.times(1))
+                .findForUpdateByUserIdAndVideoLessonId("user-1", "video-1");
+        verify(learningProgressService, never()).updateLearningItemProgress(any(), any(), any());
     }
 }

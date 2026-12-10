@@ -64,6 +64,8 @@ class Settings(BaseSettings):
     AGENT_TURN_DEADLINE_SECONDS: float = 90.0
     AGENT_STREAMING_ENABLED: bool = True
     AGENT_SEARCH_RERANK_ENABLED: bool = False
+    # How long a rerank answer is reused for the same query, filters and candidates; 0 turns the cache off.
+    AGENT_SEARCH_RERANK_CACHE_SECONDS: int = 300
     # Cosine floor for semantic course candidates; calibrate with evals/search.py.
     AGENT_SEARCH_MIN_SCORE: float = 0.35
     AGENT_POLICY_MIN_SCORE: float = 0.3
@@ -78,9 +80,9 @@ class Settings(BaseSettings):
     THREADPOOL_SIZE: int = 100
     EMBEDDING_MODEL_NAME: str = "microsoft/harrier-oss-v1-270m"
     EMBEDDING_QUERY_PROMPT_NAME: str = "web_search_query"
-    KEYCLOAK_ISSUER_URI: str = "http://localhost:8180/realms/cinx"
-    KEYCLOAK_JWK_SET_URI: str = "http://localhost:8180/realms/cinx/protocol/openid-connect/certs"
-    KEYCLOAK_AUDIENCE: str = "cinx-api"
+    AUTH_ISSUER_URI: str = "http://localhost:8888"
+    AUTH_JWK_SET_URI: str = "http://localhost:8888/.well-known/jwks.json"
+    AUTH_AUDIENCE: str = "cinx-api"
     LEARNING_SERVICE_BASE_URL: str = "http://learning:8084"
     # Public web app; course links in tool output and citations point here.
     WEB_APP_BASE_URL: str = "https://shiny.id.vn"

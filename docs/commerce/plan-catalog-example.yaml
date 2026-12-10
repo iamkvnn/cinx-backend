@@ -122,11 +122,29 @@ plans:
       learning.subscription-catalog.extended: false
       learning.offline-download: false
       recommendation.agent.advanced: false
-      # credits since commerce V12 (1 credit = 1,000 weighted tokens); the free grant itself lives in R__subscription_bootstrap.sql
-      recommendation.agent.requests:
-        limit: 350
+      # the one CozX pool (commerce V17; 1 credit = 1,000 weighted tokens); the free grant itself lives in R__subscription_bootstrap.sql
+      assistant.credits:
+        limit: 300
         unit: CREDIT
         resetPolicy: CALENDAR_MONTH
+      assistant.course-checks:
+        limit: 2
+        unit: REQUEST
+        resetPolicy: CALENDAR_MONTH
+      assistant.qna-drafts:
+        limit: 10
+        unit: REQUEST
+        resetPolicy: CALENDAR_MONTH
+      assistant.grading-suggestions:
+        limit: 0
+        unit: REQUEST
+        resetPolicy: CALENDAR_MONTH
+      learning.instructor.subtitle.minutes:
+        limit: 50
+        unit: MINUTE
+        resetPolicy: CALENDAR_MONTH
+      learning.instructor.subtitle.max-video-minutes:
+        limit: 15
 
   - code: LEARNER_PLUS
     productLine: LEARNING
@@ -148,10 +166,28 @@ plans:
       learning.subscription-catalog.extended: false
       learning.offline-download: false
       recommendation.agent.advanced: true
-      recommendation.agent.requests:
+      assistant.credits:
         limit: 2000
         unit: CREDIT
         resetPolicy: CALENDAR_MONTH
+      assistant.course-checks:
+        limit: 2
+        unit: REQUEST
+        resetPolicy: CALENDAR_MONTH
+      assistant.qna-drafts:
+        limit: 10
+        unit: REQUEST
+        resetPolicy: CALENDAR_MONTH
+      assistant.grading-suggestions:
+        limit: 0
+        unit: REQUEST
+        resetPolicy: CALENDAR_MONTH
+      learning.instructor.subtitle.minutes:
+        limit: 50
+        unit: MINUTE
+        resetPolicy: CALENDAR_MONTH
+      learning.instructor.subtitle.max-video-minutes:
+        limit: 15
 
   - code: LEARNER_MAX
     productLine: LEARNING
@@ -173,10 +209,28 @@ plans:
       learning.subscription-catalog.extended: true
       learning.offline-download: true
       recommendation.agent.advanced: true
-      recommendation.agent.requests:
+      assistant.credits:
         limit: 6000
         unit: CREDIT
         resetPolicy: CALENDAR_MONTH
+      assistant.course-checks:
+        limit: 2
+        unit: REQUEST
+        resetPolicy: CALENDAR_MONTH
+      assistant.qna-drafts:
+        limit: 10
+        unit: REQUEST
+        resetPolicy: CALENDAR_MONTH
+      assistant.grading-suggestions:
+        limit: 0
+        unit: REQUEST
+        resetPolicy: CALENDAR_MONTH
+      learning.instructor.subtitle.minutes:
+        limit: 50
+        unit: MINUTE
+        resetPolicy: CALENDAR_MONTH
+      learning.instructor.subtitle.max-video-minutes:
+        limit: 15
 
   - code: INSTRUCTOR_FREE
     productLine: CREATOR
@@ -195,14 +249,28 @@ plans:
       learning.subscription-catalog.extended: false
       learning.offline-download: false
       recommendation.agent.advanced: false
-      recommendation.agent.requests:
-        limit: 350
+      assistant.credits:
+        limit: 300
         unit: CREDIT
         resetPolicy: CALENDAR_MONTH
+      assistant.course-checks:
+        limit: 2
+        unit: REQUEST
+        resetPolicy: CALENDAR_MONTH
+      assistant.qna-drafts:
+        limit: 10
+        unit: REQUEST
+        resetPolicy: CALENDAR_MONTH
+      assistant.grading-suggestions:
+        limit: 0
+        unit: REQUEST
+        resetPolicy: CALENDAR_MONTH
+      learning.instructor.subtitle.max-video-minutes:
+        limit: 15
       learning.instructor.analytics.advanced: false
       learning.instructor.bulk-tools: false
       learning.instructor.subtitle.minutes:
-        limit: 30
+        limit: 50
         unit: MINUTE
         resetPolicy: CALENDAR_MONTH
       recommendation.instructor.authoring.requests:
@@ -230,14 +298,28 @@ plans:
       learning.subscription-catalog.extended: false
       learning.offline-download: false
       recommendation.agent.advanced: true
-      recommendation.agent.requests:
-        limit: 2000
+      assistant.credits:
+        limit: 4000
         unit: CREDIT
         resetPolicy: CALENDAR_MONTH
+      assistant.course-checks:
+        limit: 10
+        unit: REQUEST
+        resetPolicy: CALENDAR_MONTH
+      assistant.qna-drafts:
+        limit: 80
+        unit: REQUEST
+        resetPolicy: CALENDAR_MONTH
+      assistant.grading-suggestions:
+        limit: 50
+        unit: REQUEST
+        resetPolicy: CALENDAR_MONTH
+      learning.instructor.subtitle.max-video-minutes:
+        limit: 60
       learning.instructor.analytics.advanced: true
       learning.instructor.bulk-tools: true
       learning.instructor.subtitle.minutes:
-        limit: 300
+        limit: 500
         unit: MINUTE
         resetPolicy: CALENDAR_MONTH
       recommendation.instructor.authoring.requests:
@@ -265,10 +347,24 @@ plans:
       learning.subscription-catalog.extended: true
       learning.offline-download: true
       recommendation.agent.advanced: true
-      recommendation.agent.requests:
-        limit: 6000
+      assistant.credits:
+        limit: 12000
         unit: CREDIT
         resetPolicy: CALENDAR_MONTH
+      assistant.course-checks:
+        limit: 30
+        unit: REQUEST
+        resetPolicy: CALENDAR_MONTH
+      assistant.qna-drafts:
+        limit: 250
+        unit: REQUEST
+        resetPolicy: CALENDAR_MONTH
+      assistant.grading-suggestions:
+        limit: 150
+        unit: REQUEST
+        resetPolicy: CALENDAR_MONTH
+      learning.instructor.subtitle.max-video-minutes:
+        limit: 180
       learning.instructor.analytics.advanced: true
       learning.instructor.bulk-tools: true
       learning.instructor.subtitle.minutes:
