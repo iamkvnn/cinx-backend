@@ -1,0 +1,33 @@
+{
+ "version": 1,
+ "family": "A",
+ "name": "Nocturne Labs",
+ "logo": null,
+ "palette": {
+  "bg": "#0E1116",
+  "ink": "#EEF1F6",
+  "muted": "#9AA4B5",
+  "brand": "#8B7CFF",
+  "deep": "#1A1640",
+  "soft": "#26224D",
+  "accent": "#3DDC97",
+  "accentInk": "#04130C",
+  "surface": "#171B23",
+  "line": "#262C38",
+  "codeBg": "#0A0C10",
+  "keyword": "#A99CFF",
+  "string": "#FFD08A",
+  "number": "#FF9DB0"
+ },
+ "font": "jakarta",
+ "corner": 0.8,
+ "backdrop": "glow",
+ "layouts": {
+  "title": "split",
+  "bullets": "spotlight",
+  "code": "wide",
+  "compare": "columns",
+  "takeaway": "card"
+ },
+ "template": null
+}

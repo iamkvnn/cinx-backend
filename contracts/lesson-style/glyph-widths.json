@@ -1,0 +1,8 @@
+{
+  "$comment": "Average advance width of a character, as a fraction of the font size, per font and weight, measured on mixed Vietnamese and English lesson text from the fonts cinx-web ships (fontTools, 2026-11-30). The assistant's layout check estimates whether a lesson's text fits a region with it (BR-AIS-23); an estimate, not a layout engine. mono is JetBrains Mono, the code face.",
+  "jakarta": { "500": 0.4686, "700": 0.4791, "800": 0.4842 },
+  "bevietnam": { "500": 0.4929, "700": 0.5042, "800": 0.5099 },
+  "noto-sans": { "500": 0.4625, "700": 0.4807, "800": 0.4879 },
+  "noto-serif": { "500": 0.4715, "700": 0.4905, "800": 0.5011 },
+  "mono": { "500": 0.6, "700": 0.6, "800": 0.6 }
+}

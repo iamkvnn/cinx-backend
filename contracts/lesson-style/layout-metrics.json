@@ -1,0 +1,185 @@
+{
+  "$comment": "Shared numbers of CozX layout sets (BR-AIS-22, 23): the assistant's check, cinx-web's renderer and render's PPTX builder read this file. Page is 16:9. grid.left/right are fractions of the page width, grid.top/bottom and every other length (type sizes, gutter, padding, marker widths, gaps) fractions of the page height. Text shrinks to minScale of its step before a scene is flagged as overflowing. motif.perPage and glyph.perPage cap the course motif and large glyphs on one page (BR-AIS-36, 37).",
+  "grid": {
+    "cols": 12,
+    "rows": 6,
+    "left": 0.06,
+    "right": 0.06,
+    "top": 0.15,
+    "bottom": 0.12,
+    "gutter": 0.016,
+    "$comment": "cols and rows are the default (sets without layoutSet.grid); new sets use fineGrid."
+  },
+  "steps": {
+    "display": {
+      "size": 0.105,
+      "lineHeight": 1.1,
+      "weight": 800
+    },
+    "h1": {
+      "size": 0.072,
+      "lineHeight": 1.15,
+      "weight": 800
+    },
+    "h2": {
+      "size": 0.052,
+      "lineHeight": 1.2,
+      "weight": 700
+    },
+    "body": {
+      "size": 0.04,
+      "lineHeight": 1.35,
+      "weight": 500
+    },
+    "caption": {
+      "size": 0.03,
+      "lineHeight": 1.35,
+      "weight": 500
+    }
+  },
+  "defaultStep": {
+    "heading": "h1",
+    "subtitle": "body",
+    "lines": "body",
+    "notice": "caption",
+    "columns": "body",
+    "code": "body",
+    "quote": "h2",
+    "label": "caption",
+    "illustration": "body"
+  },
+  "minScale": 0.75,
+  "codeLineHeight": 1.55,
+  "maxRegions": 10,
+  "maxDecor": 8,
+  "variantsPerKind": {
+    "min": 2,
+    "max": 6
+  },
+  "requiredRoles": {
+    "title": [
+      "heading"
+    ],
+    "bullets": [
+      "heading",
+      "lines"
+    ],
+    "code": [
+      "heading",
+      "code"
+    ],
+    "compare": [
+      "heading",
+      "columns"
+    ],
+    "takeaway": [
+      "heading",
+      "lines"
+    ]
+  },
+  "allowedRoles": {
+    "title": [
+      "heading",
+      "subtitle",
+      "logo",
+      "illustration",
+      "label"
+    ],
+    "bullets": [
+      "heading",
+      "lines",
+      "logo",
+      "illustration",
+      "quote",
+      "label"
+    ],
+    "code": [
+      "heading",
+      "code",
+      "notice",
+      "logo",
+      "label",
+      "illustration"
+    ],
+    "compare": [
+      "heading",
+      "columns",
+      "logo",
+      "illustration",
+      "label"
+    ],
+    "takeaway": [
+      "heading",
+      "lines",
+      "logo",
+      "illustration",
+      "quote",
+      "label"
+    ]
+  },
+  "itemPadding": {
+    "none": 0,
+    "card": 0.022,
+    "tint": 0.022,
+    "outline": 0.022,
+    "brand": 0.022,
+    "deep": 0.022,
+    "accent": 0.022
+  },
+  "markerWidth": {
+    "none": 0,
+    "dot": 0.03,
+    "number": 0.05,
+    "icon": 0.055
+  },
+  "gap": {
+    "tight": 0.012,
+    "normal": 0.022,
+    "loose": 0.036
+  },
+  "fineGrid": {
+    "cols": 24,
+    "rows": 12
+  },
+  "maxRotate": 12,
+  "illustration": {
+    "maxNodes": 80,
+    "scenesPer": 3,
+    "box": 100
+  },
+  "slots": 6,
+  "standsIn": {
+    "$comment": "a required role another role may fill: a pull quote leads a page in place of its heading",
+    "heading": [
+      "quote"
+    ]
+  },
+  "motif": {
+    "maxNodes": 60,
+    "perPage": 2
+  },
+  "glyph": {
+    "perPage": 1,
+    "weight": 800,
+    "fill": 0.9,
+    "$comment": "Drawn in the style's font at `weight`, sized to `fill` of its box height, shrunk to fit the width, centred. sceneNumber is the scene's 1-based place in the lesson, two digits ('03')."
+  },
+  "pattern": {
+    "spacing": 0.012,
+    "stroke": 0.0016,
+    "dot": 0.0026,
+    "defaultScale": 2,
+    "$comment": "Lengths are fractions of the page height; spacing is multiplied by `scale`. grid: horizontal and vertical lines; dots: a dot of diameter `dot` at each crossing; stripes: horizontal lines; diagonal: 45-degree lines. The pattern replaces the flat fill, in the fill role at the shape's opacity."
+  },
+  "emphasis": {
+    "stroke": 0.006,
+    "outset": 0.004,
+    "handle": 0.014,
+    "underline": {
+      "height": 0.008,
+      "width": 0.4,
+      "gap": 0.008
+    },
+    "$comment": "In the accent role, above the region's surface. frame: a stroke centred on the region's box grown by `outset`; selected: the same stroke plus a filled square `handle` centred on that box's bottom-right corner; underline: a bar `height` tall and `width` of the region wide, `gap` below its bottom edge, aligned to its start."
+  }
+}

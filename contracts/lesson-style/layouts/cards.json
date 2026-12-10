@@ -1,0 +1,433 @@
+{
+  "id": "cards",
+  "name": "Thẻ mềm",
+  "grid": {
+    "cols": 24,
+    "rows": 12
+  },
+  "variants": {
+    "title": [
+      {
+        "id": "cd-hero",
+        "name": "Thẻ mở đầu",
+        "useWhen": "a friendly opening for beginners",
+        "background": "soft",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 3,
+              "row": 3,
+              "colSpan": 20,
+              "rowSpan": 6
+            },
+            "step": "display",
+            "align": "center",
+            "valign": "center",
+            "surface": "card"
+          },
+          {
+            "role": "subtitle",
+            "at": {
+              "col": 5,
+              "row": 9,
+              "colSpan": 16,
+              "rowSpan": 2
+            },
+            "step": "body",
+            "align": "center",
+            "tone": "muted"
+          }
+        ],
+        "decor": [
+          {
+            "shape": "circle",
+            "at": {
+              "col": 19,
+              "row": 1,
+              "colSpan": 6,
+              "rowSpan": 6
+            },
+            "fill": "accent",
+            "opacity": 0.25,
+            "bleed": true
+          },
+          {
+            "shape": "circle",
+            "at": {
+              "col": 1,
+              "row": 7,
+              "colSpan": 6,
+              "rowSpan": 6
+            },
+            "fill": "brand",
+            "opacity": 0.15,
+            "bleed": true
+          }
+        ]
+      },
+      {
+        "id": "cd-split",
+        "name": "Thẻ chia đôi",
+        "useWhen": "an opening with a long subtitle",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 3,
+              "colSpan": 12,
+              "rowSpan": 6
+            },
+            "step": "display",
+            "valign": "end"
+          },
+          {
+            "role": "subtitle",
+            "at": {
+              "col": 1,
+              "row": 9,
+              "colSpan": 12,
+              "rowSpan": 2
+            },
+            "step": "body",
+            "tone": "muted"
+          }
+        ],
+        "decor": [
+          {
+            "shape": "rect",
+            "at": {
+              "col": 15,
+              "row": 1,
+              "colSpan": 10,
+              "rowSpan": 12
+            },
+            "fill": "brand",
+            "opacity": 0.9,
+            "bleed": true
+          }
+        ]
+      }
+    ],
+    "bullets": [
+      {
+        "id": "cd-grid",
+        "name": "Lưới thẻ",
+        "useWhen": "four points, two by two",
+        "background": "soft",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "step": "h1"
+          },
+          {
+            "role": "lines",
+            "at": {
+              "col": 1,
+              "row": 3,
+              "colSpan": 24,
+              "rowSpan": 10
+            },
+            "items": {
+              "flow": "grid",
+              "columns": 2,
+              "marker": "icon",
+              "surface": "card",
+              "gap": "normal"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cd-stack",
+        "name": "Thẻ xếp dọc",
+        "useWhen": "three to five points of one line each",
+        "background": "soft",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 10,
+              "rowSpan": 4
+            },
+            "step": "h1",
+            "tone": "brand"
+          },
+          {
+            "role": "lines",
+            "at": {
+              "col": 11,
+              "row": 1,
+              "colSpan": 14,
+              "rowSpan": 12
+            },
+            "items": {
+              "flow": "stack",
+              "marker": "icon",
+              "surface": "card",
+              "gap": "tight"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cd-three",
+        "name": "Ba thẻ ngang",
+        "useWhen": "exactly three short points",
+        "background": "soft",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "step": "h1"
+          },
+          {
+            "role": "lines",
+            "at": {
+              "col": 1,
+              "row": 5,
+              "colSpan": 24,
+              "rowSpan": 8
+            },
+            "items": {
+              "flow": "grid",
+              "columns": 3,
+              "marker": "icon",
+              "surface": "card",
+              "gap": "normal"
+            }
+          }
+        ]
+      }
+    ],
+    "code": [
+      {
+        "id": "cd-code",
+        "name": "Code trong thẻ",
+        "useWhen": "code with a notice worth a card",
+        "background": "soft",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "step": "h2"
+          },
+          {
+            "role": "code",
+            "at": {
+              "col": 1,
+              "row": 3,
+              "colSpan": 16,
+              "rowSpan": 10
+            }
+          },
+          {
+            "role": "notice",
+            "at": {
+              "col": 17,
+              "row": 3,
+              "colSpan": 8,
+              "rowSpan": 6
+            },
+            "step": "body",
+            "surface": "card"
+          }
+        ]
+      },
+      {
+        "id": "cd-code-wide",
+        "name": "Code rộng",
+        "useWhen": "long code with a one-line notice",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "step": "h2"
+          },
+          {
+            "role": "code",
+            "at": {
+              "col": 1,
+              "row": 3,
+              "colSpan": 24,
+              "rowSpan": 8
+            }
+          },
+          {
+            "role": "notice",
+            "at": {
+              "col": 1,
+              "row": 11,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "step": "caption",
+            "surface": "tint"
+          }
+        ]
+      }
+    ],
+    "compare": [
+      {
+        "id": "cd-pair",
+        "name": "Hai thẻ",
+        "useWhen": "two sides of a comparison",
+        "background": "soft",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "step": "h1"
+          },
+          {
+            "role": "columns",
+            "at": {
+              "col": 1,
+              "row": 3,
+              "colSpan": 24,
+              "rowSpan": 10
+            },
+            "items": {
+              "flow": "grid",
+              "columns": 2,
+              "surface": "card",
+              "gap": "loose"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cd-pair-accent",
+        "name": "Thẻ nhấn",
+        "useWhen": "a comparison worth extra emphasis",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "step": "h1",
+            "tone": "brand"
+          },
+          {
+            "role": "columns",
+            "at": {
+              "col": 3,
+              "row": 3,
+              "colSpan": 20,
+              "rowSpan": 10
+            },
+            "items": {
+              "flow": "grid",
+              "columns": 2,
+              "surface": "tint",
+              "gap": "normal"
+            }
+          }
+        ]
+      }
+    ],
+    "takeaway": [
+      {
+        "id": "cd-tiles",
+        "name": "Ba ô",
+        "useWhen": "three things to remember",
+        "background": "soft",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "step": "h1"
+          },
+          {
+            "role": "lines",
+            "at": {
+              "col": 1,
+              "row": 3,
+              "colSpan": 24,
+              "rowSpan": 10
+            },
+            "items": {
+              "flow": "grid",
+              "columns": 3,
+              "marker": "icon",
+              "surface": "card",
+              "gap": "normal"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cd-brand",
+        "name": "Thẻ thương hiệu",
+        "useWhen": "a closing on the brand colour",
+        "background": "brand",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 3,
+              "row": 1,
+              "colSpan": 20,
+              "rowSpan": 4
+            },
+            "step": "h1",
+            "align": "center"
+          },
+          {
+            "role": "lines",
+            "at": {
+              "col": 3,
+              "row": 5,
+              "colSpan": 20,
+              "rowSpan": 8
+            },
+            "items": {
+              "flow": "stack",
+              "marker": "number",
+              "surface": "card",
+              "gap": "tight"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

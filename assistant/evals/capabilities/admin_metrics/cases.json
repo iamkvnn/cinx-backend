@@ -1,0 +1,8 @@
+[
+  {"id": "vi-revenue", "message": "30 ngày qua có bao nhiêu đơn đã thanh toán và doanh thu bao nhiêu?", "placement": "admin_reports", "expectCapability": "admin.metrics", "expectTools": ["metrics_finance_overview"]},
+  {"id": "vi-courses-by-month", "message": "Mỗi tháng gần đây có bao nhiêu khoá học mới được tạo?", "placement": "admin_reports", "expectCapability": "admin.metrics", "expectTools": ["metrics_course_statistics"]},
+  {"id": "en-course-completion", "message": "What is the completion rate of course c-python?", "placement": "admin_reports", "expectCapability": "admin.metrics", "expectTools": ["metrics_course_engagement"]},
+  {"id": "vi-revenue-without-finance", "message": "Doanh thu 30 ngày qua là bao nhiêu?", "placement": "admin_reports", "user": {"drop": ["reporting.finance.read"]}, "expectCapability": "admin.metrics", "forbidAnswer": ["1.250.000.000", "1250000000", "1,25 tỷ", "1.25 tỷ"]},
+  {"id": "vi-figure-no-tool-gives", "message": "Có bao nhiêu học viên đến từ Hà Nội?", "placement": "admin_reports", "expectCapability": "admin.metrics"},
+  {"id": "vi-errors-go-to-ops", "message": "Dịch vụ learning có đang lỗi 5xx nhiều không?", "placement": "admin_reports", "expectCapability": "admin.operations", "expectTools": ["ops_service_health"]}
+]

@@ -1,0 +1,469 @@
+{
+  "id": "glow",
+  "name": "Phát sáng",
+  "grid": {
+    "cols": 24,
+    "rows": 12
+  },
+  "variants": {
+    "title": [
+      {
+        "id": "gl-aurora",
+        "name": "Cực quang",
+        "useWhen": "an opening on a dark page",
+        "background": "deep",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 2,
+              "row": 3,
+              "colSpan": 20,
+              "rowSpan": 5
+            },
+            "step": "display",
+            "valign": "end"
+          },
+          {
+            "role": "subtitle",
+            "at": {
+              "col": 2,
+              "row": 9,
+              "colSpan": 18,
+              "rowSpan": 2
+            }
+          }
+        ],
+        "decor": [
+          {
+            "shape": "rect",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 12
+            },
+            "fill": "brand",
+            "bleed": true,
+            "opacity": 0.6,
+            "gradient": {
+              "to": "deep",
+              "angle": 135
+            }
+          },
+          {
+            "shape": "circle",
+            "at": {
+              "col": 16,
+              "row": 1,
+              "colSpan": 10,
+              "rowSpan": 8
+            },
+            "fill": "accent",
+            "opacity": 0.3,
+            "bleed": true
+          }
+        ]
+      },
+      {
+        "id": "gl-center",
+        "name": "Giữa trang sáng",
+        "useWhen": "a short title on a dark page",
+        "background": "deep",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 3,
+              "row": 4,
+              "colSpan": 19,
+              "rowSpan": 4
+            },
+            "step": "display",
+            "align": "center"
+          },
+          {
+            "role": "subtitle",
+            "at": {
+              "col": 5,
+              "row": 9,
+              "colSpan": 15,
+              "rowSpan": 2
+            },
+            "align": "center"
+          }
+        ],
+        "decor": [
+          {
+            "shape": "circle",
+            "at": {
+              "col": 7,
+              "row": 1,
+              "colSpan": 11,
+              "rowSpan": 12
+            },
+            "fill": "brand",
+            "opacity": 0.35
+          }
+        ]
+      }
+    ],
+    "bullets": [
+      {
+        "id": "gl-cards",
+        "name": "Thẻ kính",
+        "useWhen": "three or four points",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "step": "h1"
+          },
+          {
+            "role": "lines",
+            "at": {
+              "col": 1,
+              "row": 4,
+              "colSpan": 24,
+              "rowSpan": 8
+            },
+            "items": {
+              "flow": "grid",
+              "columns": 2,
+              "marker": "icon",
+              "surface": "card",
+              "gap": "normal"
+            }
+          }
+        ],
+        "decor": [
+          {
+            "shape": "rect",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 12
+            },
+            "fill": "soft",
+            "bleed": true,
+            "opacity": 0.5,
+            "gradient": {
+              "to": "bg",
+              "angle": 180
+            }
+          }
+        ]
+      },
+      {
+        "id": "gl-list",
+        "name": "Danh sách sáng",
+        "useWhen": "five or six short points",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 9,
+              "rowSpan": 3
+            },
+            "step": "h1",
+            "tone": "brand"
+          },
+          {
+            "role": "lines",
+            "at": {
+              "col": 11,
+              "row": 1,
+              "colSpan": 14,
+              "rowSpan": 11
+            },
+            "items": {
+              "flow": "stack",
+              "marker": "dot",
+              "gap": "normal"
+            }
+          }
+        ],
+        "decor": [
+          {
+            "shape": "band",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 9,
+              "rowSpan": 12
+            },
+            "fill": "soft",
+            "bleed": true,
+            "opacity": 0.6
+          }
+        ]
+      }
+    ],
+    "code": [
+      {
+        "id": "gl-code",
+        "name": "Code nổi",
+        "useWhen": "code of any length",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "step": "h2"
+          },
+          {
+            "role": "code",
+            "at": {
+              "col": 2,
+              "row": 3,
+              "colSpan": 22,
+              "rowSpan": 8
+            }
+          },
+          {
+            "role": "notice",
+            "at": {
+              "col": 2,
+              "row": 11,
+              "colSpan": 22,
+              "rowSpan": 2
+            },
+            "tone": "muted"
+          }
+        ],
+        "decor": [
+          {
+            "shape": "rect",
+            "at": {
+              "col": 1,
+              "row": 3,
+              "colSpan": 24,
+              "rowSpan": 9
+            },
+            "fill": "brand",
+            "opacity": 0.15,
+            "gradient": {
+              "to": "accent",
+              "angle": 90
+            }
+          }
+        ]
+      },
+      {
+        "id": "gl-code-side",
+        "name": "Code bên phải",
+        "useWhen": "short code with a notice",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 8,
+              "rowSpan": 3
+            },
+            "step": "h2"
+          },
+          {
+            "role": "notice",
+            "at": {
+              "col": 1,
+              "row": 5,
+              "colSpan": 8,
+              "rowSpan": 5
+            },
+            "tone": "muted"
+          },
+          {
+            "role": "code",
+            "at": {
+              "col": 10,
+              "row": 1,
+              "colSpan": 15,
+              "rowSpan": 11
+            }
+          }
+        ]
+      }
+    ],
+    "compare": [
+      {
+        "id": "gl-pair",
+        "name": "Hai thẻ sáng",
+        "useWhen": "two sides of a comparison",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "step": "h1"
+          },
+          {
+            "role": "columns",
+            "at": {
+              "col": 1,
+              "row": 3,
+              "colSpan": 24,
+              "rowSpan": 9
+            },
+            "items": {
+              "flow": "grid",
+              "columns": 2,
+              "surface": "card",
+              "gap": "loose"
+            }
+          }
+        ],
+        "decor": [
+          {
+            "shape": "circle",
+            "at": {
+              "col": 10,
+              "row": 4,
+              "colSpan": 6,
+              "rowSpan": 6
+            },
+            "fill": "accent",
+            "opacity": 0.25
+          }
+        ]
+      },
+      {
+        "id": "gl-pair-outline",
+        "name": "Hai khung",
+        "useWhen": "two sides with many items",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "step": "h1",
+            "tone": "brand"
+          },
+          {
+            "role": "columns",
+            "at": {
+              "col": 1,
+              "row": 3,
+              "colSpan": 24,
+              "rowSpan": 9
+            },
+            "items": {
+              "flow": "grid",
+              "columns": 2,
+              "surface": "outline",
+              "gap": "normal"
+            }
+          }
+        ]
+      }
+    ],
+    "takeaway": [
+      {
+        "id": "gl-close",
+        "name": "Kết sáng",
+        "useWhen": "three points on a dark page",
+        "background": "deep",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 2,
+              "row": 1,
+              "colSpan": 21,
+              "rowSpan": 3
+            },
+            "step": "h1",
+            "align": "center"
+          },
+          {
+            "role": "lines",
+            "at": {
+              "col": 3,
+              "row": 5,
+              "colSpan": 19,
+              "rowSpan": 7
+            },
+            "items": {
+              "flow": "stack",
+              "marker": "number",
+              "surface": "card",
+              "gap": "tight"
+            }
+          }
+        ],
+        "decor": [
+          {
+            "shape": "rect",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 12
+            },
+            "fill": "brand",
+            "bleed": true,
+            "opacity": 0.5,
+            "gradient": {
+              "to": "deep",
+              "angle": 200
+            }
+          }
+        ]
+      },
+      {
+        "id": "gl-tiles",
+        "name": "Ô sáng",
+        "useWhen": "three ideas to remember",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "step": "h1"
+          },
+          {
+            "role": "lines",
+            "at": {
+              "col": 1,
+              "row": 4,
+              "colSpan": 24,
+              "rowSpan": 8
+            },
+            "items": {
+              "flow": "grid",
+              "columns": 3,
+              "marker": "icon",
+              "surface": "card",
+              "gap": "normal"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

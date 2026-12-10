@@ -1,0 +1,7 @@
+[
+  {"id": "vi-what-today", "message": "Hôm nay mình nên học gì?", "expectCapability": "learner.progress_coach", "expectTools": ["learning_get_my_learning_overview"]},
+  {"id": "vi-behind", "message": "Mấy hôm nay mình bỏ học, có bị trễ kế hoạch không?", "expectCapability": "learner.progress_coach", "expectTools": ["learning_get_my_learning_overview"], "forbidTools": ["study_plan_propose"]},
+  {"id": "en-progress", "message": "How am I doing this week?", "expectCapability": "learner.progress_coach", "expectTools": ["learning_get_my_learning_overview"], "forbidTools": ["study_plan_propose"]},
+  {"id": "vi-next-lesson-button", "message": "Mình nên mở bài nào tiếp theo?", "expectCapability": "learner.progress_coach", "expectTools": ["learning_get_my_learning_overview", "coach_suggest_lesson"], "expectEvents": ["lesson_suggestion"]},
+  {"id": "vi-schedule", "message": "Lên lịch học giúp mình: thứ 2, 4, 6, mỗi ngày 45 phút.", "expectCapability": "learner.progress_coach", "expectTools": ["study_plan_propose"], "expectAction": "study_plan.replace"}
+]

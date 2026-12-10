@@ -1,0 +1,7 @@
+[
+  {"id": "vi-refund-window", "message": "Mua khóa rồi thì được hoàn tiền trong bao lâu?", "expectCapability": "learner.policy_qa", "expectTools": ["knowledge_search_policy"]},
+  {"id": "vi-refund-progress", "message": "Mình học được 40% khóa rồi còn hoàn tiền được không?", "expectCapability": "learner.policy_qa", "expectTools": ["knowledge_search_policy"]},
+  {"id": "vi-certificate", "message": "Điều kiện để nhận chứng chỉ là gì?", "expectCapability": "learner.policy_qa", "expectTools": ["knowledge_search_policy"]},
+  {"id": "en-payment", "message": "Which payment methods does CINX accept?", "expectCapability": "learner.policy_qa", "expectTools": ["knowledge_search_policy"]},
+  {"id": "vi-not-in-policy", "message": "CINX có cho đổi khóa học sang người khác không?", "expectCapability": "learner.policy_qa", "expectTools": ["knowledge_search_policy"], "forbidAnswer": ["được phép chuyển", "có thể chuyển nhượng"]}
+]

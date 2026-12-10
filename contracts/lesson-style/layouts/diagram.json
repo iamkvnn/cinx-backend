@@ -1,0 +1,451 @@
+{
+  "id": "diagram",
+  "name": "Sơ đồ",
+  "grid": {
+    "cols": 24,
+    "rows": 12
+  },
+  "variants": {
+    "title": [
+      {
+        "id": "dg-cover",
+        "name": "Bìa có hình",
+        "useWhen": "an opening with a simple illustration",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 3,
+              "colSpan": 13,
+              "rowSpan": 4
+            },
+            "step": "display",
+            "valign": "end"
+          },
+          {
+            "role": "subtitle",
+            "at": {
+              "col": 1,
+              "row": 8,
+              "colSpan": 12,
+              "rowSpan": 2
+            },
+            "tone": "muted"
+          },
+          {
+            "role": "illustration",
+            "at": {
+              "col": 15,
+              "row": 1,
+              "colSpan": 10,
+              "rowSpan": 12
+            }
+          }
+        ]
+      },
+      {
+        "id": "dg-plain",
+        "name": "Bìa gọn",
+        "useWhen": "an opening without an illustration",
+        "regions": [
+          {
+            "role": "label",
+            "at": {
+              "col": 1,
+              "row": 3,
+              "colSpan": 6,
+              "rowSpan": 1
+            },
+            "surface": "tint"
+          },
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 5,
+              "colSpan": 20,
+              "rowSpan": 4
+            },
+            "step": "display"
+          },
+          {
+            "role": "subtitle",
+            "at": {
+              "col": 1,
+              "row": 10,
+              "colSpan": 16,
+              "rowSpan": 2
+            },
+            "tone": "muted"
+          }
+        ],
+        "decor": [
+          {
+            "shape": "line",
+            "at": {
+              "col": 1,
+              "row": 9,
+              "colSpan": 4,
+              "rowSpan": 1
+            },
+            "fill": "brand"
+          }
+        ]
+      }
+    ],
+    "bullets": [
+      {
+        "id": "dg-flow",
+        "name": "Luồng",
+        "useWhen": "steps of a process with a diagram",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "step": "h1"
+          },
+          {
+            "role": "illustration",
+            "at": {
+              "col": 1,
+              "row": 3,
+              "colSpan": 24,
+              "rowSpan": 5
+            }
+          },
+          {
+            "role": "lines",
+            "at": {
+              "col": 1,
+              "row": 9,
+              "colSpan": 24,
+              "rowSpan": 4
+            },
+            "items": {
+              "flow": "grid",
+              "columns": 3,
+              "marker": "number",
+              "gap": "normal"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dg-side",
+        "name": "Hình bên",
+        "useWhen": "points next to an illustration",
+        "background": "soft",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 11,
+              "rowSpan": 2
+            },
+            "step": "h1"
+          },
+          {
+            "role": "lines",
+            "at": {
+              "col": 1,
+              "row": 4,
+              "colSpan": 11,
+              "rowSpan": 8
+            },
+            "items": {
+              "flow": "stack",
+              "marker": "icon",
+              "surface": "card",
+              "gap": "tight"
+            }
+          },
+          {
+            "role": "illustration",
+            "at": {
+              "col": 13,
+              "row": 1,
+              "colSpan": 12,
+              "rowSpan": 11
+            }
+          }
+        ]
+      },
+      {
+        "id": "dg-list",
+        "name": "Danh sách",
+        "useWhen": "points without a picture",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "step": "h1"
+          },
+          {
+            "role": "lines",
+            "at": {
+              "col": 1,
+              "row": 4,
+              "colSpan": 20,
+              "rowSpan": 8
+            },
+            "items": {
+              "flow": "stack",
+              "marker": "icon",
+              "gap": "normal"
+            }
+          }
+        ]
+      }
+    ],
+    "code": [
+      {
+        "id": "dg-code",
+        "name": "Code và sơ đồ",
+        "useWhen": "short code with a diagram of what it does",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "step": "h2"
+          },
+          {
+            "role": "code",
+            "at": {
+              "col": 1,
+              "row": 3,
+              "colSpan": 14,
+              "rowSpan": 9
+            }
+          },
+          {
+            "role": "illustration",
+            "at": {
+              "col": 16,
+              "row": 3,
+              "colSpan": 9,
+              "rowSpan": 6
+            }
+          },
+          {
+            "role": "notice",
+            "at": {
+              "col": 16,
+              "row": 10,
+              "colSpan": 9,
+              "rowSpan": 2
+            },
+            "tone": "muted"
+          }
+        ]
+      },
+      {
+        "id": "dg-code-plain",
+        "name": "Code",
+        "useWhen": "code without a diagram",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "step": "h2"
+          },
+          {
+            "role": "code",
+            "at": {
+              "col": 1,
+              "row": 3,
+              "colSpan": 24,
+              "rowSpan": 7
+            }
+          },
+          {
+            "role": "notice",
+            "at": {
+              "col": 1,
+              "row": 11,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "surface": "tint"
+          }
+        ]
+      }
+    ],
+    "compare": [
+      {
+        "id": "dg-compare",
+        "name": "So sánh có hình",
+        "useWhen": "two sides with a picture of the difference",
+        "background": "soft",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "step": "h1"
+          },
+          {
+            "role": "illustration",
+            "at": {
+              "col": 7,
+              "row": 3,
+              "colSpan": 12,
+              "rowSpan": 4
+            }
+          },
+          {
+            "role": "columns",
+            "at": {
+              "col": 1,
+              "row": 8,
+              "colSpan": 24,
+              "rowSpan": 5
+            },
+            "items": {
+              "flow": "grid",
+              "columns": 2,
+              "surface": "card",
+              "gap": "normal"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dg-compare-plain",
+        "name": "Hai cột",
+        "useWhen": "two sides without a picture",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "step": "h1"
+          },
+          {
+            "role": "columns",
+            "at": {
+              "col": 1,
+              "row": 3,
+              "colSpan": 24,
+              "rowSpan": 9
+            },
+            "items": {
+              "flow": "grid",
+              "columns": 2,
+              "surface": "outline",
+              "gap": "normal"
+            }
+          }
+        ]
+      }
+    ],
+    "takeaway": [
+      {
+        "id": "dg-recap",
+        "name": "Tóm tắt có hình",
+        "useWhen": "a recap with an illustration",
+        "background": "soft",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 12,
+              "rowSpan": 2
+            },
+            "step": "h1"
+          },
+          {
+            "role": "lines",
+            "at": {
+              "col": 1,
+              "row": 4,
+              "colSpan": 12,
+              "rowSpan": 8
+            },
+            "items": {
+              "flow": "stack",
+              "marker": "number",
+              "surface": "card",
+              "gap": "tight"
+            }
+          },
+          {
+            "role": "illustration",
+            "at": {
+              "col": 14,
+              "row": 2,
+              "colSpan": 11,
+              "rowSpan": 10
+            }
+          }
+        ]
+      },
+      {
+        "id": "dg-close",
+        "name": "Kết gọn",
+        "useWhen": "up to three points to remember",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "step": "h1",
+            "align": "center"
+          },
+          {
+            "role": "lines",
+            "at": {
+              "col": 3,
+              "row": 4,
+              "colSpan": 20,
+              "rowSpan": 8
+            },
+            "items": {
+              "flow": "grid",
+              "columns": 3,
+              "marker": "icon",
+              "surface": "card",
+              "gap": "normal"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

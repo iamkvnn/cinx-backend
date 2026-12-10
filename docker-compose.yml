@@ -33,7 +33,8 @@ services:
     - ./env/dev/rabbitmq.env
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
-  # the gateway's search rate-limit counters only; they live a minute, so nothing is persisted
+  # short-lived keys only: the gateway's search rate-limit counters (a minute) and auth's authorization-change
+  # keys (six minutes, AuthorizationChangeKey); losing them delays a revocation until tokens expire, so nothing is persisted
   redis:
     image: redis:7-alpine
     container_name: redis
@@ -47,6 +48,73 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
+  keycloak:
+    image: cinx-keycloak:26.6.1
+    build:
+      context: .
+      dockerfile: keycloak/Dockerfile
+    container_name: keycloak
+    command: start-dev --import-realm
+    environment:
+      KC_DB: mysql
+      KC_DB_URL: jdbc:mysql://mysql:3306/keycloakdb
+      KC_DB_USERNAME: root
+      KC_HEALTH_ENABLED: "true"
+    env_file:
+      - ./env/dev/keycloak.env
+    ports:
+      - "8180:8080"
+    networks:
+      - cinx-network
+    depends_on:
+      mysql:
+        condition: service_healthy
+    volumes:
+      - ./keycloak/realm:/opt/keycloak/data/import:ro
+  # Assistant store: sessions, pending actions, audit, DBOS workflow state and (phase 1) pgvector.
+  postgres:
+    profiles: ["assistant"]
+    image: pgvector/pgvector:pg17
+    container_name: postgres
+    ports:
+      - "5433:5432"
+    networks:
+      - cinx-network
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    env_file:
+      - ./env/dev/postgres.env
+  # Self-hosted model server; needs an NVIDIA GPU. Without one, point LLM_BASE_URL at any OpenAI-compatible endpoint.
+  vllm:
+    profiles: ["gpu"]
+    image: vllm/vllm-openai:latest
+    container_name: vllm
+    command: >
+      --model ${VLLM_MODEL:-openai/gpt-oss-20b}
+      --enable-auto-tool-choice
+      --tool-call-parser ${VLLM_TOOL_CALL_PARSER:-openai}
+      --max-model-len ${VLLM_MAX_MODEL_LEN:-32768}
+    ports:
+      - "8000:8000"
+    networks:
+      - cinx-network
+    volumes:
+      - vllm-cache:/root/.cache/huggingface
+    env_file:
+      - ./env/dev/vllm.env
+    ipc: host
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
   eureka-server:
     container_name: eureka-server
     ports:
@@ -89,11 +157,66 @@ services:
         condition: service_healthy
       eureka-server:
         condition: service_started
+      # not awaited healthy: a change is stored without Redis, only its early revocation is lost
+      redis:
+        condition: service_started
     env_file:
     - ./env/dev/common.env
     - ./env/dev/auth.env
     build: ./auth
     image: cinx-auth:local
+  commerce:
+    container_name: commerce-service
+    networks:
+    - cinx-network
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+    env_file:
+    - ./env/dev/common.env
+    - ./env/dev/commerce.env
+    build:
+      context: .
+      dockerfile: commerce/Dockerfile
+    image: cinx-commerce:local
+  learning:
+    container_name: learning-service
+    networks:
+    - cinx-network
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+    env_file:
+    - ./env/dev/common.env
+    - ./env/dev/learning.env
+    build:
+      context: .
+      dockerfile: learning/Dockerfile
+    image: cinx-learning:local
+  notification:
+    container_name: notification-service
+    networks:
+    - cinx-network
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+    env_file:
+    - ./env/dev/common.env
+    - ./env/dev/notification.env
+    volumes:
+      - ${FIREBASE_CREDENTIALS_FILE:-./cinx-d9301-72bfc680e59c.json}:/run/secrets/firebase-credentials.json:ro
+    build: ./notification
+    image: cinx-notification:local
   user:
     container_name: user-service
     networks:
@@ -110,6 +233,24 @@ services:
     - ./env/dev/user.env
     build: ./user
     image: cinx-user:local
+  reporting:
+    container_name: reporting-service
+    networks:
+      - cinx-network
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+    env_file:
+      - ./env/dev/common.env
+      - ./env/dev/reporting.env
+    build:
+      context: .
+      dockerfile: reporting/Dockerfile
+    image: cinx-reporting:local
 networks:
   cinx-network:
     driver: bridge
@@ -118,3 +259,5 @@ networks:
 volumes:
   mysql-data:
   rabbitmq-data:
+  postgres-data:
+  vllm-cache:

@@ -1,0 +1,70 @@
+{
+  "$comment": "How each part of a page is drawn, one style per part for a whole course (spec ai-lesson-styles.md UC-AIS-11, BR-AIS-38 to 42). The art direction picks an id per part (style.artDirection.components); a missing or unknown id draws the part's default, and `fits` says which course ideas a style suits so the model picks from the idea, which is the look before phase 5. The background is the style's own `backdrop`. `takes` is the room a style adds around its content, as a share of the page height, so the layout check fits text to what is left. Numbers are shared by cinx-web and render; colours are palette roles.",
+  "version": 1,
+  "frame": {
+    "default": "classic",
+    "styles": [
+      { "id": "classic", "description": "Brand mark top left, lesson title top right, segmented progress along the bottom edge with the page number at its right.", "fits": "a general course with no strong picture; the safe frame", "logo": "tl", "lesson": "tr", "progress": "segments", "progressAt": "bottom", "pageNumber": "fraction", "pageAt": "br", "noLogo": "owner" },
+      { "id": "ledger", "description": "A thin progress line across the top edge, brand mark bottom left, the page number as large numerals bottom right; like a printed report.", "fits": "a course whose idea is a document, a report or print", "logo": "bl", "lesson": "tl", "progress": "line", "progressAt": "top", "pageNumber": "large", "pageAt": "br", "noLogo": "lesson" },
+      { "id": "margin", "description": "Brand mark top right, lesson title and page number together bottom left, progress as dots; quiet and editorial.", "fits": "a calm, editorial or reading-heavy course", "logo": "tr", "lesson": "bl", "progress": "dots", "progressAt": "bottom", "pageNumber": "fraction", "pageAt": "bl", "noLogo": "owner" },
+      { "id": "tab", "description": "Brand mark in a brand-coloured tab hanging from the top left edge, page number in a pill bottom right, short progress segments bottom left.", "fits": "a course whose idea is folders, index cards, a binder or a workbook", "logo": "tl", "lesson": "tr", "progress": "segments", "progressAt": "bottom", "pageNumber": "pill", "pageAt": "br", "noLogo": "owner" },
+      { "id": "minimal", "description": "Only a small page number bottom right, the brand mark beside it when the brand kit has a logo; no progress, no lesson title.", "fits": "a course whose pages should feel like a screen, a stage or a gallery, with nothing around them", "logo": "br", "lesson": "none", "progress": "none", "progressAt": "bottom", "pageNumber": "number", "pageAt": "br", "noLogo": "none" }
+    ],
+    "numbers": { "edge": 0.055, "band": 0.045, "mark": 0.047, "tab": { "width": 0.2, "height": 0.075 }, "line": 0.004, "dot": 0.012, "large": 0.06 }
+  },
+  "background": {
+    "default": "glow",
+    "styles": [
+      { "id": "none", "description": "Flat page colour, nothing else.", "fits": "bold colour blocks, a dark night look, or a page already busy with decor" },
+      { "id": "glow", "description": "Two soft blooms of the brand and accent colours in opposite corners.", "fits": "a warm, friendly or welcoming course" },
+      { "id": "dots", "description": "A faint dot grid over the page.", "fits": "a maker, hardware, electronics or design-tool course" },
+      { "id": "grid", "description": "A faint square grid over the page, like squared paper.", "fits": "maths, data, engineering, plans and blueprints" },
+      { "id": "paper", "description": "Warm paper: a fine grain and a faint ruled margin on the left.", "fits": "anything printed, handwritten or bookish" }
+    ],
+    "numbers": { "grain": 0.04, "margin": 0.07 }
+  },
+  "code": {
+    "default": "card",
+    "styles": [
+      { "id": "card", "description": "Code on a rounded dark card with a soft shadow.", "fits": "a course with only a little code", "dark": true, "takes": { "top": 0, "left": 0 } },
+      { "id": "terminal", "description": "A terminal window: a title bar with three dots above the dark code area.", "fits": "shell, devops, servers and command lines", "dark": true, "takes": { "top": 0.05, "left": 0 } },
+      { "id": "numbered", "description": "A dark editor pane with line numbers in a gutter and a thin accent rule on the current line.", "fits": "code the narration walks through line by line in an editor", "dark": true, "takes": { "top": 0, "left": 0.05 } },
+      { "id": "paper", "description": "Printed code on the page's own paper: ink text, brand keywords, muted strings, line numbers in the margin, no box.", "fits": "a light printed look: code as part of a document", "dark": false, "takes": { "top": 0, "left": 0.05 } },
+      { "id": "slab", "description": "A square dark slab with no shadow and a thick accent rule down its left edge.", "fits": "a bold graphic look with hard edges", "dark": true, "takes": { "top": 0, "left": 0.012 } }
+    ],
+    "numbers": { "bar": 0.05, "dot": 0.012, "gutter": 0.05, "rule": 0.008 }
+  },
+  "card": {
+    "default": "soft",
+    "styles": [
+      { "id": "soft", "description": "Surface colour, a thin line border and rounded corners.", "fits": "a friendly, approachable course" },
+      { "id": "flat", "description": "Surface colour only, no border, square corners.", "fits": "a clean modern look, dark pages, or many small cards" },
+      { "id": "outline", "description": "No fill, a thin ink-coloured border; reads as a box drawn on paper.", "fits": "a light, drawn or printed look" },
+      { "id": "offset", "description": "Surface colour, a firm ink border and a hard offset shadow below right; bold and graphic.", "fits": "a bold, playful or poster-like look" },
+      { "id": "tab", "description": "Surface colour with a thick brand strip along its top edge, like an index card.", "fits": "index cards, notes, a study binder" }
+    ],
+    "numbers": { "border": 0.002, "firm": 0.003, "offset": 0.008, "strip": 0.008 }
+  },
+  "list": {
+    "default": "plain",
+    "styles": [
+      { "id": "plain", "description": "Numbers in mono, round dots, icons as they are.", "fits": "points that are short and many" },
+      { "id": "numerals", "description": "Numbers as large light numerals in the brand colour beside each point.", "fits": "a few steps in order that should read big", "takes": { "marker": 0.08 } },
+      { "id": "dash", "description": "A short accent dash instead of a dot; numbers followed by a slash.", "fits": "an editorial or terse look" },
+      { "id": "check", "description": "A small check box in the brand colour instead of a dot.", "fits": "checklists, habits, requirements, things to do" },
+      { "id": "rows", "description": "Points separated by hairlines across the region, like rows of a table.", "fits": "points compared like entries in a table or a log" }
+    ],
+    "numbers": { "numeral": 1.6, "dash": 0.02, "check": 0.034, "hairline": 0.0015 }
+  },
+  "heading": {
+    "default": "plain",
+    "styles": [
+      { "id": "plain", "description": "The heading on its own.", "fits": "big display type that needs nothing more" },
+      { "id": "underline", "description": "A short thick accent rule under the heading.", "fits": "a friendly, light accent", "takes": { "bottom": 0.022 } },
+      { "id": "bar", "description": "A thick brand bar down the left of the heading.", "fits": "a firm, structured look", "takes": { "left": 0.022 } },
+      { "id": "kicker", "description": "A small spaced label above the heading with the scene number, like a chapter mark.", "fits": "chapters, a magazine or a book", "takes": { "top": 0.045 } },
+      { "id": "number", "description": "The scene number in a brand-coloured square before the heading.", "fits": "numbered modules, a workbook, a step-by-step course", "takes": { "left": 0.075 } }
+    ],
+    "numbers": { "rule": { "height": 0.008, "width": 0.12, "gap": 0.014 }, "bar": { "width": 0.008, "gap": 0.014 }, "kicker": { "size": 0.026, "gap": 0.019 }, "badge": { "size": 0.06, "gap": 0.015 } }
+  }
+}
