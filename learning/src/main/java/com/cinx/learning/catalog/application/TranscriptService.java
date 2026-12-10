@@ -1,6 +1,5 @@
 package com.cinx.learning.catalog.application;
 
-import com.cinx.common.exception.NotFoundException;
 import com.cinx.learning.catalog.application.query.CourseTranscriptsView;
 import com.cinx.learning.catalog.domain.Course;
 import com.cinx.learning.catalog.domain.CourseRepository;
@@ -31,8 +30,7 @@ public class TranscriptService implements ITranscriptService {
     @Override
     @Transactional(readOnly = true)
     public CourseTranscriptsView publishedTranscripts(String courseId) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
+        Course course = Courses.require(courseRepository, courseId);
         // an archived or draft course answers empty, which tells the indexer to drop what it holds
         if (course.getStatus() != CourseStatus.PUBLISHED) {
             return new CourseTranscriptsView(courseId, false, List.of());

@@ -280,6 +280,13 @@ public class RabbitMQConfig {
     }
 
     @Bean
+    public Binding learningLessonBuildFinishedBinding() {
+        return BindingBuilder.bind(learningQueue())
+                .to(learningExchange())
+                .with("learning.lesson.build.finished");
+    }
+
+    @Bean
     public Binding learningCertificateRequestedBinding() {
         return BindingBuilder.bind(learningQueue())
                 .to(learningExchange())

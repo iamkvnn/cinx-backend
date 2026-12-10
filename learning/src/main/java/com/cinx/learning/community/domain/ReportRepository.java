@@ -10,6 +10,8 @@ import java.util.Optional;
 public interface ReportRepository {
     void deleteByRefIdAndType(String refId, ReportType type);
 
+    void deleteByRefIdInAndType(java.util.Collection<String> refIds, ReportType type);
+
     PageResult<Report> search(ReportType type, String query, PageQuery pageable);
 
     Long countReportsBetween(LocalDateTime start, LocalDateTime end);

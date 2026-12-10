@@ -1,0 +1,7 @@
+#!/bin/sh
+# Starts the daemons the image lists in /etc/lab-services, marks the machine booted, then keeps it alive (no systemd).
+for s in $(cat /etc/lab-services 2>/dev/null); do
+  service "$s" start >"/var/log/lab-service-$s.log" 2>&1 || echo "service $s did not start" >&2
+done
+touch /run/lab-booted
+exec sleep infinity

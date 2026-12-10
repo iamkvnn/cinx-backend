@@ -1,7 +1,7 @@
 package com.cinx.reporting.config;
 
 import com.cinx.common.security.CinxJwtAuthenticationConverter;
-import com.cinx.common.security.KeycloakJwtDecoderFactory;
+import com.cinx.common.security.CinxJwtDecoderFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,12 +17,12 @@ import org.springframework.security.web.SecurityFilterChain;
 @Configuration
 @EnableMethodSecurity
 public class SecurityConfig {
-    @Value("${security.keycloak.issuer-uri:http://localhost:8180/realms/cinx}")
-    private String keycloakIssuer;
-    @Value("${security.keycloak.jwk-set-uri:http://localhost:8180/realms/cinx/protocol/openid-connect/certs}")
-    private String keycloakJwkSetUri;
-    @Value("${security.keycloak.audience:cinx-api}")
-    private String keycloakAudience;
+    @Value("${security.jwt.issuer-uri:http://localhost:8888}")
+    private String jwtIssuer;
+    @Value("${security.jwt.jwk-set-uri:http://localhost:8888/.well-known/jwks.json}")
+    private String jwtJwkSetUri;
+    @Value("${security.jwt.audience:cinx-api}")
+    private String jwtAudience;
 
     /** Service-to-service reads (the assistant's admin metrics); only service tokens of allowed clients. */
     @Bean
@@ -35,9 +35,9 @@ public class SecurityConfig {
                         .requestMatchers("/internal/reporting/**").authenticated()
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt
-                        .decoder(KeycloakJwtDecoderFactory.create(keycloakIssuer, keycloakJwkSetUri,
-                                "cinx-reporting-internal", "service", Set.of("cinx-assistant-service")))
-                        .jwtAuthenticationConverter(new CinxJwtAuthenticationConverter("cinx-reporting-internal", Set.of()))))
+                        .decoder(CinxJwtDecoderFactory.service(jwtIssuer, jwtJwkSetUri,
+                "cinx-reporting-internal", Set.of("cinx-assistant-service")))
+                        .jwtAuthenticationConverter(new CinxJwtAuthenticationConverter(Set.of()))))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .build();
     }
@@ -59,6 +59,6 @@ public class SecurityConfig {
 
     @Bean
     JwtDecoder jwtDecoder() {
-        return KeycloakJwtDecoderFactory.create(keycloakIssuer, keycloakJwkSetUri, keycloakAudience);
+        return CinxJwtDecoderFactory.user(jwtIssuer, jwtJwkSetUri, jwtAudience);
     }
 }

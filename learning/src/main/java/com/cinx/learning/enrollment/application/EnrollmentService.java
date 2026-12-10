@@ -20,4 +20,10 @@ public class EnrollmentService implements IEnrollmentService {
     public List<EnrollmentView> findMine(String userId) {
         return entitlements.findAllByUserIdOrderByGrantedAtDesc(userId).stream().map(mapper::toResponse).toList();
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public long countFor(String userId) {
+        return entitlements.findAllByUserIdOrderByGrantedAtDesc(userId).size();
+    }
 }

@@ -1,5 +1,6 @@
 package com.cinx.commerce.payment.application;
 
+import com.cinx.commerce.payment.domain.PaymentClient;
 import com.cinx.commerce.payment.domain.PaymentProviderName;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -24,8 +25,15 @@ public interface OrderPaymentProvider {
      * @param reference our own id for the attempt; the gateway echoes it back and the webhook finds the order by it
      * @param expiresAt when the link stops working, in business time
      * @param customerIp the payer's address, which VNPay asks for
+     * @param client the app paying, which picks the return URL
      */
-    record PaymentRequest(String reference, String orderId, BigDecimal amount, LocalDateTime expiresAt, String customerIp) {}
+    record PaymentRequest(String reference, String orderId, BigDecimal amount, LocalDateTime expiresAt, String customerIp,
+                          PaymentClient client) {
+        /** A web payment. */
+        public PaymentRequest(String reference, String orderId, BigDecimal amount, LocalDateTime expiresAt, String customerIp) {
+            this(reference, orderId, amount, expiresAt, customerIp, PaymentClient.WEB);
+        }
+    }
 
     record CreatedPayment(String paymentUrl) {}
 }

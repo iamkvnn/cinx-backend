@@ -1,0 +1,102 @@
+format: cinx-lab-package
+version: 1
+kind: ENVIRONMENT
+template:
+  id: env-nginx-proxy
+  title: "Dựng nginx làm reverse proxy"
+  summary: "Chuyển cổng 80 về một API Node chạy sẵn, bật gzip, thêm header."
+  stack: "Ubuntu 24.04 · Node 22 · nginx"
+lab:
+  statement: |
+    ## nginx làm reverse proxy
+
+    Máy đã có **nginx** và một **API sách** viết bằng Node, tự chạy ở cổng 3000 khi máy bật.
+    Học viên cấu hình nginx để trang ở cổng 80 hiện dữ liệu của API, nén JSON và thêm một header.
+
+    Dùng `labctl reload nginx` sau mỗi lần sửa cấu hình: lệnh kiểm cấu hình trước, sai thì nginx giữ nguyên cấu hình cũ.
+  estimatedMinutes: 45
+  passScore: 8
+  imageId: ubuntu-node
+  profile: STANDARD
+  sessionMinutes: 60
+  workDir: /home/learner/lab
+  previewPorts:
+    - { port: 80, label: "Trang web" }
+    - { port: 3000, label: "API sách" }
+  recipe:
+    packages: [curl, jq]
+    services:
+      - { id: nginx, learnerEditable: true, boot: true, learnerRestarts: true }
+    files:
+      - path: api/server.js
+        content: |
+          const http = require("http");
+          const books = [{ id: 1, title: "Dế Mèn phiêu lưu ký" }, { id: 2, title: "Số đỏ" }, { id: 3, title: "Tắt đèn" }];
+          http.createServer((req, res) => {
+            res.setHeader("content-type", "application/json; charset=utf-8");
+            res.end(JSON.stringify({ books, padding: "x".repeat(400) }));
+          }).listen(3000, "127.0.0.1");
+        executable: false
+    learnerScript: ""
+    app: { command: "node server.js", dir: api, port: 3000 }
+  steps:
+    - title: "Chuyển tiếp cổng 80 tới API"
+      body: |
+        API sách chạy ở `127.0.0.1:3000`. Sửa `/etc/nginx/sites-available/default` để mọi yêu cầu tới cổng 80 được nginx chuyển tới API, rồi `labctl reload nginx`.
+      checkScript: |
+        body=$(curl -fsS http://localhost/ 2>/dev/null) || { echo 'Cổng 80 chưa trả lời'; exit 1; }
+        echo "$body" | grep -q '"books"' || { echo 'Cổng 80 chưa trả dữ liệu của API'; exit 1; }
+      solveScript: |
+        cat > /etc/nginx/sites-available/default <<'CONF'
+        server {
+            listen 80 default_server;
+            location / {
+                proxy_pass http://127.0.0.1:3000;
+            }
+        }
+        CONF
+        labctl reload nginx
+      hints:
+        - "proxy_pass trỏ tới http://127.0.0.1:3000"
+        - "labctl reload nginx kiểm cấu hình trước khi nạp"
+    - title: "Nén JSON bằng gzip"
+      body: |
+        Bật gzip cho kiểu `application/json` để trình duyệt nhận dữ liệu đã nén.
+      checkScript: |
+        curl -fsS -H 'Accept-Encoding: gzip' -D - -o /dev/null http://localhost/ | grep -qi '^content-encoding: gzip' || { echo 'Phản hồi chưa được nén gzip'; exit 1; }
+      solveScript: |
+        cat > /etc/nginx/sites-available/default <<'CONF'
+        server {
+            listen 80 default_server;
+            gzip on;
+            gzip_types application/json;
+            gzip_min_length 100;
+            location / {
+                proxy_pass http://127.0.0.1:3000;
+            }
+        }
+        CONF
+        labctl reload nginx
+      hints:
+        - "gzip_types mặc định chỉ có text/html"
+    - title: "Thêm header X-Lab"
+      body: |
+        Mọi phản hồi từ cổng 80 có header `X-Lab: cinx`.
+      checkScript: |
+        curl -fsS -D - -o /dev/null http://localhost/ | grep -qi '^x-lab: cinx' || { echo 'Thiếu header X-Lab: cinx'; exit 1; }
+      solveScript: |
+        cat > /etc/nginx/sites-available/default <<'CONF'
+        server {
+            listen 80 default_server;
+            gzip on;
+            gzip_types application/json;
+            gzip_min_length 100;
+            add_header X-Lab cinx always;
+            location / {
+                proxy_pass http://127.0.0.1:3000;
+            }
+        }
+        CONF
+        labctl reload nginx
+      hints:
+        - "add_header ... always"

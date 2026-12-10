@@ -14,12 +14,10 @@ eureka:
     hostname: localhost
     prefer-ip-address: false
 security:
-  keycloak:
-    issuer-uri: http://localhost:8180/realms/cinx
-    jwk-set-uri: http://localhost:8180/realms/cinx/protocol/openid-connect/certs
+  jwt:
+    issuer-uri: http://localhost:8888
+    jwk-set-uri: http://localhost:8888/.well-known/jwks.json
     audience: cinx-api
-keycloak:
-  base-url: http://localhost:8180
 recommendation:
   base-url: http://localhost:8090
 assistant:

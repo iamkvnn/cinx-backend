@@ -48,29 +48,30 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
-  keycloak:
-    image: cinx-keycloak:26.6.1
-    build:
-      context: .
-      dockerfile: keycloak/Dockerfile
-    container_name: keycloak
-    command: start-dev --import-realm
-    environment:
-      KC_DB: mysql
-      KC_DB_URL: jdbc:mysql://mysql:3306/keycloakdb
-      KC_DB_USERNAME: root
-      KC_HEALTH_ENABLED: "true"
-    env_file:
-      - ./env/dev/keycloak.env
+  # campus voice (WebRTC SFU); browsers connect to it directly, not through the gateway
+  livekit:
+    image: livekit/livekit-server:v1.13.11
+    container_name: livekit
+    command: ["--config", "/etc/livekit.yaml", "--node-ip", "127.0.0.1"]
     ports:
-      - "8180:8080"
+    - "7880:7880"
+    - "7881:7881"
+    - "7882:7882/udp"
     networks:
-      - cinx-network
-    depends_on:
-      mysql:
-        condition: service_healthy
+    - cinx-network
     volumes:
-      - ./keycloak/realm:/opt/keycloak/data/import:ro
+    - ./livekit/livekit.yaml:/etc/livekit.yaml:ro
+    env_file:
+    - ./env/dev/livekit.env
+  # Catches every mail the stack sends (notification delivers auth's sign-in codes); nothing leaves the machine. UI on :8025.
+  mailpit:
+    image: axllent/mailpit:v1.27.0
+    container_name: mailpit
+    ports:
+    - "1025:1025"
+    - "8025:8025"
+    networks:
+    - cinx-network
   # Assistant store: sessions, pending actions, audit, DBOS workflow state and (phase 1) pgvector.
   postgres:
     profiles: ["assistant"]
@@ -89,6 +90,35 @@ services:
       retries: 5
     env_file:
       - ./env/dev/postgres.env
+  # Runs its migrations before uvicorn, because the image never changes its own schema.
+  assistant:
+    profiles: ["assistant"]
+    container_name: assistant-service
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8092"]
+    ports:
+      - "8092:8092"
+    networks:
+      - cinx-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      auth:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8092/health/ready', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    env_file:
+      - ./env/dev/common.env
+      - ./env/dev/assistant.env
+    build:
+      context: .
+      dockerfile: assistant/Dockerfile
+    image: cinx-assistant:local
   # Self-hosted model server; needs an NVIDIA GPU. Without one, point LLM_BASE_URL at any OpenAI-compatible endpoint.
   vllm:
     profiles: ["gpu"]
@@ -115,6 +145,98 @@ services:
             - driver: nvidia
               count: all
               capabilities: [gpu]
+  loki:
+    profiles: ["observability"]
+    image: grafana/loki:3.7.0
+    container_name: loki
+    command: -config.file=/etc/loki/local-config.yaml
+    ports:
+    - "3100:3100"
+    networks:
+    - cinx-network
+    volumes:
+      - ./observability/loki-config.yaml:/etc/loki/local-config.yaml:ro
+      - loki-data:/loki
+  promtail:
+    profiles: ["observability"]
+    image: grafana/promtail:3.6.11
+    container_name: promtail
+    user: root
+    command: -config.file=/etc/promtail/config.yml -config.expand-env=true
+    env_file:
+      - ./env/dev/observability.env
+    networks:
+    - cinx-network
+    depends_on:
+    - loki
+    volumes:
+      - ./observability/promtail-config.yml:/etc/promtail/config.yml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - promtail-positions:/tmp
+  tempo:
+    profiles: ["observability"]
+    image: grafana/tempo:2.9.0
+    container_name: tempo
+    command: -config.file=/etc/tempo.yaml
+    ports:
+      - "4318:4318"
+    networks:
+      - cinx-network
+    volumes:
+      - ./observability/tempo.yaml:/etc/tempo.yaml:ro
+      - tempo-data:/var/tempo
+  grafana:
+    profiles: ["observability"]
+    image: grafana/grafana:11.6.15
+    container_name: grafana
+    ports:
+    - "3333:3000"
+    environment:
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/gateway.json
+    env_file:
+      - ./env/dev/observability.env
+    networks:
+    - cinx-network
+    depends_on:
+    - loki
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/etc/grafana/dashboards:ro
+  prometheus:
+    profiles: ["observability"]
+    image: prom/prometheus:v2.51.2
+    container_name: prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=15d'
+    ports:
+      - "9091:9090"
+    networks:
+      - cinx-network
+    depends_on:
+      - eureka-server
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/prometheus/rules:/etc/prometheus/rules:ro
+      - prometheus-data:/prometheus
+  mysqld-exporter:
+    profiles: ["observability"]
+    image: prom/mysqld-exporter:v0.15.0
+    container_name: mysqld-exporter
+    env_file:
+      - ./env/dev/mysql.env
+    command:
+      - "--mysqld.address=mysql:3306"
+      - "--mysqld.username=root"
+    ports:
+      - "9104:9104"
+    networks:
+      - cinx-network
+    depends_on:
+      mysql:
+        condition: service_healthy
   eureka-server:
     container_name: eureka-server
     ports:
@@ -129,6 +251,122 @@ services:
       start_period: 30s
     build: ./eureka
     image: cinx-eureka:local
+  campus:
+    container_name: campus-service
+    ports:
+    - "2567:2567"
+    networks:
+    - cinx-network
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      auth:
+        condition: service_started
+    env_file:
+    - ./env/dev/common.env
+    - ./env/dev/mysql.env
+    - ./env/dev/campus.env
+    build:
+      context: .
+      dockerfile: campus/Dockerfile
+    image: cinx-campus:local
+  # Lab runner: starts sandbox containers on the host's Docker (same-host mode is for demos; see runner/README.md).
+  # Build the runtime, stack and lab-machine images first: runner/images/build.sh (and `build.sh env` for the ENVIRONMENT lab machines and cinx-lab-proxy:1).
+  # The egress proxy (lab-proxy) and each machine's own network are made by the runner. It joins cinx-lab-egress, not a machine's
+  # network (a machine could reach it there), and previews through the proxy's runner port.
+  runner:
+    profiles: ["runner"]
+    container_name: runner-service
+    ports:
+    - "8094:8094"
+    networks:
+    - cinx-network
+    - cinx-lab-egress
+    environment:
+      RUNNER_LAB_PROXY_HOST: lab-proxy
+      RUNNER_LAB_PROXY_PORT: "3129"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      auth:
+        condition: service_started
+    env_file:
+    - ./env/dev/common.env
+    - ./env/dev/runner.env
+    volumes:
+    - /var/run/docker.sock:/var/run/docker.sock
+    # the socket's group (root on Docker Desktop); set DOCKER_SOCKET_GID to the host's docker group elsewhere
+    group_add:
+    - "${DOCKER_SOCKET_GID:-0}"
+    build:
+      context: .
+      dockerfile: runner/Dockerfile
+    image: cinx-runner:local
+  # Lesson render worker: prints AI lesson drafts to PDF with headless Chromium from cinx-web's scene bundle (RENDER_BUNDLE_URL), see render/README.md.
+  # No Docker socket and no database. Serve the bundle first (the host's http://localhost:4173 is host.docker.internal for the container).
+  render:
+    profiles: ["render"]
+    container_name: render-service
+    ports:
+    - "8095:8095"
+    networks:
+    - cinx-network
+    extra_hosts:
+    - "host.docker.internal:host-gateway"
+    # Chrome keeps its page memory in /dev/shm
+    shm_size: 1gb
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      vieneu:
+        condition: service_started
+    env_file:
+    - ./env/dev/common.env
+    - ./env/dev/render.env
+    build:
+      context: .
+      dockerfile: render/Dockerfile
+    image: cinx-render:local
+  # VieNeu-TTS v3 Turbo: the OpenAI-compatible speech server (CPU, ONNX) behind render's default voices and the instructor's own voice
+  # (VIENEU_URL in env/dev/render.env), see render/README.md. The upstream repository publishes no image, so compose builds its
+  # docker/Dockerfile.cpu from the pinned tag. The model (about 1 GB) is fetched into the vieneu-hf-cache volume on the first start;
+  # allow a few minutes before it answers. Enrolled own voices live in its memory only. Host port 8100, as 8000 is vllm's.
+  vieneu:
+    profiles: ["render"]
+    container_name: vieneu-service
+    ports:
+    - "8100:8000"
+    networks:
+    - cinx-network
+    build:
+      context: https://github.com/pnnbao97/VieNeu-TTS.git#v3.8.5
+      dockerfile: docker/Dockerfile.cpu
+    image: cinx-vieneu:3.8.5
+    command: ["python", "-m", "apps.openai_speech"]
+    environment:
+    - HF_HOME=/home/app/.cache/huggingface
+    - PYTHONUNBUFFERED=1
+    # the server listens on loopback unless told otherwise; only the cinx network and the published host port reach it
+    - HOST=0.0.0.0
+    - PORT=8000
+    - VIENEU_BACKEND=onnx
+    - VIENEU_PRECISION=fp32
+    - VIENEU_QUEUE=4
+    - VIENEU_QUEUE_TIMEOUT=10
+    volumes:
+    - vieneu-hf-cache:/home/app/.cache/huggingface
+    # its memory grows with every request and is not given back: the cap restarts it before it starves the host, and the
+    # worker enrols an own voice again for each build, so nothing is lost but the warm cache
+    mem_limit: 4g
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).status == 200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      start_period: 180s
+      retries: 3
+    restart: unless-stopped
   gateway:
     container_name: gateway
     ports:
@@ -148,6 +386,8 @@ services:
     image: cinx-gateway:local
   auth:
     container_name: auth-service
+    ports:
+    - "8888:8888"
     networks:
     - cinx-network
     depends_on:
@@ -163,6 +403,9 @@ services:
     env_file:
     - ./env/dev/common.env
     - ./env/dev/auth.env
+    # the token signing key, made by scripts/auth-keys.sh
+    volumes:
+    - ./env/dev/keys/auth-signing.pem:/run/secrets/auth-signing.pem:ro
     build: ./auth
     image: cinx-auth:local
   commerce:
@@ -210,6 +453,13 @@ services:
         condition: service_healthy
       eureka-server:
         condition: service_started
+      mailpit:
+        condition: service_started
+    environment:
+      SPRING_MAIL_HOST: mailpit
+      SPRING_MAIL_PORT: "1025"
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH: "false"
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE: "false"
     env_file:
     - ./env/dev/common.env
     - ./env/dev/notification.env
@@ -255,9 +505,21 @@ networks:
   cinx-network:
     driver: bridge
     name: cinx-network
+  # The lab proxy's way out. Each ENVIRONMENT machine gets its own internal network from the runner; this one is the
+  # proxy's and the runner's (preview). The runner adopts a network of this name and creates it when it comes up first.
+  cinx-lab-egress:
+    name: cinx-lab-egress
+    labels:
+      cinx.runner.lab: "1"
 
 volumes:
   mysql-data:
   rabbitmq-data:
+  loki-data:
+  promtail-positions:
+  grafana-data:
+  prometheus-data:
   postgres-data:
   vllm-cache:
+  tempo-data:
+  vieneu-hf-cache:

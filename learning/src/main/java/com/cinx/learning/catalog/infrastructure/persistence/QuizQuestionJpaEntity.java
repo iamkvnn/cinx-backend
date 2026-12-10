@@ -1,6 +1,6 @@
 package com.cinx.learning.catalog.infrastructure.persistence;
 
-import com.cinx.learning.catalog.domain.QuizQuestionType;
+import com.cinx.learning.shared.domain.QuizQuestionType;
 import com.cinx.learning.catalog.domain.ScoringMethod;
 
 import com.cinx.common.model.BaseEntity;

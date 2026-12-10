@@ -12,7 +12,7 @@ class CinxServiceClientAuthorizationTest {
     private final CinxServiceClientAuthorization authorization = new CinxServiceClientAuthorization();
 
     @Test
-    void acceptsOnlyTheAuthorizedPartyInTheAllowlist() {
+    void acceptsOnlyTheClientIdInTheAllowlist() {
         JwtAuthenticationToken authentication = authentication("cinx-notification-service");
 
         assertThat(authorization.is(authentication, "cinx-notification-service")).isTrue();
@@ -22,8 +22,8 @@ class CinxServiceClientAuthorizationTest {
     private JwtAuthenticationToken authentication(String clientId) {
         Jwt jwt = Jwt.withTokenValue("token")
                 .header("alg", "RS256")
-                .subject("service-account")
-                .claim("azp", clientId)
+                .subject(clientId)
+                .claim("client_id", clientId)
                 .build();
         return new JwtAuthenticationToken(jwt, List.of());
     }

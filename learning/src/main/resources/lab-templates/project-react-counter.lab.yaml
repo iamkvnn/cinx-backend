@@ -1,0 +1,92 @@
+format: cinx-lab-package
+version: 1
+kind: PROJECT
+template:
+  id: project-react-counter
+  title: "Bộ đếm React có kiểm thử"
+  summary: "Hoàn thiện component Counter: tăng, giảm, đặt lại; 3 test Vitest mẫu và 2 test ẩn."
+  stack: "React 19 · Vite · Vitest"
+  tests: 5
+lab:
+  statement: |
+    ## Bộ đếm
+
+    Hoàn thiện `src/Counter.tsx`: hiện **Giá trị: n**, nút **Tăng** và **Giảm** thay đổi `n` theo `step` (mặc định 1), nút **Đặt lại** đưa về `start`.
+
+    Chạy test mẫu bằng nút Chạy; Nộp bài chấm thêm các test ẩn.
+  estimatedMinutes: 45
+  passScore: 8
+  hints:
+    - "useState(start) giữ giá trị hiện tại."
+  stackId: react-vite
+  files:
+    - path: src/App.tsx
+      role: READ_ONLY
+      solution: |
+        import { Counter } from "./Counter";
+
+        export default function App() {
+          return <Counter start={0} step={1} />;
+        }
+    - path: src/Counter.tsx
+      role: EDITABLE
+      solution: |
+        import { useState } from "react";
+
+        export function Counter({ start, step = 1 }: { start: number; step?: number }) {
+          // BEGIN SOLUTION
+          const [n, setN] = useState(start);
+          return (
+            <div>
+              <p aria-live="polite">Giá trị: {n}</p>
+              <button onClick={() => setN(n - step)}>Giảm</button>
+              <button onClick={() => setN(n + step)}>Tăng</button>
+              <button onClick={() => setN(start)}>Đặt lại</button>
+            </div>
+          );
+          // END SOLUTION
+        }
+    - path: tests/Counter.test.tsx
+      role: VISIBLE_TEST
+      solution: |
+        import { render, screen } from "@testing-library/react";
+        import userEvent from "@testing-library/user-event";
+        import { expect, it } from "vitest";
+        import { Counter } from "../src/Counter";
+
+        it("bắt đầu từ giá trị start", () => {
+          render(<Counter start={5} />);
+          expect(screen.getByText("Giá trị: 5")).toBeTruthy();
+        });
+
+        it("Tăng cộng thêm một bước", async () => {
+          render(<Counter start={0} />);
+          await userEvent.click(screen.getByRole("button", { name: "Tăng" }));
+          expect(screen.getByText("Giá trị: 1")).toBeTruthy();
+        });
+
+        it("Giảm trừ đi một bước", async () => {
+          render(<Counter start={0} />);
+          await userEvent.click(screen.getByRole("button", { name: "Giảm" }));
+          expect(screen.getByText("Giá trị: -1")).toBeTruthy();
+        });
+    - path: tests/Counter.hidden.test.tsx
+      role: HIDDEN_TEST
+      solution: |
+        import { render, screen } from "@testing-library/react";
+        import userEvent from "@testing-library/user-event";
+        import { expect, it } from "vitest";
+        import { Counter } from "../src/Counter";
+
+        it("bước tuỳ chọn", async () => {
+          render(<Counter start={10} step={5} />);
+          await userEvent.click(screen.getByRole("button", { name: "Tăng" }));
+          expect(screen.getByText("Giá trị: 15")).toBeTruthy();
+        });
+
+        it("Đặt lại về start", async () => {
+          render(<Counter start={3} />);
+          await userEvent.click(screen.getByRole("button", { name: "Tăng" }));
+          await userEvent.click(screen.getByRole("button", { name: "Đặt lại" }));
+          expect(screen.getByText("Giá trị: 3")).toBeTruthy();
+        });

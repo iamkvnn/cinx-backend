@@ -30,13 +30,13 @@
       "additionalProperties": false,
       "properties": {
         "key": { "type": "string", "pattern": "^[a-z][a-z0-9-]*(?:\\.[a-z0-9-]+)+$" },
-        "owner": { "enum": ["learning", "recommendation", "notification", "reporting", "assistant"] },
-        "valueType": { "enum": ["BOOLEAN", "QUOTA"] },
+        "owner": { "enum": ["learning", "recommendation", "notification", "reporting", "assistant", "campus"] },
+        "valueType": { "enum": ["BOOLEAN", "QUOTA", "LIMIT"] },
         "unit": { "enum": ["REQUEST", "MINUTE", "CREDIT"] },
         "resetPolicies": {
           "type": "array",
           "uniqueItems": true,
-          "items": { "enum": ["CALENDAR_MONTH", "SUBSCRIPTION_PERIOD"] }
+          "items": { "enum": ["CALENDAR_DAY", "CALENDAR_MONTH", "SUBSCRIPTION_PERIOD"] }
         },
         "public": { "type": "boolean" },
         "saleable": { "type": "boolean" },

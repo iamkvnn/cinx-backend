@@ -1,0 +1,71 @@
+format: cinx-lab-package
+version: 1
+kind: CODE
+template:
+  id: code-js-word-count
+  title: "Đếm từ bằng JavaScript"
+  summary: "Đọc một dòng, in số từ; xử lý nhiều dấu cách và dòng trống."
+  stack: "JavaScript · Node 22"
+lab:
+  statement: |
+    ## Đếm từ
+
+    Đầu vào là **một dòng** chữ. In ra **số từ** trong dòng đó. Các từ cách nhau bởi một hay nhiều khoảng trắng; dòng trống có 0 từ.
+  estimatedMinutes: 15
+  passScore: 8
+  hints:
+    - "trim() rồi split theo /\\s+/."
+  mode: PROGRAM
+  comparator: TOKENS
+  timeLimitMs: 2000
+  memoryLimitMb: 256
+  referenceRuntimeId: node-22-js
+  languages:
+    - runtimeId: node-22-js
+      starterEdited: true
+      starterCode: |
+        const text = require("fs").readFileSync(0, "utf8").split("\n")[0] ?? "";
+        // In ra số từ trong dòng text
+      solutionCode: |
+        const text = require("fs").readFileSync(0, "utf8").split("\n")[0] ?? "";
+        // BEGIN SOLUTION
+        const words = text.trim() === "" ? [] : text.trim().split(/\s+/);
+        console.log(words.length);
+        // END SOLUTION
+  cases:
+    - name: "Câu ngắn"
+      input: |
+        xin chào cinx
+      expected: "3"
+      expectedLocked: true
+      visible: true
+    - name: "Nhiều dấu cách"
+      input: |
+          học   lập trình  
+      expected: "3"
+      expectedLocked: true
+      visible: true
+    - name: "Dòng trống"
+      input: |
+
+      expected: "0"
+      expectedLocked: true
+      visible: true
+    - name: "Một từ"
+      input: |
+        cinx
+      expected: "1"
+      expectedLocked: true
+      visible: false
+    - name: "Có tab"
+      input: |
+        a	b	c
+      expected: "3"
+      expectedLocked: true
+      visible: false
+    - name: "Câu dài"
+      input: |
+        một hai ba bốn năm sáu bảy tám chín mười
+      expected: "10"
+      expectedLocked: true
+      visible: false

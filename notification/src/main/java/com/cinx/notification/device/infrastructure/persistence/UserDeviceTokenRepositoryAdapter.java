@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -25,6 +26,18 @@ class UserDeviceTokenRepositoryAdapter implements UserDeviceTokenRepository {
     @Transactional(readOnly = true)
     public List<UserDeviceToken> findByUserId(String userId) {
         return jpa.findByUserId(userId).stream().map(mapper::toDomain).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<UserDeviceToken> findByUserIdIn(Collection<String> userIds) {
+        return jpa.findByUserIdIn(userIds).stream().map(mapper::toDomain).toList();
+    }
+
+    @Override
+    @Transactional
+    public void deleteByFcmTokenAndUserId(String fcmToken, String userId) {
+        jpa.deleteByFcmTokenAndUserId(fcmToken, userId);
     }
 
     /** Inserts a new token, or writes back the two fields that change when a device changes hands. */

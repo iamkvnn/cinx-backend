@@ -32,7 +32,13 @@ public interface CatalogLookup {
 
     Optional<CourseDraftInfo> draftOfCourse(String courseId);
 
+    /** The draft of each course that has one, by course id, in one query. */
+    Map<String, CourseDraftInfo> draftsOfCourses(Collection<String> courseIds);
+
     List<CourseInstructorMembershipInfo> activeMembershipsOf(String instructorId);
+
+    /** The course's owner and its active instructors, distinct; empty for an unknown course. */
+    List<String> teamOf(String courseId);
 
     /** Category names by id; an id nobody knows is left out. */
     Map<String, String> categoryNames(Collection<String> categoryIds);
@@ -50,6 +56,12 @@ public interface CatalogLookup {
 
     List<LessonInfo> draftLessons(String draftId);
 
+    /** Published lessons by course id, for the courses that have any, in one query. */
+    Map<String, List<LessonInfo>> publishedLessonsOfCourses(Collection<String> courseIds);
+
+    /** Draft lessons by draft id, for the drafts that have any, in one query. */
+    Map<String, List<LessonInfo>> draftLessonsOfDrafts(Collection<String> draftIds);
+
     Optional<VideoLessonInfo> videoLesson(String lessonId);
 
     List<VideoLessonInfo> videoLessons(Collection<String> lessonIds);
@@ -62,6 +74,12 @@ public interface CatalogLookup {
     /** Notes the reviewers sent back to the instructor and that still wait for a fix. */
     int sentReviewNoteCount(String courseId);
 
+    /** {@link #sentReviewNoteCount} for several courses in one query; a course with none is absent. */
+    Map<String, Integer> sentReviewNoteCounts(Collection<String> courseIds);
+
     /** When the latest rejection of the course was recorded, if it was rejected. */
     Optional<LocalDateTime> lastRejectedAt(String courseId);
+
+    /** {@link #lastRejectedAt} for several courses in one query; a course never rejected is absent. */
+    Map<String, LocalDateTime> lastRejectedAtOfCourses(Collection<String> courseIds);
 }

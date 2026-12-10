@@ -22,12 +22,12 @@ import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
 @Configuration
 @EnableWebFluxSecurity
 public class SecurityConfig {
-    @Value("${security.keycloak.issuer-uri:http://localhost:8180/realms/cinx}")
-    private String keycloakIssuer;
-    @Value("${security.keycloak.jwk-set-uri:http://localhost:8180/realms/cinx/protocol/openid-connect/certs}")
-    private String keycloakJwkSetUri;
-    @Value("${security.keycloak.audience:cinx-api}")
-    private String keycloakAudience;
+    @Value("${security.jwt.issuer-uri:http://localhost:8888}")
+    private String jwtIssuer;
+    @Value("${security.jwt.jwk-set-uri:http://localhost:8888/.well-known/jwks.json}")
+    private String jwtJwkSetUri;
+    @Value("${security.jwt.audience:cinx-api}")
+    private String jwtAudience;
 
     @Value("${cors.allowed-origins:http://localhost:*}")
     private List<String> allowedOrigins;
@@ -40,7 +40,14 @@ public class SecurityConfig {
                 .pathMatchers("/internal/**").denyAll()
                 .pathMatchers("/actuator/**").permitAll()
                 .pathMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html", "/webjars/**").permitAll()
-                .pathMatchers("/realms/**", "/resources/**").permitAll()
+                // the token endpoint is for services on the internal network only
+                .pathMatchers("/oauth/**").denyAll()
+                // what needs a signed-in caller; the rest of /api/v1/auth/** is public and auth checks its own bodies
+                .pathMatchers("/api/v1/auth/me/**", "/api/v1/auth/sessions/**", "/api/v1/auth/password/change",
+                        "/api/v1/auth/step-up").authenticated()
+                .pathMatchers(HttpMethod.DELETE, "/api/v1/auth/mfa/totp").authenticated()
+                .pathMatchers("/api/v1/auth/**",
+                        "/.well-known/jwks.json", "/.well-known/openid-configuration").permitAll()
                 .pathMatchers(HttpMethod.GET,
                         "/api/v1/courses/mine",
                         "/api/v1/courses/upload",
@@ -72,6 +79,7 @@ public class SecurityConfig {
                 .anyExchange().authenticated()
             )
             .oauth2ResourceServer(oauth2 -> oauth2
+                .bearerTokenConverter(new AuthPublicBearerTokenConverter())
                 .jwt(jwt -> jwt
                         .jwtDecoder(reactiveJwtDecoder())
                         .jwtAuthenticationConverter(new ReactiveJwtAuthenticationConverterAdapter(
@@ -95,7 +103,7 @@ public class SecurityConfig {
 
     @Bean
     ReactiveJwtDecoder reactiveJwtDecoder() {
-        return KeycloakReactiveJwtDecoder.create(keycloakIssuer, keycloakJwkSetUri, keycloakAudience);
+        return CinxReactiveJwtDecoder.create(jwtIssuer, jwtJwkSetUri, jwtAudience);
     }
 
     @Bean

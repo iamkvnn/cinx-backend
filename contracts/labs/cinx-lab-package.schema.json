@@ -1,0 +1,621 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cinx.local/contracts/labs/cinx-lab-package.schema.json",
+  "title": "cinx lab package",
+  "description": "One LAB lesson's content as a portable file (`<slug>.lab.yaml`): what Studio exports, what import turns into a draft, and the format of the templates cinx ships. It mirrors the draft save (`SaveLabDraftRequest`). The structure is checked here; limits and allow-lists (runtimes, stacks, images, packages, services, ports) are the catalogs' and are checked by learning's validators exactly as on a draft save. Never carries learners, attempts, releases or ids that belong to one course.",
+  "type": "object",
+  "required": [
+    "format",
+    "version",
+    "kind",
+    "lab"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "const": "cinx-lab-package"
+    },
+    "version": {
+      "const": 1,
+      "description": "Raised only for a change an older importer would read wrongly."
+    },
+    "kind": {
+      "enum": [
+        "CODE",
+        "PROJECT",
+        "ENVIRONMENT"
+      ]
+    },
+    "exportedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "template": {
+      "$ref": "#/$defs/template"
+    },
+    "lab": {
+      "type": "object"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "CODE"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "lab": {
+            "$ref": "#/$defs/codeLab"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "PROJECT"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "lab": {
+            "$ref": "#/$defs/projectLab"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "ENVIRONMENT"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "lab": {
+            "$ref": "#/$defs/environmentLab"
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "text": {
+      "type": "string",
+      "maxLength": 20000
+    },
+    "script": {
+      "type": "string",
+      "maxLength": 32768
+    },
+    "hints": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000
+      }
+    },
+    "template": {
+      "description": "Only in the templates cinx ships: what the gallery shows.",
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "summary"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{1,47}$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "tags": {
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 24
+          }
+        },
+        "stack": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "What the lab runs on, as the gallery shows it."
+        },
+        "tests": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "PROJECT only: how many tests the solution passes, for the gallery (the count is known only after a check)."
+        }
+      }
+    },
+    "common": {
+      "type": "object",
+      "required": [
+        "statement"
+      ],
+      "properties": {
+        "statement": {
+          "$ref": "#/$defs/text",
+          "description": "Markdown."
+        },
+        "estimatedMinutes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 600
+        },
+        "passScore": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "maxSubmissions": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "hints": {
+          "$ref": "#/$defs/hints"
+        },
+        "tutorEnabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Whether learners may ask CozX in this lab."
+        }
+      }
+    },
+    "codeLab": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/common"
+        }
+      ],
+      "type": "object",
+      "required": [
+        "statement",
+        "mode",
+        "languages",
+        "cases"
+      ],
+      "unevaluatedProperties": false,
+      "properties": {
+        "mode": {
+          "enum": [
+            "FUNCTION",
+            "PROGRAM"
+          ]
+        },
+        "signature": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "FUNCTION only.",
+          "required": [
+            "functionName",
+            "params",
+            "returnType"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "functionName": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "params": {
+              "type": "array",
+              "maxItems": 8,
+              "items": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "type"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "type": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                }
+              }
+            },
+            "returnType": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        },
+        "timeLimitMs": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "memoryLimitMb": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "comparator": {
+          "enum": [
+            "VALUE",
+            "EXACT",
+            "TOKENS",
+            "FLOAT"
+          ]
+        },
+        "referenceRuntimeId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "languages": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "runtimeId"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "runtimeId": {
+                "type": "string",
+                "minLength": 1,
+                "description": "An id from cinx-lab-runtimes.yaml."
+              },
+              "starterCode": {
+                "$ref": "#/$defs/text"
+              },
+              "starterEdited": {
+                "type": "boolean",
+                "default": false
+              },
+              "solutionCode": {
+                "$ref": "#/$defs/text"
+              }
+            }
+          }
+        },
+        "cases": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "input",
+              "visible"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "input": {
+                "$ref": "#/$defs/text"
+              },
+              "expected": {
+                "$ref": "#/$defs/text"
+              },
+              "expectedLocked": {
+                "type": "boolean",
+                "default": false
+              },
+              "visible": {
+                "type": "boolean"
+              },
+              "weight": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "projectLab": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/common"
+        }
+      ],
+      "type": "object",
+      "required": [
+        "statement",
+        "stackId",
+        "files"
+      ],
+      "unevaluatedProperties": false,
+      "properties": {
+        "stackId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "An id from cinx-lab-stacks.yaml."
+        },
+        "timeLimitSec": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "files": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "path"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 240
+              },
+              "role": {
+                "enum": [
+                  "EDITABLE",
+                  "READ_ONLY",
+                  "VISIBLE_TEST",
+                  "HIDDEN_TEST",
+                  "STACK",
+                  null
+                ],
+                "description": "Null takes the stack's role for the path."
+              },
+              "solution": {
+                "type": "string"
+              },
+              "starter": {
+                "type": "string"
+              },
+              "starterEdited": {
+                "type": "boolean",
+                "default": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "environmentLab": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/common"
+        }
+      ],
+      "type": "object",
+      "required": [
+        "statement",
+        "imageId",
+        "profile",
+        "steps"
+      ],
+      "unevaluatedProperties": false,
+      "properties": {
+        "imageId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "An id from cinx-lab-environments.yaml images."
+        },
+        "profile": {
+          "enum": [
+            "STANDARD",
+            "ROOT"
+          ],
+          "description": "ROOT imports only for an instructor whose plan grants studio.lab.environment.root."
+        },
+        "setupScript": {
+          "$ref": "#/$defs/script",
+          "description": "ROOT only."
+        },
+        "sessionMinutes": {
+          "type": "integer",
+          "minimum": 15,
+          "maximum": 120
+        },
+        "workDir": {
+          "type": "string",
+          "pattern": "^/home/learner(/[^/]+)*$"
+        },
+        "previewPorts": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "required": [
+              "port",
+              "label"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "port": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 65535,
+                "not": {
+                  "const": 22
+                }
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 24
+              }
+            }
+          }
+        },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "required": [
+              "title",
+              "checkScript"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "body": {
+                "$ref": "#/$defs/text"
+              },
+              "checkScript": {
+                "$ref": "#/$defs/script"
+              },
+              "solveScript": {
+                "$ref": "#/$defs/script"
+              },
+              "hints": {
+                "$ref": "#/$defs/hints"
+              }
+            }
+          }
+        },
+        "recipe": {
+          "$ref": "#/$defs/recipe"
+        }
+      }
+    },
+    "recipe": {
+      "description": "STANDARD only.",
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "packages": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "services": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "learnerEditable": {
+                "type": "boolean",
+                "default": true
+              },
+              "boot": {
+                "type": "boolean",
+                "default": true
+              },
+              "learnerRestarts": {
+                "type": "boolean",
+                "default": true
+              }
+            }
+          }
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "path",
+              "content"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 240
+              },
+              "content": {
+                "type": "string"
+              },
+              "executable": {
+                "type": "boolean",
+                "default": false
+              }
+            }
+          }
+        },
+        "learnerScript": {
+          "$ref": "#/$defs/script"
+        },
+        "app": {
+          "description": "The lab's own program, run as learner by the supervisor at boot (labctl restart|status app).",
+          "type": [
+            "object",
+            "null"
+          ],
+          "required": [
+            "command"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "command": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "dir": {
+              "type": "string",
+              "maxLength": 240,
+              "description": "Relative to the work dir; empty is the work dir."
+            },
+            "port": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1,
+              "maximum": 65535
+            }
+          }
+        }
+      }
+    }
+  }
+}

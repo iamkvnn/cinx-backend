@@ -9,6 +9,8 @@ import org.springframework.data.redis.core.ReactiveValueOperations;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.server.ServerWebExchange;
@@ -38,6 +40,8 @@ class AuthorizationFreshnessWebFilterTest {
     };
     private ReactiveValueOperations<String, String> values;
     private AuthorizationFreshnessWebFilter filter;
+    // what the authentication filter left in the reactor context, as in the real chain
+    private Authentication signedIn;
 
     @BeforeEach
     @SuppressWarnings("unchecked")
@@ -127,9 +131,8 @@ class AuthorizationFreshnessWebFilterTest {
 
     @Test
     void aTokenWithoutIssuedAtIsStale() {
-        Jwt jwt = Jwt.withTokenValue("t").header("alg", "none").subject("u1").build();
-        ServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/orders"))
-                .mutate().principal(Mono.just(new JwtAuthenticationToken(jwt))).build();
+        signedIn = new JwtAuthenticationToken(Jwt.withTokenValue("t").header("alg", "none").subject("u1").build());
+        ServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/orders"));
 
         run(exchange);
 
@@ -140,7 +143,8 @@ class AuthorizationFreshnessWebFilterTest {
     void aFailureDownTheChainIsNotSwallowed() {
         WebFilterChain failing = exchange -> Mono.error(new IllegalStateException("downstream"));
 
-        Mono<Void> result = filter.filter(user("u1", "2026-11-14T09:58:00Z"), failing);
+        Mono<Void> result = filter.filter(user("u1", "2026-11-14T09:58:00Z"), failing)
+                .contextWrite(ReactiveSecurityContextHolder.withAuthentication(signedIn));
 
         assertThatThrownBy(result::block).hasMessageContaining("downstream");
     }
@@ -151,12 +155,14 @@ class AuthorizationFreshnessWebFilterTest {
     }
 
     private void run(ServerWebExchange exchange) {
-        filter.filter(exchange, chain).block();
+        Mono<Void> result = filter.filter(exchange, chain);
+        if (signedIn != null) result = result.contextWrite(ReactiveSecurityContextHolder.withAuthentication(signedIn));
+        result.block();
     }
 
-    private static ServerWebExchange user(String sub, String issuedAt) {
+    private ServerWebExchange user(String sub, String issuedAt) {
         Jwt jwt = Jwt.withTokenValue("t").header("alg", "none").subject(sub).issuedAt(Instant.parse(issuedAt)).build();
-        return MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/orders"))
-                .mutate().principal(Mono.just(new JwtAuthenticationToken(jwt))).build();
+        signedIn = new JwtAuthenticationToken(jwt);
+        return MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/orders"));
     }
 }

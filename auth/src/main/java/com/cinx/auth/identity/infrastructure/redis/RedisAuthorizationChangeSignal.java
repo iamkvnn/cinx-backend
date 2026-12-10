@@ -14,7 +14,7 @@ import java.util.List;
 
 /**
  * Tells the gateway, through Redis, that tokens issued before a committed change are stale. A failure is logged, not
- * thrown: the change is already stored, and its tokens still expire with the realm's access-token lifespan.
+ * thrown: the change is already stored, and its tokens still expire with auth's 15-minute access-token lifetime.
  */
 @Slf4j
 @Component

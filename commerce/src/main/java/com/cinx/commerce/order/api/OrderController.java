@@ -9,6 +9,10 @@ import com.cinx.commerce.payment.api.dto.CreatePaymentRequest;
 import com.cinx.commerce.payment.api.dto.PaymentLinkResponse;
 import com.cinx.commerce.payment.api.mapper.PaymentMapper;
 import com.cinx.common.dto.ApiResponse;
+import com.cinx.common.dto.PaginatedApiResponse;
+import com.cinx.common.dto.PaginatedMetadata;
+import com.cinx.common.paging.PageQuery;
+import com.cinx.common.paging.PageResult;
 import com.cinx.common.utils.AuthenticationUtil;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.servlet.http.HttpServletRequest;
@@ -18,11 +22,12 @@ import org.springframework.http.*;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
-import java.util.List;
 
 @RestController @RequestMapping("/api/v1/orders") @RequiredArgsConstructor
 @SecurityRequirement(name = "bearer-jwt")
 public class OrderController {
+    private static final int MAX_PAGE_SIZE = 100;
+
     private final IOrderService service;
     private final IOrderPaymentService paymentService;
     private final OrderMapper mapper;
@@ -47,9 +52,26 @@ public class OrderController {
 
     @GetMapping
     @PreAuthorize("hasAuthority('PERM_commerce.order.read.self')")
-    ResponseEntity<ApiResponse<List<OrderResponse>>> findAll() {
-        return ResponseEntity.ok(ApiResponse.success("Orders fetched successfully",
-                service.findAll(AuthenticationUtil.extractUserId()).stream().map(mapper::toDto).toList()));
+    ResponseEntity<PaginatedApiResponse<OrderResponse>> findAll(
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+        return page("Orders fetched successfully", AuthenticationUtil.extractUserId(), page, size);
+    }
+
+    /** One user's orders, newest first, for the admin's user page. */
+    @GetMapping("/admin/users/{userId}")
+    @PreAuthorize("hasAuthority('PERM_commerce.order.read.any')")
+    ResponseEntity<PaginatedApiResponse<OrderResponse>> findAllOfUser(@PathVariable String userId,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+        return page("Orders fetched successfully", userId, page, size);
+    }
+
+    /** `page` counts from 0; `size` is held between 1 and 100. */
+    private ResponseEntity<PaginatedApiResponse<OrderResponse>> page(String message, String userId, int page, int size) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.min(MAX_PAGE_SIZE, Math.max(1, size));
+        PageResult<OrderResponse> result = service.findAll(userId, new PageQuery(safePage + 1, safeSize, null)).map(mapper::toDto);
+        return ResponseEntity.ok(new PaginatedApiResponse<>(true, message, result.content(),
+                new PaginatedMetadata(safePage, safeSize, result.totalElements(), result.totalPages())));
     }
 
     @GetMapping("/{orderId}")
@@ -70,7 +92,7 @@ public class OrderController {
                                                                    @Valid @RequestBody CreatePaymentRequest request,
                                                                    HttpServletRequest http) {
         return ResponseEntity.ok(ApiResponse.success("Payment link created successfully",
-                paymentMapper.toResponse(paymentService.createPayment(AuthenticationUtil.extractUserId(), orderId, request.provider(), customerIp(http)))));
+                paymentMapper.toResponse(paymentService.createPayment(AuthenticationUtil.extractUserId(), orderId, request.provider(), request.client(), customerIp(http)))));
     }
 
     /** The payer's address as the gateway forwarded it; VNPay asks for it and nothing here trusts it. */

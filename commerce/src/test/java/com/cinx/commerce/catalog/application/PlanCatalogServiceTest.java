@@ -117,6 +117,18 @@ class PlanCatalogServiceTest {
     }
 
     @Test
+    void aLimitIsShownWithItsNumberLikeAQuota() {
+        noCopy();
+        when(catalog.findEntitlements(VERSION_ID)).thenReturn(List.of(limit("campus.zone.capacity", 40L, false)));
+        when(catalog.findFeatures(any())).thenReturn(List.of(feature("campus.zone.capacity", "LIMIT", true, true)));
+
+        List<PublishedPlanView.Feature> features = only(service.publishedPlans("VN", null)).features();
+
+        assertThat(features).extracting(PublishedPlanView.Feature::key, PublishedPlanView.Feature::enabled, PublishedPlanView.Feature::quotaLimit)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("campus.zone.capacity", true, 40L));
+    }
+
+    @Test
     void aQuotaIsEnabledWhenItHasALimitAboveZeroOrIsUnlimited() {
         noCopy();
         when(catalog.findEntitlements(VERSION_ID)).thenReturn(List.of(
@@ -205,6 +217,11 @@ class PlanCatalogServiceTest {
 
     private static PlanEntitlement bool(String key, boolean value) {
         return PlanEntitlement.builder().planVersionId(VERSION_ID).featureKey(key).grantType("BOOLEAN").booleanValue(value).build();
+    }
+
+    private static PlanEntitlement limit(String key, Long limit, boolean unlimited) {
+        return PlanEntitlement.builder().planVersionId(VERSION_ID).featureKey(key).grantType("LIMIT").quotaLimit(limit)
+                .quotaUnlimited(unlimited).build();
     }
 
     private static PlanEntitlement quota(String key, Long limit, boolean unlimited) {

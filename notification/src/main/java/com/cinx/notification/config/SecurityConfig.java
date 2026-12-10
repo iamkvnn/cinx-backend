@@ -1,7 +1,9 @@
 package com.cinx.notification.config;
 
 import com.cinx.common.security.CinxJwtAuthenticationConverter;
-import com.cinx.common.security.KeycloakJwtDecoderFactory;
+import com.cinx.common.security.CinxJwtDecoderFactory;
+import com.cinx.common.security.JwtAccessDeniedHandler;
+import com.cinx.common.security.JwtAuthenticationEntryPoint;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -22,15 +24,15 @@ import java.util.Set;
 @EnableWebSecurity
 @EnableMethodSecurity
 public class SecurityConfig {
-    @Value("${security.keycloak.issuer-uri:http://localhost:8180/realms/cinx}")
-    private String keycloakIssuer;
-    @Value("${security.keycloak.jwk-set-uri:http://localhost:8180/realms/cinx/protocol/openid-connect/certs}")
-    private String keycloakJwkSetUri;
-    @Value("${security.keycloak.audience:cinx-api}")
-    private String keycloakAudience;
+    @Value("${security.jwt.issuer-uri:http://localhost:8888}")
+    private String jwtIssuer;
+    @Value("${security.jwt.jwk-set-uri:http://localhost:8888/.well-known/jwks.json}")
+    private String jwtJwkSetUri;
+    @Value("${security.jwt.audience:cinx-api}")
+    private String jwtAudience;
 
-    private final JWTAuthenticationEntryPoint jwtAuthenticationEntryPoint;
-    private final JWTAccessDeniedHandler jwtAccessDeniedHandler;
+    private final JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint;
+    private final JwtAccessDeniedHandler jwtAccessDeniedHandler;
 
     @Bean
     @Order(1)
@@ -40,8 +42,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth.anyRequest().denyAll())
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .jwt(jwt -> jwt.decoder(internalJwtDecoder())
-                                .jwtAuthenticationConverter(new CinxJwtAuthenticationConverter(
-                                        "cinx-notification-internal", Set.of())))
+                                .jwtAuthenticationConverter(new CinxJwtAuthenticationConverter(Set.of())))
                         .authenticationEntryPoint(jwtAuthenticationEntryPoint)
                         .accessDeniedHandler(jwtAccessDeniedHandler))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
@@ -79,11 +80,11 @@ public class SecurityConfig {
 
     @Bean
     public JwtDecoder jwtDecoder(){
-        return KeycloakJwtDecoderFactory.create(keycloakIssuer, keycloakJwkSetUri, keycloakAudience);
+        return CinxJwtDecoderFactory.user(jwtIssuer, jwtJwkSetUri, jwtAudience);
     }
 
     JwtDecoder internalJwtDecoder() {
-        return KeycloakJwtDecoderFactory.create(keycloakIssuer, keycloakJwkSetUri,
-                "cinx-notification-internal", "service", Set.of());
+        return CinxJwtDecoderFactory.service(jwtIssuer, jwtJwkSetUri,
+                "cinx-notification-internal", Set.of());
     }
 }

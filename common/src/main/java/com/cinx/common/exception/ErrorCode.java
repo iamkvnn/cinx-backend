@@ -59,6 +59,7 @@ public enum ErrorCode {
     VOUCHER_MIN_PURCHASE_NOT_MET("Voucher minimum purchase not met"),
     VOUCHER_OUT_OF_STOCK("Voucher out of stock"),
     PAYMENT_ALREADY_PAID("Payment already paid"),
+    PAYMENT_IN_PROGRESS("Payment link is being created"),
 
     CART_ITEM_ALREADY_EXISTS("Cart item already exists"),
     ALREADY_UPVOTED("Already upvoted"),

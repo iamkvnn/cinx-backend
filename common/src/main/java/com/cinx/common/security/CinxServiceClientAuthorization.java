@@ -7,9 +7,9 @@ import org.springframework.stereotype.Component;
 import java.util.Arrays;
 
 /**
- * Checks the OAuth2 authorized-party claim for method-level internal API
+ * Checks the {@code client_id} claim for method-level internal API
  * allowlists. The resource-server decoder still validates the audience and
- * token kind; this bean narrows a shared internal decoder to the clients that
+ * token type; this bean narrows a shared internal decoder to the clients that
  * are allowed for an individual operation.
  */
 @Component("cinxServiceClient")
@@ -18,7 +18,7 @@ public class CinxServiceClientAuthorization {
         if (!(authentication instanceof JwtAuthenticationToken jwtAuthentication)) {
             return false;
         }
-        String clientId = jwtAuthentication.getToken().getClaimAsString("azp");
+        String clientId = jwtAuthentication.getToken().getClaimAsString("client_id");
         return clientId != null && Arrays.asList(allowedClients).contains(clientId);
     }
 }

@@ -35,10 +35,10 @@ eureka:
     service-url:
       defaultZone: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE}
 security:
-  keycloak:
-    issuer-uri: ${KEYCLOAK_ISSUER_URI}
-    jwk-set-uri: ${KEYCLOAK_JWK_SET_URI}
-    audience: ${KEYCLOAK_AUDIENCE}
+  jwt:
+    issuer-uri: ${AUTH_ISSUER_URI}
+    jwk-set-uri: ${AUTH_JWK_SET_URI}
+    audience: ${AUTH_AUDIENCE}
 firebase:
   config-path: ${FIREBASE_CONFIG_PATH}
 gateway.url: ${GATEWAY_URL}
@@ -52,6 +52,6 @@ management:
 cinx:
   security:
     authorization-freshness:
-      token-uri: ${KEYCLOAK_SERVICE_TOKEN_URI:http://keycloak:8080/realms/cinx/protocol/openid-connect/token}
+      token-uri: ${AUTH_TOKEN_URI:http://auth:8888/oauth/token}
       client-id: ${SERVICE_CLIENT_ID:cinx-notification-service}
       client-secret: ${CINX_NOTIFICATION_SERVICE_CLIENT_SECRET:}

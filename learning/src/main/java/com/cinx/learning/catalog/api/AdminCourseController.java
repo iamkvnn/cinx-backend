@@ -35,6 +35,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class AdminCourseController {
     private final ICourseService courseService;
+    private final com.cinx.learning.catalog.application.ICourseCounterService courseCounters;
     private final ICurriculumService curriculumService;
     private final ICourseChangeService courseChangeService;
     private final CourseAccessPolicyService accessPolicyService;
@@ -113,7 +114,7 @@ public class AdminCourseController {
     @PostMapping("/recommendation/replay")
     @PreAuthorize("hasAuthority('PERM_learning.course.review.any')")
     public ResponseEntity<ApiResponse<Void>> replayRecommendationEvents() {
-        courseService.replayRecommendationEvents();
+        courseCounters.replayRecommendationEvents();
         return ResponseEntity.ok(new ApiResponse<>(true, "Course recommendation replay enqueued successfully", null));
     }
 

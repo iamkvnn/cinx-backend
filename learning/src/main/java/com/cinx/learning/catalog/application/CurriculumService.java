@@ -86,10 +86,9 @@ public class CurriculumService implements ICurriculumService {
     @Override
     @Transactional(readOnly = true)
     public CourseCurriculumView getEnrolledCurriculum(String courseId) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
+        Course course = Courses.require(courseRepository, courseId);
         if (course.getStatus() != CourseStatus.PUBLISHED && course.getStatus() != CourseStatus.ARCHIVED) {
-            throw new NotFoundException("Course not found with id: " + courseId);
+            throw Courses.notFound(courseId);
         }
         List<Section> sections = sectionRepository.findPublishedByCourse(course.getId());
         List<Lesson> lessons = lessonRepository.findEnrolledReadableByCourse(course.getId());
@@ -119,7 +118,8 @@ public class CurriculumService implements ICurriculumService {
         }
         List<Section> sections = sectionRepository.findDraftByDraft(draft.get().getId());
         List<Lesson> lessons = lessonRepository.findDraftByDraft(draft.get().getId());
-        return toResponse(course.getId(), sections, lessons);
+        // the editor sums video lengths from here instead of asking for each video
+        return withVideoDurations(toResponse(course.getId(), sections, lessons), lessons);
     }
 
     private CourseCurriculumView toResponse(String courseId, List<Section> sections, List<Lesson> lessons) {

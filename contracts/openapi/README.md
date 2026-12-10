@@ -10,13 +10,14 @@ method.
 | Operation | Owner | Consumers | Provider |
 |---|---|---|---|
 | `GET /internal/identity/permissions/{permission}/user-ids` | Auth | Notification | `InternalIdentityController` |
-| `GET /internal/identity/accounts/{userId}/authorization-state` | Auth | Gateway, Notification | `InternalIdentityController` |
 | `GET /internal/entitlements/users/{userId}` | Commerce | Learning, Recommendation, Assistant | `InternalEntitlementController` |
 | `GET /internal/users/{id}` | User | Learning, Notification | `InternalUserController` |
 | `GET /internal/user-ids?ids=...` | User | Learning | `InternalUserController` |
+| `GET /internal/users/{userId}/friends` | User | Campus | `InternalFriendController` |
 | `GET /internal/courses/{id}` | Learning | Notification | `InternalCourseController` |
 | `GET /internal/courses/{id}/instructor-ids` | Learning | Notification | `InternalCourseController` |
 | `GET /internal/enrollments/courses/{courseId}/users` | Learning | Notification | `NotificationProjectionController` |
+| `GET /internal/labs/releases/{releaseId}/bundle` | Learning | Runner | `InternalLabController` |
 
 Operations such as internal user creation, metrics, curriculum, quiz, and
 rating updates are intentionally omitted because no active Feign client in this
@@ -28,6 +29,13 @@ Every operation carries:
 - `x-cinx-owner`: the service that owns and serves the contract.
 - `x-cinx-consumers`: services that currently call it.
 - `x-cinx-provider` and `x-cinx-client(s)`: source paths used to verify drift.
+
+## Other contracts in this folder
+
+- [`cinx-auth.yaml`](./cinx-auth.yaml) is the public sign-in API of `auth` under `/api/v1/auth/**`, the
+  discovery documents and the access-token claims (RFC 9068). Auth's `POST /oauth/token`, used by services only
+  and denied at the gateway, is described in `docs/guides/auth.md`, not here.
+- [`cinx-commerce.yaml`](./cinx-commerce.yaml) is commerce's public API for plans, subscriptions and provider callbacks.
 
 ## Trust boundary
 

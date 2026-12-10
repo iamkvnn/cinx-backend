@@ -17,7 +17,7 @@ public record UserDto(
         @Schema(example = "https://example.com/avatar.jpg") String avatarUrl, 
         @Schema(example = "0987654321") String phoneNumber,
         @Schema(example = "Senior Frontend Developer") String bio,
-        @Schema(example = "https://example.com/cv.pdf") String cvUrl,
+        @Schema(example = "true", description = "Whether a CV is on file; open it through /profiles/me/cv-url") Boolean hasCv,
         @Schema(example = "2025-01-01T10:00:00") LocalDateTime createdAt,
         @Schema(example = "2025-01-01T10:00:00") LocalDateTime updatedAt,
         @Schema(example = "2025-01-01T10:00:00") LocalDateTime lastAccessAt,
@@ -27,6 +27,8 @@ public record UserDto(
         @Schema(example = "Repeated policy violations after multiple warnings") String partnershipTerminationReasonDetail,
         @Schema(example = "false") Boolean isPartnershipTerminated,
         @Schema(example = "PENDING") InstructorApplicationStatus instructorApplicationStatus,
-        @Schema(example = "true", description = "Whether decorative animations play for this person") Boolean effectsEnabled
+        @Schema(example = "true", description = "Whether decorative animations play for this person") Boolean effectsEnabled,
+        @Schema(example = "2025-01-01T10:00:00") LocalDateTime instructorApplicationSubmittedAt,
+        @Schema(example = "The CV does not show teaching or project experience") String instructorApplicationRejectionReason
 ) {
 }

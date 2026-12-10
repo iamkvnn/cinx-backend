@@ -14,12 +14,12 @@ class CinxJwtAuthenticationConverterTest {
     private final CinxJwtAuthenticationConverter converter = new CinxJwtAuthenticationConverter();
 
     @Test
-    void fallsBackToSubjectButDoesNotTreatSingleScopeAsLegacyRole() {
-        Jwt jwt = jwt(Map.of("sub", "keycloak-subject", "scope", "INSTRUCTOR"));
+    void fallsBackToSubjectButDoesNotTreatSingleScopeAsRole() {
+        Jwt jwt = jwt(Map.of("sub", "user-1", "scope", "INSTRUCTOR"));
 
         var authentication = converter.convert(jwt);
 
-        assertThat(authentication.getName()).isEqualTo("keycloak-subject");
+        assertThat(authentication.getName()).isEqualTo("user-1");
         assertThat(authentication.getAuthorities())
                 .extracting("authority")
                 .contains("SCOPE_INSTRUCTOR")
@@ -27,18 +27,14 @@ class CinxJwtAuthenticationConverterTest {
     }
 
     @Test
-    void usesTheSubjectEvenWhenALegacyUidIsPresentAndConvertsKeycloakRolesAndScopes() {
+    void mapsRolesAndScopesAndIgnoresUnknownRoles() {
         Jwt jwt = jwt(Map.of(
-                "sub", "keycloak-subject",
-                "uid", "cinx-user-id",
+                "sub", "user-1",
                 "scope", "openid courses:write",
-                "realm_access", Map.of("roles", List.of("INSTRUCTOR", "offline_access"))
+                "roles", List.of("INSTRUCTOR", "offline_access")
         ));
 
-        var authentication = converter.convert(jwt);
-
-        assertThat(authentication.getName()).isEqualTo("keycloak-subject");
-        assertThat(authentication.getAuthorities())
+        assertThat(converter.convert(jwt).getAuthorities())
                 .extracting("authority")
                 .contains("ROLE_INSTRUCTOR", "SCOPE_openid", "SCOPE_courses:write")
                 .doesNotContain("ROLE_offline_access");
@@ -46,7 +42,7 @@ class CinxJwtAuthenticationConverterTest {
 
     @Test
     void doesNotDoublePrefixAlreadyNormalizedRoles() {
-        Jwt jwt = jwt(Map.of("sub", "keycloak-subject", "roles", List.of("ROLE_PLATFORM_ADMIN")));
+        Jwt jwt = jwt(Map.of("sub", "user-1", "roles", List.of("ROLE_PLATFORM_ADMIN")));
 
         assertThat(converter.convert(jwt).getAuthorities())
                 .extracting("authority")
@@ -54,10 +50,10 @@ class CinxJwtAuthenticationConverterTest {
     }
 
     @Test
-    void mapsValidDirectPermissionsAndDeduplicatesClaims() {
+    void mapsValidEntitlementsAndDeduplicatesClaims() {
         Jwt jwt = jwt(Map.of(
                 "sub", "subject",
-                "permissions", List.of("learning.course.create", " ", "ROLE_ADMIN", "learning.course.create"),
+                "entitlements", List.of("learning.course.create", " ", "ROLE_ADMIN", "learning.course.create"),
                 "plan", "PRO"));
 
         assertThat(converter.convert(jwt).getAuthorities())
@@ -66,24 +62,22 @@ class CinxJwtAuthenticationConverterTest {
     }
 
     @Test
-    void fallsBackOnlyToExpectedResourceClientPermissions() {
+    void ignoresTheRetiredKeycloakClaims() {
         Jwt jwt = jwt(Map.of(
                 "sub", "subject",
-                "resource_access", Map.of(
-                        "cinx-api", Map.of("roles", List.of("user.profile.read.self")),
-                        "realm-management", Map.of("roles", List.of("manage-users")))));
+                "realm_access", Map.of("roles", List.of("INSTRUCTOR")),
+                "resource_access", Map.of("cinx-api", Map.of("roles", List.of("user.profile.read.self"))),
+                "permissions", List.of("learning.course.create")));
 
-        assertThat(converter.convert(jwt).getAuthorities())
-                .extracting("authority")
-                .containsExactly("PERM_user.profile.read.self");
+        assertThat(converter.convert(jwt).getAuthorities()).isEmpty();
     }
 
     @Test
-    void supportsExactInternalResourceWithoutAddingHumanRoles() {
-        var internal = new CinxJwtAuthenticationConverter("cinx-auth-internal", Set.of());
+    void anInternalChainAddsEntitlementsWithoutHumanRoles() {
+        var internal = new CinxJwtAuthenticationConverter(Set.of());
         Jwt jwt = jwt(Map.of(
-                "sub", "service-account-cinx-notification-service",
-                "permissions", List.of("auth.internal.permission-members.read"),
+                "sub", "cinx-notification-service",
+                "entitlements", List.of("auth.internal.permission-members.read"),
                 "roles", List.of("PLATFORM_ADMIN")));
 
         assertThat(internal.convert(jwt).getAuthorities())

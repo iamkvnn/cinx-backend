@@ -19,12 +19,12 @@ eureka:
     hostname: localhost
     prefer-ip-address: false
 security:
-  keycloak:
-    issuer-uri: http://localhost:8180/realms/cinx
-    jwk-set-uri: http://localhost:8180/realms/cinx/protocol/openid-connect/certs
+  jwt:
+    issuer-uri: http://localhost:8888
+    jwk-set-uri: http://localhost:8888/.well-known/jwks.json
     audience: cinx-api
 cinx:
   security:
     authorization-freshness:
-      # on the host, Keycloak answers on localhost; application.yaml defaults to its Docker name
-      token-uri: ${KEYCLOAK_SERVICE_TOKEN_URI:http://localhost:8180/realms/cinx/protocol/openid-connect/token}
+      # on the host, auth answers on localhost; application.yaml defaults to its Docker name
+      token-uri: ${AUTH_TOKEN_URI:http://localhost:8888/oauth/token}

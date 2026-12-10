@@ -22,6 +22,12 @@ public class AuthRabbitMQConfig {
         return new TopicExchange("auth.events.exchange");
     }
 
+    /** Carries AuthMailCodeRequested alone, so the plain code stays off the auth.# bindings reporting reads. */
+    @Bean
+    public TopicExchange authMailExchange() {
+        return new TopicExchange("auth.mail.exchange");
+    }
+
     @Bean
     public TopicExchange userEventsExchange() {
         return new TopicExchange("user.events.exchange");

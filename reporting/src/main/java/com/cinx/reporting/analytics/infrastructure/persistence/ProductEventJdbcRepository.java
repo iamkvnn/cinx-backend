@@ -9,6 +9,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import java.sql.Date;
+import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -23,13 +24,26 @@ class ProductEventJdbcRepository implements ProductEventRepository {
 
     @Override
     public int insertNew(List<ProductEvent> events) {
+        if (events.isEmpty()) {
+            return 0;
+        }
+        int[][] counts = jdbc.batchUpdate("""
+                        INSERT IGNORE INTO product_event (user_id, event_id, name, occurred_at, received_at, props)
+                        VALUES (?, ?, ?, ?, ?, CAST(? AS JSON))""",
+                events, events.size(), (ps, event) -> {
+                    ps.setString(1, event.userId());
+                    ps.setString(2, event.eventId());
+                    ps.setString(3, event.name());
+                    ps.setTimestamp(4, Timestamp.valueOf(event.occurredAt()));
+                    ps.setTimestamp(5, Timestamp.valueOf(event.receivedAt()));
+                    ps.setString(6, write(event));
+                });
         int inserted = 0;
-        for (ProductEvent event : events) {
-            inserted += jdbc.update("""
-                            INSERT IGNORE INTO product_event (user_id, event_id, name, occurred_at, received_at, props)
-                            VALUES (?, ?, ?, ?, ?, CAST(? AS JSON))""",
-                    event.userId(), event.eventId(), event.name(), Timestamp.valueOf(event.occurredAt()),
-                    Timestamp.valueOf(event.receivedAt()), write(event));
+        for (int[] batch : counts) {
+            for (int count : batch) {
+                // SUCCESS_NO_INFO (a rewritten batch) cannot say which rows were ignored; count it as inserted.
+                inserted += count == Statement.SUCCESS_NO_INFO ? 1 : Math.max(count, 0);
+            }
         }
         return inserted;
     }

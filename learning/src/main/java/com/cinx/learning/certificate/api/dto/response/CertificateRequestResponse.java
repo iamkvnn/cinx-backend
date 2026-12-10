@@ -30,6 +30,8 @@ public record CertificateRequestResponse(
             String failingQuiz,
             Double minAssignmentScore,
             String failingAssignment,
+            Double minLabScore,
+            String failingLab,
             boolean eligible
     ) {
     }

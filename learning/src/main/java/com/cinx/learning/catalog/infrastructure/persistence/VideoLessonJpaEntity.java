@@ -24,6 +24,8 @@ public class VideoLessonJpaEntity {
 
     private Integer duration;
     private String status;
+    @Column(nullable = false)
+    private boolean aiAssisted;
 
     @OneToMany(mappedBy = "videoLesson", fetch = FetchType.LAZY)
     private List<VideoQuestionJpaEntity> questions;

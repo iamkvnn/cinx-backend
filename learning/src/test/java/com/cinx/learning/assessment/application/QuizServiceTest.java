@@ -5,7 +5,6 @@ import com.cinx.common.exception.BadRequestException;
 import com.cinx.common.paging.PageQuery;
 import com.cinx.common.paging.PageResult;
 import com.cinx.learning.assessment.application.command.ChooseQuizAnswerCommand;
-import com.cinx.learning.assessment.application.command.GradeEssayCommand;
 import com.cinx.learning.assessment.application.command.SubmitQuizSessionCommand;
 import com.cinx.learning.assessment.application.evaluator.QuestionEvaluatorFactory;
 import com.cinx.learning.assessment.application.mapper.QuizSessionMapper;
@@ -25,6 +24,7 @@ import com.cinx.learning.engagement.application.IDailyGoalService;
 import com.cinx.learning.progress.application.ILearningProgressService;
 import com.cinx.learning.progress.application.LearningItemProgressUpdateResult;
 import com.cinx.learning.progress.application.command.UpdateLearningItemCommand;
+import com.cinx.learning.shared.application.LearningAuthorizationService;
 import com.cinx.learning.shared.domain.DailyGoalType;
 import com.cinx.learning.shared.domain.QuizQuestionType;
 import com.cinx.learning.shared.domain.QuizSessionStatus;
@@ -74,6 +74,10 @@ class QuizServiceTest {
     private QuizSnapshotBuilder snapshotBuilder;
     @Mock
     private IReviewService reviews;
+    @Mock
+    private org.springframework.transaction.support.TransactionOperations transactions;
+    @Mock
+    private LearningAuthorizationService authorizationService;
 
     @InjectMocks
     private QuizService quizService;
@@ -129,7 +133,7 @@ class QuizServiceTest {
         when(quizSessionRepository.findAllByQuizLessonId(eq("quiz-1"), eq("user-1"), query.capture()))
                 .thenReturn(new PageResult<>(List.of(), 1, 10, 0));
 
-        quizService.getQuizSessions("user-1", "quiz-1", 1, 10, "{\"startTime\":\"DESC\"}");
+        quizService.getQuizSessions("user-1", "user-1", "quiz-1", 1, 10, "{\"startTime\":\"DESC\"}");
 
         assertThat(query.getValue().sort()).isEqualTo("{\"startTime\":\"DESC\"}");
         assertThat(query.getValue().page()).isEqualTo(1);
@@ -152,9 +156,44 @@ class QuizServiceTest {
         when(quizSessionMapper.toDto(first, submission)).thenReturn(firstView);
         when(quizSessionMapper.toDto(second, null)).thenReturn(secondView);
 
-        PageResult<QuizSessionView> result = quizService.getQuizSessions("user-1", "quiz-1", 1, 10, null);
+        PageResult<QuizSessionView> result = quizService.getQuizSessions("user-1", "user-1", "quiz-1", 1, 10, null);
 
         assertThat(result.content()).containsExactly(firstView, secondView);
+    }
+
+    @Test
+    void aLearnerListsOnlyTheirOwnSessionsWhenNoOneIsNamed() {
+        when(authorizationService.isInstructor()).thenReturn(false);
+        when(quizSessionRepository.findAllByQuizLessonId(eq("quiz-1"), eq("learner"), any(PageQuery.class)))
+                .thenReturn(new PageResult<>(List.of(), 1, 10, 0));
+
+        quizService.getQuizSessions("learner", null, "quiz-1", 1, 10, null);
+
+        verify(quizSessionRepository).findAllByQuizLessonId(eq("quiz-1"), eq("learner"), any(PageQuery.class));
+        org.mockito.Mockito.verify(authorizationService, org.mockito.Mockito.never()).requireLessonInstructor(any(), any());
+    }
+
+    @Test
+    void anInstructorWithNoLearnerNamedListsEveryonesSessionsAfterTheLessonCheck() {
+        when(authorizationService.isInstructor()).thenReturn(true);
+        when(quizSessionRepository.findAllByQuizLessonId(eq("quiz-1"), eq(null), any(PageQuery.class)))
+                .thenReturn(new PageResult<>(List.of(), 1, 10, 0));
+
+        quizService.getQuizSessions("teacher", null, "quiz-1", 1, 10, null);
+
+        verify(authorizationService).requireLessonInstructor("teacher", "quiz-1");
+        verify(quizSessionRepository).findAllByQuizLessonId(eq("quiz-1"), eq(null), any(PageQuery.class));
+    }
+
+    @Test
+    void anotherLearnersSessionsNeedTheLessonInstructor() {
+        org.mockito.Mockito.doThrow(new com.cinx.common.exception.ForbiddenException(
+                        com.cinx.common.exception.ErrorCode.INSTRUCTOR_ACCESS_REQUIRED, "no"))
+                .when(authorizationService).requireLessonInstructor("learner", "quiz-1");
+
+        assertThatThrownBy(() -> quizService.getQuizSessions("learner", "someone-else", "quiz-1", 1, 10, null))
+                .isInstanceOf(com.cinx.common.exception.ForbiddenException.class);
+        org.mockito.Mockito.verifyNoInteractions(quizSessionRepository);
     }
 
     @Test
@@ -212,47 +251,6 @@ class QuizServiceTest {
         assertThatThrownBy(() -> quizService.submitQuizSession("session-1", request))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("Duplicate answer");
-    }
-
-    @Test
-    void gradeEssayMovesSessionToGradedAndRecordsQuizPassedTransition() {
-        QuizSession session = session(QuizSessionStatus.PENDING_GRADE);
-        QuizSessionQuestion essay = QuizSessionQuestion.builder()
-                .quizSessionId("session-1")
-                .questionId("essay-1")
-                .questionType(QuizQuestionType.ESSAY)
-                .score(0.0)
-                .build();
-        QuizSessionSubmission submission = QuizSessionSubmission.builder()
-                .quizSessionId("session-1")
-                .score(0.0)
-                .build();
-        QuizSessionView response = view("session-1", QuizSessionStatus.GRADED, null);
-
-        when(quizSessionRepository.findById("session-1")).thenReturn(Optional.of(session));
-        when(quizSessionQuestionRepository.findAllEssayByQuizSessionId("session-1")).thenReturn(List.of(essay));
-        when(quizSessionQuestionRepository.findAllByQuizSessionId(any(), any(PageQuery.class)))
-                .thenReturn(new PageResult<>(List.of(essay), 1, 1, 1));
-        when(quizSessionSubmissionRepository.findByQuizSessionId("session-1")).thenReturn(Optional.of(submission));
-        when(quizSessionSubmissionRepository.save(submission)).thenReturn(submission);
-        when(quizScoreAggregator.aggregateScore("course-1", "user-1", "quiz-1")).thenReturn(8.0);
-        when(learningProgressService.updateLearningItemProgress(
-                "user-1",
-                "quiz-1",
-                new UpdateLearningItemCommand(true, true, 8.0)))
-                .thenReturn(new LearningItemProgressUpdateResult(false, true, false, false));
-        when(quizSessionMapper.toDto(session, submission)).thenReturn(response);
-
-        QuizSessionView result = quizService.gradeEssay(
-                "session-1",
-                new GradeEssayCommand(List.of(new GradeEssayCommand.EssayQuestionScore("essay-1", 8.0))));
-
-        assertThat(session.getStatus()).isEqualTo(QuizSessionStatus.GRADED);
-        assertThat(result.status()).isEqualTo(QuizSessionStatus.GRADED);
-        // 8.0 on the essay's 0-10 scale is stored as 0.8 of the question, and the submission carries the raw 8.0
-        assertThat(essay.getScore()).isEqualTo(0.8);
-        assertThat(submission.getScore()).isEqualTo(8.0);
-        verify(dailyGoalService).recordProgress("user-1", DailyGoalType.QUIZZES_PASSED, 1);
     }
 
     @Test
@@ -379,5 +377,34 @@ class QuizServiceTest {
 
     private QuizLessonView quizLesson() {
         return new QuizLessonView(1, 3, 30, true, true, false, false, null, List.of());
+    }
+
+    @Test
+    void theAutoSubmitOfAnExpiredSessionSurvivesTheRefusalThatFollowsIt() throws Exception {
+        org.springframework.transaction.annotation.Transactional transactional = QuizService.class
+                .getMethod("chooseQuizSessionQuestion", String.class, ChooseQuizAnswerCommand.class)
+                .getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+
+        // without this the BadRequestException thrown after the submit rolls the submit back
+        org.assertj.core.api.Assertions.assertThat(transactional.noRollbackFor())
+                .contains(com.cinx.common.exception.BadRequestException.class);
+    }
+
+    @Test
+    void eachExpiredSessionIsSubmittedInItsOwnTransactionAndAFailureDoesNotStopTheRest() {
+        QuizSession first = QuizSession.builder().id("s1").build();
+        QuizSession second = QuizSession.builder().id("s2").build();
+        when(quizSessionRepository.findExpiredSessions(any(), any())).thenReturn(List.of(first, second));
+        org.mockito.Mockito.doAnswer(invocation -> {
+            invocation.<java.util.function.Consumer<org.springframework.transaction.TransactionStatus>>getArgument(0).accept(null);
+            return null;
+        }).when(transactions).executeWithoutResult(any());
+        when(quizSessionRepository.findById("s1")).thenThrow(new IllegalStateException("database down"));
+        when(quizSessionRepository.findById("s2")).thenReturn(Optional.empty());
+
+        quizService.autoSubmitExpiredSessions();
+
+        verify(transactions, org.mockito.Mockito.times(2)).executeWithoutResult(any());
+        verify(quizSessionRepository).findById("s2");
     }
 }

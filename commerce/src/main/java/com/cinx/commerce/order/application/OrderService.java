@@ -11,6 +11,8 @@ import com.cinx.commerce.order.domain.OrderRepository;
 import com.cinx.commerce.order.domain.OrderStatus;
 import com.cinx.commerce.voucher.application.AppliedVoucher;
 import com.cinx.commerce.voucher.application.VoucherCheckout;
+import com.cinx.common.paging.PageQuery;
+import com.cinx.common.paging.PageResult;
 import com.cinx.common.exception.BadRequestException;
 import com.cinx.common.exception.ConflictException;
 import com.cinx.common.exception.ErrorCode;
@@ -30,6 +32,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
@@ -71,8 +74,12 @@ public class OrderService implements IOrderService {
             throw new ConflictException(ErrorCode.COURSE_ALREADY_OWNED, "Cart contains a course you already own");
         CommerceOrder order = CommerceOrder.builder().id(UUID.randomUUID().toString()).userId(userId)
                 .idempotencyKey(idempotencyKey).requestFingerprint(fingerprint).status(OrderStatus.PENDING).createdAt(now).build();
-        List<SellableCourseView> cartCourses = cartCourseIds.stream().map(courseId -> courses.findSellable(courseId)
-                .orElseThrow(() -> new BadRequestException(ErrorCode.COURSE_UNAVAILABLE_FOR_PURCHASE, "Cart contains a course that is not sellable"))).toList();
+        Map<String, SellableCourseView> found = courses.findAllByIds(cartCourseIds);
+        List<SellableCourseView> cartCourses = cartCourseIds.stream().map(found::get)
+                .filter(course -> course != null && course.sellable())
+                .toList();
+        if (cartCourses.size() != cartCourseIds.size())
+            throw new BadRequestException(ErrorCode.COURSE_UNAVAILABLE_FOR_PURCHASE, "Cart contains a course that is not sellable");
         List<CommerceOrderItem> items = cartCourses.stream().map(course -> CommerceOrderItem.builder()
                 .id(UUID.randomUUID().toString()).courseId(course.courseId())
                 .titleSnapshot(course.title()).priceSnapshot(course.price())
@@ -118,8 +125,8 @@ public class OrderService implements IOrderService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<OrderView> findAll(String userId) {
-        return orderRepository.findAllByUserId(userId).stream().map(OrderView::of).toList();
+    public PageResult<OrderView> findAll(String userId, PageQuery query) {
+        return orderRepository.findAllByUserId(userId, query).map(OrderView::of);
     }
 
     @Override

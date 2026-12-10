@@ -27,6 +27,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import static com.cinx.notification.notification.infrastructure.messaging.consumer.AckingConsumer.Outcome.PROCESSED;
+
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -40,6 +42,11 @@ public class SocialNotificationListener {
     private final NotificationFormatter notificationFormatter;
     private final ObjectMapper objectMapper;
 
+    private final EventTypeRegistry eventTypes = new EventTypeRegistry()
+            .on(CourseReviewCreatedEvent.class, this::handleReviewCreated, "CourseReviewCreated")
+            .on(CourseQuestionCreatedEvent.class, this::handleQuestionCreated, "CourseQuestionCreated")
+            .on(CourseAnswerCreatedEvent.class, this::handleAnswerCreated, "CourseAnswerCreated");
+
     @RabbitHandler(isDefault = true)
     public void handleGenericSocialEvent(Map<String, Object> payload, Channel channel,
                                          @Header(AmqpHeaders.DELIVERY_TAG) long tag,
@@ -48,20 +55,12 @@ public class SocialNotificationListener {
         String resolvedEventType = eventType != null ? eventType : inferEventType(payload);
         if (resolvedEventType == null) {
             log.warn("Ignoring unsupported social notification eventType={} payload={}", eventType, payload);
-            ack(channel, tag);
+            AckingConsumer.ack(channel, tag);
             return;
         }
-        switch (resolvedEventType) {
-            case "CourseReviewCreated" -> handleReviewCreated(
-                    objectMapper.convertValue(payload, CourseReviewCreatedEvent.class), channel, tag, messageId);
-            case "CourseQuestionCreated" -> handleQuestionCreated(
-                    objectMapper.convertValue(payload, CourseQuestionCreatedEvent.class), channel, tag, messageId);
-            case "CourseAnswerCreated" -> handleAnswerCreated(
-                    objectMapper.convertValue(payload, CourseAnswerCreatedEvent.class), channel, tag, messageId);
-            default -> {
-                log.warn("Ignoring unsupported social notification eventType={} payload={}", eventType, payload);
-                ack(channel, tag);
-            }
+        if (!eventTypes.dispatch(resolvedEventType, objectMapper, payload, channel, tag, messageId)) {
+            log.warn("Ignoring unsupported social notification eventType={} payload={}", eventType, payload);
+            AckingConsumer.ack(channel, tag);
         }
     }
 
@@ -70,11 +69,7 @@ public class SocialNotificationListener {
                                     @Header(AmqpHeaders.DELIVERY_TAG) long tag,
                                     @Header(value = AmqpHeaders.MESSAGE_ID, required = false) String messageId) {
         log.info("Received review created event: {}", event.getReviewId());
-        try {
-            if (idempotencyService.isProcessed(messageId)) {
-                channel.basicAck(tag, false);
-                return;
-            }
+        AckingConsumer.consume(idempotencyService, channel, tag, messageId, "review created event", () -> {
 
             ApiResponse<CourseResponse> courseRes = courseClient.getCourseById(event.getCourseId());
             if (courseRes != null && courseRes.success() && courseRes.data() != null) {
@@ -96,12 +91,8 @@ public class SocialNotificationListener {
                 }
             }
 
-            idempotencyService.markSuccess(messageId);
-            channel.basicAck(tag, false);
-        } catch (Exception e) {
-            log.error("Error processing review created event", e);
-            nack(channel, tag);
-        }
+            return PROCESSED;
+        });
     }
 
     @RabbitHandler
@@ -109,11 +100,7 @@ public class SocialNotificationListener {
                                       @Header(AmqpHeaders.DELIVERY_TAG) long tag,
                                       @Header(value = AmqpHeaders.MESSAGE_ID, required = false) String messageId) {
         log.info("Received question created event: {}", event.getQuestionId());
-        try {
-            if (idempotencyService.isProcessed(messageId)) {
-                channel.basicAck(tag, false);
-                return;
-            }
+        AckingConsumer.consume(idempotencyService, channel, tag, messageId, "question created event", () -> {
 
             ApiResponse<CourseResponse> courseRes = courseClient.getCourseById(event.getCourseId());
             if (courseRes != null && courseRes.success() && courseRes.data() != null) {
@@ -132,12 +119,8 @@ public class SocialNotificationListener {
                         dispatchService.dispatch(ctx);
                 }
             }
-            idempotencyService.markSuccess(messageId);
-            channel.basicAck(tag, false);
-        } catch (Exception e) {
-            log.error("Error processing question created event", e);
-            nack(channel, tag);
-        }
+            return PROCESSED;
+        });
     }
 
     @RabbitHandler
@@ -145,11 +128,7 @@ public class SocialNotificationListener {
                                     @Header(AmqpHeaders.DELIVERY_TAG) long tag,
                                     @Header(value = AmqpHeaders.MESSAGE_ID, required = false) String messageId) {
         log.info("Received answer created event: {}", event.getAnswerId());
-        try {
-            if (idempotencyService.isProcessed(messageId)) {
-                channel.basicAck(tag, false);
-                return;
-            }
+        AckingConsumer.consume(idempotencyService, channel, tag, messageId, "answer created event", () -> {
 
             String targetUserId;
             boolean replyToAnswer;
@@ -161,9 +140,7 @@ public class SocialNotificationListener {
                 targetUserId = event.getQuestionAuthorId();
                 replyToAnswer = false;
             } else {
-                idempotencyService.markSuccess(messageId);
-                channel.basicAck(tag, false);
-                return;
+                return PROCESSED;
             }
 
             if (!targetUserId.equals(event.getAnsweredByUserId())) {
@@ -175,29 +152,11 @@ public class SocialNotificationListener {
                         .build();
                 dispatchService.dispatch(ctx);
             }
-            idempotencyService.markSuccess(messageId);
-            channel.basicAck(tag, false);
-        } catch (Exception e) {
-            log.error("Error processing answer created event", e);
-            nack(channel, tag);
-        }
+            return PROCESSED;
+        });
     }
 
-    private void nack(Channel channel, long tag) {
-        try {
-            channel.basicNack(tag, false, false);
-        } catch (Exception ex) {
-            log.error("Error nacking message", ex);
-        }
-    }
 
-    private void ack(Channel channel, long tag) {
-        try {
-            channel.basicAck(tag, false);
-        } catch (Exception ex) {
-            log.error("Error acking message", ex);
-        }
-    }
 
     private String inferEventType(Map<String, Object> payload) {
         if (payload.containsKey("reviewId")) {

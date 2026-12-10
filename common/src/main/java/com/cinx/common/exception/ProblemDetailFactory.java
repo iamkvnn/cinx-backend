@@ -17,9 +17,15 @@ public final class ProblemDetailFactory {
     }
 
     public static ProblemDetail create(HttpStatus status, ErrorCode code, String detail, HttpServletRequest request) {
+        return create(status, code.name(), code.title(), detail, request);
+    }
+
+    /** For a failure whose code is a contract string rather than an {@link ErrorCode}. */
+    public static ProblemDetail create(HttpStatus status, String code, String title, String detail,
+                                       HttpServletRequest request) {
         ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(status, detail);
-        problemDetail.setType(URI.create("urn:cinx:problem:" + toKebabCase(code.name())));
-        problemDetail.setTitle(code.title());
+        problemDetail.setType(URI.create("urn:cinx:problem:" + toKebabCase(code)));
+        problemDetail.setTitle(title);
         problemDetail.setInstance(URI.create(request.getRequestURI()));
         addExtensions(problemDetail, code);
         return problemDetail;
@@ -31,8 +37,8 @@ public final class ProblemDetailFactory {
         return problemDetail;
     }
 
-    private static void addExtensions(ProblemDetail problemDetail, ErrorCode code) {
-        problemDetail.setProperty("code", code.name());
+    private static void addExtensions(ProblemDetail problemDetail, String code) {
+        problemDetail.setProperty("code", code);
         problemDetail.setProperty("timestamp", OffsetDateTime.now(ZoneOffset.UTC).toString());
         problemDetail.setProperty("traceId", traceId());
     }

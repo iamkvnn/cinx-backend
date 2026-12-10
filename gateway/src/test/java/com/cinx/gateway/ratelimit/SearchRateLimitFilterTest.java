@@ -5,27 +5,28 @@ import org.junit.jupiter.api.Test;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
-import org.springframework.data.redis.core.ReactiveValueOperations;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.server.ServerWebExchange;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.net.InetSocketAddress;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -46,10 +47,8 @@ class SearchRateLimitFilterTest {
     @SuppressWarnings("unchecked")
     void setUp() {
         redis = mock(ReactiveStringRedisTemplate.class);
-        ReactiveValueOperations<String, String> values = mock(ReactiveValueOperations.class);
-        when(redis.opsForValue()).thenReturn(values);
-        when(values.increment(anyString())).thenAnswer(call -> Mono.just(counters.merge(call.getArgument(0), 1L, Long::sum)));
-        when(redis.expire(anyString(), any(Duration.class))).thenReturn(Mono.just(true));
+        when(redis.execute(any(RedisScript.class), anyList(), anyList())).thenAnswer(call ->
+                Flux.just(counters.merge(((List<String>) call.getArgument(1)).get(0), 1L, Long::sum)));
         filter = new SearchRateLimitFilter(redis, 3, 5, false, "test-key", CLOCK);
     }
 
@@ -99,7 +98,7 @@ class SearchRateLimitFilterTest {
 
     @Test
     void redisDownLetsTheSearchThrough() {
-        when(redis.opsForValue().increment(anyString())).thenReturn(Mono.error(new RedisConnectionFailureException("down")));
+        when(redis.execute(any(RedisScript.class), anyList(), anyList())).thenReturn(Flux.error(new RedisConnectionFailureException("down")));
 
         ServerWebExchange exchange = guest("203.0.113.7");
         run(exchange);

@@ -1,0 +1,88 @@
+format: cinx-lab-package
+version: 1
+kind: CODE
+template:
+  id: code-python-sum-max
+  title: "Tổng và số lớn nhất bằng Python"
+  summary: "Đọc n số từ đầu vào, in tổng và số lớn nhất; 3 test mẫu và 4 test ẩn."
+  stack: "Python 3.12"
+lab:
+  statement: |
+    ## Tổng và số lớn nhất
+
+    Dòng đầu là **n**, dòng thứ hai là **n** số nguyên cách nhau một dấu cách.
+    In ra một dòng: **tổng** các số và **số lớn nhất**, cách nhau một dấu cách.
+
+    Ví dụ: với `3` và `1 2 3`, in `6 3`.
+  estimatedMinutes: 20
+  passScore: 8
+  hints:
+    - "Dùng sum() và max() trên danh sách số."
+  mode: PROGRAM
+  comparator: TOKENS
+  timeLimitMs: 2000
+  memoryLimitMb: 256
+  referenceRuntimeId: python-3.12
+  languages:
+    - runtimeId: python-3.12
+      starterEdited: true
+      starterCode: |
+        n = int(input())
+        nums = list(map(int, input().split()))
+        # In ra tổng và số lớn nhất, cách nhau một dấu cách
+      solutionCode: |
+        n = int(input())
+        nums = list(map(int, input().split()))
+        # BEGIN SOLUTION
+        print(sum(nums), max(nums))
+        # END SOLUTION
+  cases:
+    - name: "Ba số dương"
+      input: |
+        3
+        1 2 3
+      expected: "6 3"
+      expectedLocked: true
+      visible: true
+    - name: "Có số âm"
+      input: |
+        4
+        -5 2 -1 7
+      expected: "3 7"
+      expectedLocked: true
+      visible: true
+    - name: "Một số"
+      input: |
+        1
+        42
+      expected: "42 42"
+      expectedLocked: true
+      visible: true
+    - name: "Toàn số âm"
+      input: |
+        3
+        -1 -2 -3
+      expected: "-6 -1"
+      expectedLocked: true
+      visible: false
+    - name: "Số lớn"
+      input: |
+        2
+        1000000 999999
+      expected: "1999999 1000000"
+      expectedLocked: true
+      visible: false
+    - name: "Có số 0"
+      input: |
+        5
+        0 0 0 0 0
+      expected: "0 0"
+      expectedLocked: true
+      visible: false
+    - name: "Mười số"
+      input: |
+        10
+        1 2 3 4 5 6 7 8 9 10
+      expected: "55 10"
+      expectedLocked: true
+      visible: false

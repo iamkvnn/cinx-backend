@@ -1,5 +1,8 @@
 package com.cinx.learning.certificate.application;
 
+import com.cinx.learning.shared.application.Text;
+import com.cinx.learning.shared.application.CourseLearnerChanges;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.cinx.common.paging.PageQuery;
 import com.cinx.common.paging.PageResult;
 
@@ -34,6 +37,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 import java.time.LocalDateTime;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -63,6 +67,19 @@ public class CertificateServiceImpl implements ICertificateService {
     private final CertificateEligibilityService eligibilityService;
     private final CourseCertificateConditionsRepository conditionsRepository;
     private final IInstructorActivityService activityService;
+    private final TransactionOperations transactions;
+
+    private CourseLearnerChanges learnerChanges = CourseLearnerChanges.NONE;
+
+    /** Optional hook; unit tests and callers without it keep the no-op. */
+    @Autowired(required = false)
+    void setLearnerChanges(CourseLearnerChanges learnerChanges) {
+        this.learnerChanges = learnerChanges;
+    }
+
+    private void tellLearnerChanges(CertificateRequest request) {
+        learnerChanges.certificateChanged(request.getCourseId(), request.getUserId(), request.getId(), request.getStatus());
+    }
 
     @Override
     @Transactional
@@ -105,6 +122,7 @@ public class CertificateServiceImpl implements ICertificateService {
                     .build();
         }
         CertificateRequest savedRequest = certificateRequestRepository.save(request);
+        tellLearnerChanges(savedRequest);
         UserView user = userService.getUserById(userId).data();
         notificationPublisher.publishCertificateRequested(CertificateRequestedEvent.builder()
                 .requestId(savedRequest.getId())
@@ -119,7 +137,8 @@ public class CertificateServiceImpl implements ICertificateService {
 
         if (Boolean.TRUE.equals(conditions.getAutoApprove())) {
             String ownerId = course.instructor() != null ? course.instructor().id() : null;
-            CertificateRequest issued = issue(savedRequest, course, user);
+            // one certificate, in the learner's own request: left inside this transaction as before
+            CertificateRequest issued = markApproved(savedRequest.getId(), renderAndUpload(courseId, course, user), course, user);
             if (ownerId != null) {
                 activityService.record(ownerId, courseId, InboxKind.CERTIFICATES, ActivityAction.CERTIFICATE_APPROVED,
                         courseId, 1, course.title() + " · auto");
@@ -133,7 +152,7 @@ public class CertificateServiceImpl implements ICertificateService {
     @Transactional(readOnly = true)
     public PageResult<CertificateRequestView> getRequestsByCourse(String currentUserId, String courseId, CertificateStatus status, int page, int size, String query, String sort) {
         authorizationService.requireCourseInstructor(currentUserId, courseId);
-        PageResult<CertificateRequest> requests = certificateRequestRepository.search(courseId, status, normalizeQuery(query), new PageQuery(page, size, sort));
+        PageResult<CertificateRequest> requests = certificateRequestRepository.search(courseId, status, Text.trimToNull(query), new PageQuery(page, size, sort));
         Map<String, CourseChecks> perCourse = new HashMap<>();
         return requests.map(request -> withChecks(request, perCourse));
     }
@@ -150,34 +169,41 @@ public class CertificateServiceImpl implements ICertificateService {
             return new PageResult<>(List.of(), page, size, 0);
         }
         Map<String, CourseChecks> perCourse = new HashMap<>();
-        return certificateRequestRepository.searchByCourseIds(courseIds, status, normalizeQuery(query), pageable)
+        return certificateRequestRepository.searchByCourseIds(courseIds, status, Text.trimToNull(query), pageable)
                 .map(request -> withChecks(request, perCourse));
     }
 
+    /**
+     * Approvals render and upload the certificate with no transaction open: the request is checked in one short
+     * transaction and marked approved in another, so a slow renderer or object store never holds a connection.
+     */
     @Override
-    @Transactional
     public CertificateRequestView approveCertificate(String currentUserId, String requestId) {
-        CertificateRequest request = requirePending(currentUserId, requestId);
+        CertificateRequest request = transactions.execute(status -> requirePending(currentUserId, requestId));
         CourseView courseDto = courseService.getCourseById(request.getCourseId()).data();
         UserView userDto = userService.getUserById(request.getUserId()).data();
-        CertificateRequest saved = issue(request, courseDto, userDto);
-        activityService.record(currentUserId, saved.getCourseId(), InboxKind.CERTIFICATES, ActivityAction.CERTIFICATE_APPROVED,
-                saved.getCourseId(), 1, courseDto.title());
-        return certificateRequestMapper.toDto(saved);
+        String url = renderAndUpload(request.getCourseId(), courseDto, userDto);
+        return transactions.execute(status -> {
+            CertificateRequest saved = markApproved(requestId, url, courseDto, userDto);
+            activityService.record(currentUserId, saved.getCourseId(), InboxKind.CERTIFICATES, ActivityAction.CERTIFICATE_APPROVED,
+                    saved.getCourseId(), 1, courseDto.title());
+            return certificateRequestMapper.toDto(saved);
+        });
     }
 
     /** Approves each request on its own: one that fails (not pending, not yours, generation error) does not stop the rest. */
     @Override
-    @Transactional
     public CertificateConditionsView.BatchResult approveCertificates(String currentUserId, List<String> requestIds) {
         List<CertificateConditionsView.Result> results = new ArrayList<>();
         Map<String, Integer> approvedPerCourse = new LinkedHashMap<>();
         Map<String, CourseView> courses = new HashMap<>();
         for (String requestId : requestIds.stream().distinct().toList()) {
             try {
-                CertificateRequest request = requirePending(currentUserId, requestId);
+                CertificateRequest request = transactions.execute(status -> requirePending(currentUserId, requestId));
                 CourseView course = courses.computeIfAbsent(request.getCourseId(), id -> courseService.getCourseById(id).data());
-                issue(request, course, userService.getUserById(request.getUserId()).data());
+                UserView user = userService.getUserById(request.getUserId()).data();
+                String url = renderAndUpload(request.getCourseId(), course, user);
+                transactions.executeWithoutResult(status -> markApproved(requestId, url, course, user));
                 approvedPerCourse.merge(request.getCourseId(), 1, Integer::sum);
                 results.add(new CertificateConditionsView.Result(requestId, true, null));
             } catch (RuntimeException e) {
@@ -185,8 +211,11 @@ public class CertificateServiceImpl implements ICertificateService {
                 results.add(new CertificateConditionsView.Result(requestId, false, e.getMessage()));
             }
         }
-        approvedPerCourse.forEach((courseId, count) -> activityService.record(currentUserId, courseId, InboxKind.CERTIFICATES,
-                ActivityAction.CERTIFICATE_APPROVED, courseId, count, courses.get(courseId).title()));
+        if (!approvedPerCourse.isEmpty()) {
+            transactions.executeWithoutResult(status -> approvedPerCourse.forEach((courseId, count) -> activityService.record(
+                    currentUserId, courseId, InboxKind.CERTIFICATES, ActivityAction.CERTIFICATE_APPROVED, courseId, count,
+                    courses.get(courseId).title())));
+        }
         return new CertificateConditionsView.BatchResult(results);
     }
 
@@ -202,6 +231,7 @@ public class CertificateServiceImpl implements ICertificateService {
         request.setRejectionReason(trimmed);
         request.setRejectedAt(LocalDateTime.now());
         CertificateRequest saved = certificateRequestRepository.save(request);
+        tellLearnerChanges(saved);
         activityService.record(currentUserId, saved.getCourseId(), InboxKind.CERTIFICATES, ActivityAction.CERTIFICATE_REJECTED,
                 saved.getCourseId(), 1, trimmed);
         return certificateRequestMapper.toDto(saved);
@@ -231,39 +261,56 @@ public class CertificateServiceImpl implements ICertificateService {
 
     /**
      * Saves the conditions and re-checks the course's pending requests; with auto-approve on, those that now pass are
-     * approved at once, as the caller.
+     * approved at once, as the caller. The conditions commit first; each certificate is then rendered outside any
+     * transaction and approved in its own.
      */
     @Override
-    @Transactional
     public CertificateConditionsView.Saved saveConditions(String currentUserId, String courseId, CertificateConditionsCommand request) {
-        authorizationService.requireCourseInstructor(currentUserId, courseId);
-        CourseCertificateConditions conditions = conditionsRepository.findByCourseId(courseId)
-                .orElseGet(() -> CourseCertificateConditions.builder().courseId(courseId).build());
-        conditions.setMinCompletionPercent(request.minCompletionPercent());
-        conditions.setMinQuizScore(request.minQuizScore());
-        conditions.setMinAssignmentScore(request.minAssignmentScore());
-        conditions.setAutoApprove(request.autoApprove());
-        CourseCertificateConditions saved = conditionsRepository.saveAndFlush(conditions);
+        List<CertificateRequest> eligible = new ArrayList<>();
+        CourseCertificateConditions saved = transactions.execute(status -> {
+            authorizationService.requireCourseInstructor(currentUserId, courseId);
+            CourseCertificateConditions conditions = conditionsRepository.findByCourseId(courseId)
+                    .orElseGet(() -> CourseCertificateConditions.builder().courseId(courseId).build());
+            conditions.setMinCompletionPercent(request.minCompletionPercent());
+            conditions.setMinQuizScore(request.minQuizScore());
+            conditions.setMinAssignmentScore(request.minAssignmentScore());
+            conditions.setMinLabScore(request.minLabScore() != null ? request.minLabScore()
+                    : conditions.getMinLabScore() != null ? conditions.getMinLabScore() : CourseCertificateConditions.DEFAULT_MIN_LAB_SCORE);
+            conditions.setAutoApprove(request.autoApprove());
+            CourseCertificateConditions stored = conditionsRepository.saveAndFlush(conditions);
+            if (Boolean.TRUE.equals(stored.getAutoApprove())) {
+                List<LessonInfo> lessons = eligibilityService.lessonsOf(courseId);
+                for (CertificateRequest pending : certificateRequestRepository.findAllByCourseIdAndStatus(courseId, CertificateStatus.PENDING)) {
+                    if (eligibilityService.evaluate(pending.getUserId(), courseId, stored, lessons).eligible()) {
+                        eligible.add(pending);
+                    }
+                }
+            }
+            activityService.record(currentUserId, courseId, InboxKind.CERTIFICATES, ActivityAction.CONDITIONS_CHANGED, courseId, 1,
+                    stored.getMinCompletionPercent() + "% · quiz " + stored.getMinQuizScore() + " · assignment " + stored.getMinAssignmentScore() + " · lab " + stored.getMinLabScore());
+            return stored;
+        });
 
         int approved = 0;
-        if (Boolean.TRUE.equals(saved.getAutoApprove())) {
-            List<LessonInfo> lessons = eligibilityService.lessonsOf(courseId);
-            CourseView course = null;
-            for (CertificateRequest pending : certificateRequestRepository.findAllByCourseIdAndStatus(courseId, CertificateStatus.PENDING)) {
-                if (!eligibilityService.evaluate(pending.getUserId(), courseId, saved, lessons).eligible()) {
-                    continue;
+        if (!eligible.isEmpty()) {
+            CourseView course = courseService.getCourseById(courseId).data();
+            for (CertificateRequest pending : eligible) {
+                try {
+                    UserView user = userService.getUserById(pending.getUserId()).data();
+                    String url = renderAndUpload(courseId, course, user);
+                    transactions.executeWithoutResult(status -> markApproved(pending.getId(), url, course, user));
+                    approved++;
+                } catch (RuntimeException e) {
+                    // the conditions are saved; a request that could not be issued stays pending for a manual approval
+                    log.warn("Certificate request {} was not auto-approved: {}", pending.getId(), e.getMessage());
                 }
-                course = course != null ? course : courseService.getCourseById(courseId).data();
-                issue(pending, course, userService.getUserById(pending.getUserId()).data());
-                approved++;
             }
             if (approved > 0) {
-                activityService.record(currentUserId, courseId, InboxKind.CERTIFICATES, ActivityAction.CERTIFICATE_APPROVED,
-                        courseId, approved, course.title() + " · auto");
+                int count = approved;
+                transactions.executeWithoutResult(status -> activityService.record(currentUserId, courseId, InboxKind.CERTIFICATES,
+                        ActivityAction.CERTIFICATE_APPROVED, courseId, count, course.title() + " · auto"));
             }
         }
-        activityService.record(currentUserId, courseId, InboxKind.CERTIFICATES, ActivityAction.CONDITIONS_CHANGED, courseId, 1,
-                saved.getMinCompletionPercent() + "% · quiz " + saved.getMinQuizScore() + " · assignment " + saved.getMinAssignmentScore());
         return new CertificateConditionsView.Saved(toResponse(saved), approved);
     }
 
@@ -277,19 +324,27 @@ public class CertificateServiceImpl implements ICertificateService {
         return request;
     }
 
-    /** Generates and uploads the certificate, marks the request approved and tells the learner. */
-    private CertificateRequest issue(CertificateRequest request, CourseView courseDto, UserView userDto) {
+    /** Generates the certificate image and stores it; called with no transaction open. */
+    private String renderAndUpload(String courseId, CourseView courseDto, UserView userDto) {
         String title = courseDto.certificateTitle() != null ? courseDto.certificateTitle() : "Certificate of Completion";
         byte[] certificateImage = certificateGeneratorService.generateCertificate(userDto.name(), courseDto.title(), title);
+        String objectKey = "certificates/" + courseId + "/" + UUID.randomUUID() + ".png";
+        return s3Service.uploadFile(objectKey, certificateImage, "image/png");
+    }
 
-        String objectKey = "certificates/" + request.getCourseId() + "/" + UUID.randomUUID() + ".png";
-        String uploadedUrl = s3Service.uploadFile(objectKey, certificateImage, "image/png");
-
+    /** Marks the request approved and tells the learner; refuses a request someone else settled meanwhile. */
+    private CertificateRequest markApproved(String requestId, String uploadedUrl, CourseView courseDto, UserView userDto) {
+        CertificateRequest request = certificateRequestRepository.findById(requestId)
+                .orElseThrow(() -> new NotFoundException("Certificate request not found"));
+        if (request.getStatus() != CertificateStatus.PENDING) {
+            throw new BadRequestException(ErrorCode.CERTIFICATE_REQUEST_NOT_PENDING, "Request is not in PENDING state");
+        }
         request.setStatus(CertificateStatus.APPROVED);
         request.setCertificateUrl(uploadedUrl);
         request.setApprovedAt(LocalDateTime.now());
 
         CertificateRequest savedRequest = certificateRequestRepository.save(request);
+        tellLearnerChanges(savedRequest);
         notificationPublisher.publishCertificateApproved(CertificateApprovedEvent.builder()
                 .requestId(savedRequest.getId())
                 .userId(savedRequest.getUserId())
@@ -322,14 +377,8 @@ public class CertificateServiceImpl implements ICertificateService {
                 c.getMinCompletionPercent(),
                 c.getMinQuizScore(),
                 c.getMinAssignmentScore(),
+                c.getMinLabScore() == null ? CourseCertificateConditions.DEFAULT_MIN_LAB_SCORE : c.getMinLabScore(),
                 Boolean.TRUE.equals(c.getAutoApprove()),
                 c.getUpdatedAt() == null ? null : c.getUpdatedAt().atZone(ZoneId.systemDefault()).toInstant());
-    }
-
-    private String normalizeQuery(String query) {
-        if (query == null || query.isBlank()) {
-            return null;
-        }
-        return query.trim();
     }
 }

@@ -1,6 +1,8 @@
 package com.cinx.commerce.order.infrastructure.persistence;
 
 import com.cinx.commerce.order.domain.OrderStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
@@ -12,7 +14,7 @@ interface CommerceOrderJpaRepository extends JpaRepository<CommerceOrderJpaEntit
     Optional<CommerceOrderJpaEntity> findByIdForUpdate(String id);
 
     /** Newest first; MySQL puts undated (older pending) orders last on DESC. */
-    List<CommerceOrderJpaEntity> findAllByUserIdOrderByCreatedAtDesc(String userId);
+    Page<CommerceOrderJpaEntity> findAllByUserIdOrderByCreatedAtDesc(String userId, Pageable pageable);
 
     @Query("SELECT DISTINCT i.courseId FROM CommerceOrderItemJpaEntity i WHERE i.order.userId = :userId AND i.order.status = com.cinx.commerce.order.domain.OrderStatus.PAID")
     List<String> findPaidCourseIds(String userId);

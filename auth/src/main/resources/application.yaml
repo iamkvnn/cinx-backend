@@ -61,23 +61,36 @@ eureka:
     service-url:
       defaultZone: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE}
 security:
-  keycloak:
-    # auth writes roles and the enabled flag to Keycloak; false only where no Keycloak admin client exists
-    enabled: ${SECURITY_KEYCLOAK_ENABLED:true}
-    issuer-uri: ${KEYCLOAK_ISSUER_URI}
-    jwk-set-uri: ${KEYCLOAK_JWK_SET_URI}
-    audience: ${KEYCLOAK_AUDIENCE}
-keycloak:
-  base-url: ${KEYCLOAK_BASE_URL}
-  realm: ${KEYCLOAK_REALM}
-  admin:
-    client-id: ${KEYCLOAK_ADMIN_CLIENT_ID}
-    client-secret: ${KEYCLOAK_ADMIN_CLIENT_SECRET}
-google:
-  token-uri: ${GOOGLE_TOKEN_URI}
-  user-info-uri: ${GOOGLE_USER_INFO_URL}
-  client-id: ${GOOGLE_CLIENT_ID}
-  client-secret: ${GOOGLE_CLIENT_SECRET}
+  jwt:
+    issuer-uri: ${AUTH_ISSUER_URI}
+    jwk-set-uri: ${AUTH_JWK_SET_URI}
+    audience: ${AUTH_AUDIENCE}
+auth:
+  google:
+    # comma-separated OAuth client ids whose ID tokens are accepted; empty disables Google sign-in
+    client-ids: ${AUTH_GOOGLE_CLIENT_IDS:}
+  totp:
+    # base64 of 32 random bytes; encrypts TOTP secrets and must stay stable
+    key: ${AUTH_TOTP_KEY:}
+  service-clients:
+    # client id -> secret, each from the variable that service already uses for its own client secret
+    secrets:
+      cinx-gateway-service: ${CINX_GATEWAY_SERVICE_CLIENT_SECRET:}
+      cinx-user-service: ${CINX_USER_SERVICE_CLIENT_SECRET:}
+      cinx-commerce-service: ${CINX_COMMERCE_SERVICE_CLIENT_SECRET:}
+      cinx-learning-service: ${CINX_LEARNING_SERVICE_CLIENT_SECRET:}
+      cinx-notification-service: ${CINX_NOTIFICATION_SERVICE_CLIENT_SECRET:}
+      cinx-reporting-service: ${CINX_REPORTING_SERVICE_CLIENT_SECRET:}
+      cinx-recommendation-service: ${CINX_RECOMMENDATION_SERVICE_CLIENT_SECRET:}
+      cinx-campus-service: ${CINX_CAMPUS_SERVICE_CLIENT_SECRET:}
+      cinx-runner-service: ${CINX_RUNNER_SERVICE_CLIENT_SECRET:}
+      cinx-assistant-service: ${CINX_ASSISTANT_SERVICE_CLIENT_SECRET:}
+      cinx-assistant: ${CINX_ASSISTANT_CLIENT_SECRET:}
+  signing:
+    key-path: ${AUTH_SIGNING_KEY_PATH:}
+    key-id: ${AUTH_SIGNING_KEY_ID:}
+    previous-public-key-path: ${AUTH_PREVIOUS_PUBLIC_KEY_PATH:}
+    previous-key-id: ${AUTH_PREVIOUS_KEY_ID:}
 gateway.url: ${GATEWAY_URL}
 aws:
   s3:

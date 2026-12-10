@@ -40,6 +40,11 @@ class Settings(BaseSettings):
     DIGITALOCEAN_LLM_MAX_COMPLETION_TOKENS: int = 4096
     DIGITALOCEAN_LLM_MAX_RETRIES: int = 2
     DIGITALOCEAN_LLM_RETRY_DELAY_SECONDS: float = 10.0
+    # The longest transcript sent to the analysis call, and the answer budget of each call (capped by MAX_COMPLETION_TOKENS).
+    LLM_ANALYSIS_INPUT_CHARS: int = 12000
+    LLM_ANALYSIS_MAX_TOKENS: int = 2500
+    LLM_TRANSLATE_MAX_TOKENS: int = 4096
+    LLM_SPLIT_MAX_TOKENS: int = 3500
 
     WHISPER_MODEL_SIZE: str = "large-v3"
     WHISPER_DEVICE: str = "auto"
@@ -59,10 +64,14 @@ class Settings(BaseSettings):
     FINAL_SPLIT_BATCH_SIZE: int = 20
     TRANSLATE_BATCH_SIZE: int = 20
     TRANSLATE_CONCURRENCY: int = 4
+    TRANSLATE_BATCH_MAX_CHARS: int = 3000
     USE_LLM_FOR_FINAL_SUBTITLE_SPLIT: bool = False
     WORK_DIR: str = "/tmp/cinx-subtitle-ai"
     MAX_JOB_ATTEMPTS: int = 3
     ARTIFACT_RETENTION_DAYS: int = 7
+    # A job event is published after at least this many percent of progress; a failure message is cut to this length.
+    PROGRESS_STEP_PERCENT: int = 5
+    MAX_ERROR_MESSAGE_CHARS: int = 4000
 
     # The module's own .env overrides the shared env/local.env.
     model_config = SettingsConfigDict(env_file=("../env/local.env", ".env"), env_file_encoding="utf-8", extra="ignore")

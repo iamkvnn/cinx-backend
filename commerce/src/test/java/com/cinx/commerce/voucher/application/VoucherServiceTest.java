@@ -34,6 +34,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -154,8 +155,8 @@ class VoucherServiceTest {
         when(repository.findByCode("SAVE10")).thenReturn(Optional.of(voucher));
         when(redemptions.countByVoucherIdAndUserId("v1", "user-1")).thenReturn(0L);
         when(cart.courseIdsOf("user-1")).thenReturn(List.of("c1", "c2"));
-        when(courses.findSellable("c1")).thenReturn(Optional.of(course("c1", "100000")));
-        when(courses.findSellable("c2")).thenReturn(Optional.of(course("c2", "50000")));
+        when(courses.findAllByIds(List.of("c1", "c2")))
+                .thenReturn(Map.of("c1", course("c1", "100000"), "c2", course("c2", "50000")));
 
         VoucherPreview preview = service.preview("user-1", "save10");
 

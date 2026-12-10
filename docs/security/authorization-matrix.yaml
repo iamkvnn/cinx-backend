@@ -1,6 +1,6 @@
 $schema: ./authorization-matrix.schema.json
 schemaVersion: "1.0"
-# Implemented except two-person approval for PLATFORM_ADMIN/BREAK_GLASS_ADMIN grants and detection of manual Keycloak role edits.
+# Implemented except two-person approval for PLATFORM_ADMIN/BREAK_GLASS_ADMIN grants and detection of manual edits to auth's account_role table.
 status: active
 lastReviewed: "2026-07-31"
 owners:
@@ -57,15 +57,15 @@ authorityMapping:
     claim: roles
     prefix: ROLE_
   permissions:
-    claim: permissions
+    claim: entitlements
     prefix: PERM_
   oauthScopes:
     claim: scope
     prefix: SCOPE_
   notes:
-    - ROLE_* and PERM_* definitions come from the canonical authorization catalog.
-    - Keycloak realm composites are generated or validated from that catalog.
+    - ROLE_* and PERM_* definitions come from auth's role -> permission matrix (V8__role_permissions.sql); service permissions from V9__service_clients.sql.
     - User-to-role grants and account status are authored in the auth database.
+    - tokenKind is not a claim: a user token carries sid; a service token has sub == client_id and no sid.
     - SCOPE_* is OAuth protocol scope, not a replacement for application permission.
 
 policyCheckTypes:
@@ -951,6 +951,28 @@ operations:
       quota: null
     audit: service
 
+  - id: assistant.lesson-draft-internal
+    owner: assistant
+    transport: http
+    exposure: internal
+    routes:
+      - method: GET
+        path: /internal/lesson-drafts/{draftId}
+    authentication:
+      required: true
+      tokenKind: service
+      audiences: [cinx-assistant-internal]
+      allowedClients:
+        - cinx-learning-service
+    authorization:
+      permissionsAll: [assistant.internal.lesson-draft.read]
+      relationship: null
+      attributes:
+        - learning checks the author's role on the course before asking; only OPEN drafts are returned
+      entitlement: null
+      quota: null
+    audit: service
+
   - id: learning.course-public-read
     owner: learning
     transport: http
@@ -1300,6 +1322,168 @@ operations:
       quota: null
     concealUnauthorizedResource: true
     audit: business
+
+  - id: learning.lesson-ai-builds
+    owner: learning
+    transport: http
+    exposure: user
+    routes:
+      - method: GET|POST
+        path: /api/v1/courses/{courseId}/lessons/{lessonId}/ai-builds
+      - method: POST
+        path: /api/v1/courses/{courseId}/lessons/{lessonId}/ai-builds/{buildId}/cancel
+      - method: POST
+        path: /api/v1/courses/{courseId}/lessons/{lessonId}/ai-builds/{buildId}/attach
+    authentication:
+      required: true
+      tokenKind: user
+      audiences: [cinx-api]
+    authorization:
+      permissionsAny:
+        - learning.curriculum.update.own
+        - learning.course.update.any
+      relationship: course-instructor-unless-any
+      attributes:
+        - the caller can edit the course content (OWNER, MANAGER or EDITOR); starting an export and attaching one also need the course out of review (BR-AIC-13); listing and cancelling do not
+        - lessonId is the stable id and belongs to courseId; a build belongs to that lesson and course or it is 404
+        - a reading PDF needs an ARTICLE lesson and any plan; a video needs a VIDEO lesson and the course owner's plan minutes; slides need the owner's learning.instructor.ai-slides (BR-AIC-03)
+        - the draft is read from the assistant and must belong to the same course and lesson; a build whose draft has moved on cannot be attached (409 BUILD_STALE)
+        - one queued or running build per lesson (409 BUILD_ALREADY_RUNNING); attaching onto a lesson that already has a file needs replace=true (409 LESSON_HAS_FILE)
+        - the PPTX link is returned only here, to course editors; learners see the attached PDF only (BR-AIC-22)
+      entitlement:
+        type: feature-grant
+        featureKeys:
+          - learning.instructor.ai-video.minutes
+          - learning.instructor.ai-video.max-minutes
+          - learning.instructor.ai-slides
+        subject: course-owner
+      quota:
+        type: reservation
+        quotaKey: learning.instructor.ai-video.minutes
+        units: minutes, from the draft's estimated length
+        reserveBeforeSideEffect: true
+        commitOnSuccess: true
+        releaseOnSafeFailure: true
+      entitlementFailureCode: FEATURE_NOT_ENTITLED
+      quotaFailureCode: QUOTA_EXCEEDED
+    concealUnauthorizedResource: true
+    audit: business
+
+  - id: learning.instructor-voice
+    owner: learning
+    transport: http
+    exposure: user
+    routes:
+      - method: GET|PUT|DELETE
+        path: /api/v1/learning/instructor/voice
+      - method: POST
+        path: /api/v1/learning/instructor/voice/upload-url
+    authentication:
+      required: true
+      tokenKind: user
+      audiences: [cinx-api]
+    authorization:
+      permissionsAny:
+        - learning.curriculum.update.own
+        - learning.course.update.any
+      relationship: self
+      attributes:
+        - there is no id in the path: the voice is always the JWT subject's own, so another user's voice can be neither read, replaced, deleted nor named (BR-AIC-23)
+        - GET always answers, with allowed=false when no course the caller can edit belongs to an owner whose plan grants learning.instructor.ai-video.minutes (BR-AIC-25); upload-url and PUT are refused with 400 FEATURE_NOT_ENTITLED in that case
+        - upload-url accepts only audio/wav and signs a private PUT (no public-read ACL) under instructors/{userId}/voice/; PUT refuses a fileKey outside that prefix with 403 and a duration outside 5-60 seconds with 400
+        - PUT replaces any earlier voice and deletes its objects after commit (BR-AIC-24); it queues one VOICE_SAMPLE build that holds no minutes, has no ai_lesson_build row and sends no notification; DELETE removes the recording, the preview and the row (204)
+        - a VIDEO build with voice "own" is started on the ai-builds routes and reads the key from the caller's own READY voice only (409 VOICE_NOT_READY otherwise)
+      entitlement:
+        type: feature-grant
+        featureKeys:
+          - learning.instructor.ai-video.minutes
+        subject: course-owner
+      quota: null
+    concealUnauthorizedResource: false
+    audit: business
+
+  - id: learning.brand-kit
+    owner: learning
+    transport: http
+    exposure: user
+    routes:
+      - method: GET|PUT
+        path: /api/v1/learning/instructor/brand-kit
+      - method: POST
+        path: /api/v1/learning/instructor/brand-kit/uploads
+      - method: POST
+        path: /api/v1/learning/instructor/brand-kit/templates
+      - method: PUT
+        path: /api/v1/learning/instructor/brand-kit/templates/{templateId}/mapping
+      - method: DELETE
+        path: /api/v1/learning/instructor/brand-kit/templates/{templateId}
+    authentication:
+      required: true
+      tokenKind: user
+      audiences: [cinx-api]
+    authorization:
+      permissionsAny:
+        - learning.curriculum.update.own
+        - learning.course.update.any
+      relationship: self
+      attributes:
+        - the kit is always the JWT subject's own (BR-AIS-01); a template id of another user answers 404
+        - uploads signs a private PUT under instructors/{userId}/brand/ for image/png or image/jpeg (2 MB) or a .pptx/.potx (50 MB); the web rasterises an SVG logo to PNG before it uploads, and PUT checks the stored object's magic bytes, so no SVG is ever stored or drawn (BR-AIS-06)
+        - at most three templates per kit (409 TEMPLATE_LIMIT); a template is read by render from the event, never in the request
+        - PUT checks the palette's contrast (BR-AIS-07) and answers the adjusted kit
+      entitlement: null
+      quota: null
+    concealUnauthorizedResource: true
+    audit: business
+
+  - id: learning.course-lesson-style
+    owner: learning
+    transport: http
+    exposure: user
+    routes:
+      - method: GET|PUT
+        path: /api/v1/learning/instructor/courses/{courseId}/lesson-style
+    authentication:
+      required: true
+      tokenKind: user
+      audiences: [cinx-api]
+    authorization:
+      permissionsAny:
+        - learning.curriculum.update.own
+        - learning.course.update.any
+      relationship: course-team-member
+      attributes:
+        - GET for OWNER, MANAGER and EDITOR of the course; PUT for OWNER and MANAGER only (BR-AIS-04), 403 for an EDITOR
+        - PUT stores a new version after the schema and contrast checks (BR-AIS-06, 07); it changes no build and no minutes (BR-AIS-09)
+        - a course under review is locked for PUT like any authoring change (BR-STU-15)
+        - the assistant calls both with the exchanged user token, so the same role checks apply to CozX's changes
+      entitlement: null
+      quota: null
+    concealUnauthorizedResource: true
+    audit: business
+
+  - id: learning.lesson-style-check
+    owner: learning
+    transport: http
+    exposure: user
+    routes:
+      - method: POST
+        path: /api/v1/learning/instructor/lesson-styles/check
+    authentication:
+      required: true
+      tokenKind: user
+      audiences: [cinx-api]
+    authorization:
+      permissionsAny:
+        - learning.curriculum.update.own
+        - learning.course.update.any
+      relationship: null
+      attributes:
+        - stateless: validates a style against the schema and returns it with every colour pair raised to WCAG AA (BR-AIS-07); stores nothing
+      entitlement: null
+      quota: null
+    concealUnauthorizedResource: false
+    audit: none
 
   - id: learning.course-media-upload
     owner: learning
@@ -2500,6 +2684,8 @@ operations:
         path: /api/v1/notifications/{notificationId}
       - method: POST
         path: /api/v1/notifications/device-tokens
+      - method: DELETE
+        path: /api/v1/notifications/device-tokens
     authentication:
       required: true
       tokenKind: user
@@ -2804,6 +2990,88 @@ operations:
     concealUnauthorizedResource: true
     audit: none
 
+  - id: assistant.model-choice
+    owner: assistant
+    transport: http
+    exposure: user
+    routes:
+      - method: GET
+        path: /api/v1/assistant/models
+    authentication:
+      required: true
+      tokenKind: user
+      audiences: [cinx-api, cinx-assistant]
+    authorization:
+      permissionsAny: [assistant.agent.use.learner, assistant.agent.use.instructor, assistant.agent.use.admin]
+      relationship: self
+      attributes: []
+      entitlement: null
+      quota: null
+    audit: none
+
+  # A user's own provider API key: probed with the provider, stored sealed, never returned. A turn on it holds no credits.
+  - id: assistant.model-key-self
+    owner: assistant
+    transport: http
+    exposure: user
+    routes:
+      - method: GET
+        path: /api/v1/assistant/model-keys
+      - method: PUT
+        path: /api/v1/assistant/model-keys/{provider}
+      - method: DELETE
+        path: /api/v1/assistant/model-keys/{provider}
+    authentication:
+      required: true
+      tokenKind: user
+      audiences: [cinx-api, cinx-assistant]
+    authorization:
+      permissionsAny: [assistant.agent.use.learner, assistant.agent.use.instructor, assistant.agent.use.admin]
+      relationship: self
+      attributes: []
+      entitlement: null
+      quota: null
+    audit: none
+
+  # The model catalog decides what every turn runs on; writes need MFA (403 MFA_STEP_UP_REQUIRED), like the capability switch.
+  - id: assistant.model-catalog-manage
+    owner: assistant
+    transport: http
+    exposure: admin
+    routes:
+      - method: GET
+        path: /api/v1/assistant/admin/model-providers
+      - method: POST
+        path: /api/v1/assistant/admin/model-providers
+      - method: PUT
+        path: /api/v1/assistant/admin/model-providers/{providerId}
+      - method: DELETE
+        path: /api/v1/assistant/admin/model-providers/{providerId}
+      - method: GET
+        path: /api/v1/assistant/admin/models
+      - method: POST
+        path: /api/v1/assistant/admin/models
+      - method: PUT
+        path: /api/v1/assistant/admin/models/{entryId}
+      - method: DELETE
+        path: /api/v1/assistant/admin/models/{entryId}
+      - method: POST
+        path: /api/v1/assistant/admin/models/{entryId}/probe
+    authentication:
+      required: true
+      tokenKind: user
+      audiences: [cinx-api, cinx-assistant]
+      mfaRequired: true
+    authorization:
+      permissionsAny: [assistant.capability.manage.any]
+      relationship: null
+      attributes:
+        - reads need the permission only; every write needs MFA
+        - an entry serving a tier cannot be switched off or deleted
+      entitlement: null
+      quota: null
+    audit: security
+
   - id: assistant.pending-action-decide
     owner: assistant
     transport: http
@@ -2893,6 +3161,52 @@ operations:
         - a material is a file uploaded through learning's course presigned URL; its text is indexed for that course only
         - a practice job proposes quiz.add_question actions in its own session; nothing reaches the quiz until each is approved
         - practice jobs spend assistant.credits; when they run out the job stops and keeps what it made
+      entitlement: null
+      quota:
+        type: reservation
+        quotaKey: assistant.credits
+        units: server-calculated
+        reserveBeforeSideEffect: true
+        commitOnSuccess: true
+        releaseOnSafeFailure: true
+    concealUnauthorizedResource: true
+    audit: security
+
+  - id: assistant.lesson-drafts
+    owner: assistant
+    transport: http
+    exposure: user
+    routes:
+      - method: POST
+        path: /api/v1/assistant/instructor/lesson-drafts
+      - method: GET
+        path: /api/v1/assistant/instructor/lesson-drafts
+      - method: GET
+        path: /api/v1/assistant/instructor/lesson-drafts/{draftId}
+      - method: PATCH
+        path: /api/v1/assistant/instructor/lesson-drafts/{draftId}
+      - method: DELETE
+        path: /api/v1/assistant/instructor/lesson-drafts/{draftId}
+      - method: GET
+        path: /api/v1/assistant/instructor/courses/{courseId}/lesson-drafts
+      - method: GET
+        path: /api/v1/assistant/instructor/lesson-drafts/{draftId}/revisions
+      - method: GET
+        path: /api/v1/assistant/instructor/lesson-drafts/{draftId}/revisions/{version}
+      - method: POST
+        path: /api/v1/assistant/instructor/lesson-drafts/{draftId}/revisions/{version}/restore
+    authentication:
+      required: true
+      tokenKind: user
+      audiences: [cinx-api, cinx-assistant]
+    authorization:
+      permissionsAny: [assistant.agent.use.instructor]
+      relationship: course-instructor-unless-any
+      attributes:
+        - learning confirms the caller is an editor, manager or owner of the draft's course on every call; every author of the course shares the draft
+        - the draft is assistant's own working copy; nothing reaches the lesson until an author exports and attaches it through learning
+        - the first draft spends the course owner's assistant.credits (BR-AIC-05); edits are free
+        - the revisions are the last 30 versions of the draft; a restore needs the draft's current version in its body (409 when stale) and writes a new version, so it can be undone (BR-AIC-27)
       entitlement: null
       quota:
         type: reservation

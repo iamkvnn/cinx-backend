@@ -26,6 +26,12 @@ class CategoryRepositoryAdapter implements CategoryRepository {
 
     @Override
     @Transactional(readOnly = true)
+    public boolean isInUse(String id) {
+        return jpa.usedByCourses(id) || jpa.usedByDrafts(id);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<Category> findAll() {
         return jpa.findAll().stream().map(mapper::toDomain).collect(Collectors.toCollection(ArrayList::new));
     }

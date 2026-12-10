@@ -4,6 +4,8 @@ import com.cinx.common.dto.ApiResponse;
 import com.cinx.common.dto.PresignedUrlResponse;
 import com.cinx.common.exception.BadRequestException;
 import com.cinx.common.exception.ErrorCode;
+import com.cinx.common.utils.AuthenticationUtil;
+import com.cinx.user.shared.application.CvFiles;
 import com.cinx.user.shared.application.ObjectStorage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -49,6 +51,22 @@ public class PresignedUrlController {
                 .presignedUrl(presignedUrl)
                 .build();
 
+        return ResponseEntity.ok(new ApiResponse<>(true, "Success", response));
+    }
+
+    @Operation(summary = "Get a presigned URL for a private CV upload (PDF)", security = @SecurityRequirement(name = "bearer-jwt"))
+    @GetMapping("/cv-presigned-url")
+    @PreAuthorize("hasAuthority('PERM_user.instructor.apply.self')")
+    public ResponseEntity<ApiResponse<PresignedUrlResponse>> getCvPresignedUrl(@RequestParam long size) {
+        if (size <= 0 || size > CvFiles.MAX_BYTES) {
+            throw new BadRequestException(ErrorCode.BAD_REQUEST, "A CV must be a PDF of at most 5 MB");
+        }
+        // The key is ours, not the client's file name, so applyInstructor can check it belongs to the caller.
+        String fileKey = CvFiles.newKey(AuthenticationUtil.extractUserId());
+        PresignedUrlResponse response = PresignedUrlResponse.builder()
+                .fileKey(fileKey)
+                .presignedUrl(objectStorage.presignedPrivateUploadUrl(fileKey, CvFiles.CONTENT_TYPE, size))
+                .build();
         return ResponseEntity.ok(new ApiResponse<>(true, "Success", response));
     }
 }

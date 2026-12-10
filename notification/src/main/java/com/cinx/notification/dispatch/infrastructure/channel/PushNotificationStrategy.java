@@ -1,5 +1,6 @@
 package com.cinx.notification.dispatch.infrastructure.channel;
 
+import com.cinx.notification.notification.infrastructure.messaging.context.NotificationContext;
 import com.cinx.notification.dispatch.application.PushNotificationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -34,12 +35,17 @@ public class PushNotificationStrategy implements NotificationChannelStrategy {
                             entry -> String.valueOf(entry.getKey()),
                             entry -> String.valueOf(entry.getValue())))
                     : Map.of();
-            userIds.forEach(userId -> pushNotificationService.sendPushNotificationToUser(userId, title, message, data));
+            pushNotificationService.sendPushNotificationToUsers(userIds, title, message, data);
             log.info("Sent push notification to user {}", userIds);
         } catch (Exception e) {
             log.error("Failed to send push notification for user {}", userIds, e);
             throw new RuntimeException("Failed to send push notification", e);
         }
+    }
+
+    @Override
+    public Map<String, Object> payloadOf(NotificationContext context) {
+        return context.pushPayload();
     }
 
     @Override

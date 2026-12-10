@@ -1,0 +1,60 @@
+format: cinx-lab-package
+version: 1
+kind: ENVIRONMENT
+template:
+  id: env-postgres-backup
+  title: "Sao lưu và khôi phục PostgreSQL"
+  summary: "pg_dump một cơ sở dữ liệu rồi khôi phục vào cơ sở dữ liệu mới, đúng dữ liệu."
+  stack: "Ubuntu 24.04 · PostgreSQL 16"
+lab:
+  statement: |
+    ## Sao lưu và khôi phục
+
+    Máy có **PostgreSQL 16** chạy sẵn; tài khoản của bạn tạo được cơ sở dữ liệu.
+    Tạo `shop` từ `seed.sql`, sao lưu bằng `pg_dump`, rồi khôi phục vào một cơ sở dữ liệu mới.
+  estimatedMinutes: 35
+  passScore: 8
+  imageId: ubuntu-postgres
+  profile: STANDARD
+  sessionMinutes: 45
+  workDir: /home/learner/lab
+  recipe:
+    packages: []
+    services: []
+    files:
+      - path: seed.sql
+        content: |
+          CREATE TABLE orders (id serial PRIMARY KEY, customer text NOT NULL, total numeric(10,2) NOT NULL);
+          INSERT INTO orders (customer, total) VALUES ('An', 120.50), ('Bình', 75.00), ('Chi', 310.25);
+        executable: false
+    learnerScript: ""
+  steps:
+    - title: "Sao lưu cơ sở dữ liệu shop"
+      body: |
+        Tạo cơ sở dữ liệu `shop` từ `seed.sql`, rồi sao lưu nó thành `shop.dump` (định dạng custom của pg_dump) trong thư mục làm bài.
+      checkScript: |
+        f=/home/learner/lab/shop.dump
+        [ -s "$f" ] || { echo 'Chưa có shop.dump'; exit 1; }
+        pg_restore -l "$f" 2>/dev/null | grep -q 'TABLE DATA public orders' || { echo 'shop.dump chưa có dữ liệu bảng orders'; exit 1; }
+      solveScript: |
+        cd /home/learner/lab
+        createdb shop
+        psql -q -d shop -f seed.sql
+        pg_dump -Fc -d shop -f shop.dump
+      hints:
+        - "pg_dump -Fc"
+        - "pg_restore -l shop.dump liệt kê nội dung"
+    - title: "Khôi phục vào shop_restore"
+      body: |
+        Khôi phục `shop.dump` vào cơ sở dữ liệu mới `shop_restore`, rồi ghi số đơn hàng đã khôi phục vào `restored.txt`.
+      checkScript: |
+        f=/home/learner/lab/restored.txt
+        [ -f "$f" ] || { echo 'Chưa có restored.txt'; exit 1; }
+        [ "$(tr -d '[:space:]' < "$f")" = 3 ] || { echo 'restored.txt phải ghi 3'; exit 1; }
+      solveScript: |
+        cd /home/learner/lab
+        createdb shop_restore
+        pg_restore -d shop_restore shop.dump
+        psql -tAc 'select count(*) from orders' -d shop_restore > restored.txt
+      hints:
+        - "createdb trước khi pg_restore -d"

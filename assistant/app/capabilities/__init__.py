@@ -2,6 +2,7 @@
 
 from app.capabilities.learner import (  # noqa: F401
     coach,
+    lab_tutor,
     course_search,
     learning_path,
     policy_qa,
@@ -18,6 +19,7 @@ from app.capabilities.instructor import (  # noqa: F401
     course_author,
     grading_assist,
     insights,
+    lab_draft,
     lesson_author,
     practice_items,
     qna_assist,

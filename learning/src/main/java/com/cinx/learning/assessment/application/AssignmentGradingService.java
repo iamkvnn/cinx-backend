@@ -1,21 +1,22 @@
 package com.cinx.learning.assessment.application;
 
+import com.cinx.learning.shared.application.Text;
 import com.cinx.learning.catalog.application.CatalogLookup;
 
 import com.cinx.common.exception.BadRequestException;
 import com.cinx.common.exception.ConflictException;
 import com.cinx.common.exception.ErrorCode;
-import com.cinx.common.exception.ForbiddenException;
 import com.cinx.common.exception.NotFoundException;
 import com.cinx.learning.catalog.application.query.LearnerSummaryView;
 import com.cinx.learning.catalog.application.query.AssignmentLessonInfo;
+import com.cinx.learning.catalog.application.query.CourseInfo;
 import com.cinx.learning.catalog.application.ICourseLearnerService;
 import com.cinx.learning.catalog.application.ObjectStorage;
 import com.cinx.learning.assessment.application.command.GradeSubmissionCommand;
-import com.cinx.learning.assessment.application.command.LineCommentCommand;
 import com.cinx.learning.assessment.application.command.SaveCriteriaCommand;
 import com.cinx.learning.progress.application.command.UpdateLearningItemCommand;
 import com.cinx.learning.assessment.application.query.AssignmentGradingView;
+import com.cinx.learning.assessment.application.query.GradingSnapshot;
 import com.cinx.learning.shared.domain.ActivityAction;
 import com.cinx.learning.shared.domain.InboxKind;
 import com.cinx.learning.instructor.application.IInstructorActivityService;
@@ -47,7 +48,6 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -58,13 +58,9 @@ import java.util.stream.Collectors;
 public class AssignmentGradingService implements IAssignmentGradingService {
     private static final double EPSILON = 1e-6;
     private static final int LEARNER_BATCH = 100;
-    private static final Set<String> TEXT_TYPES = Set.of("application/json", "application/x-yaml", "application/yaml", "application/xml");
     private final CatalogLookup catalogLookup;
-    static final long MAX_TEXT_BYTES = 512L * 1024;
-    static final double MAX_SCORE = 10.0;
-    static final double PASS_SCORE = 5.0;
-    private static final Set<String> TEXT_EXTENSIONS = Set.of(".yaml", ".yml", ".json", ".md", ".txt", ".java", ".ts", ".tsx", ".js",
-            ".jsx", ".py", ".sql", ".xml", ".properties", ".dockerfile", ".env.example", ".html", ".css", ".sh", ".go", ".kt");
+    static final double MAX_SCORE = AssessmentRules.MAX_SCORE;
+    static final double PASS_SCORE = AssessmentRules.PASS_SCORE;
 
     private final AssignmentSubmissionRepository submissionRepository;
     private final AssignmentCriterionRepository criterionRepository;
@@ -119,6 +115,32 @@ public class AssignmentGradingService implements IAssignmentGradingService {
                         .toList());
     }
 
+    /** No transaction: each lookup opens its own read-only one, and the object store is read outside any. */
+    @Override
+    public GradingSnapshot gradingSnapshot(String submissionId) {
+        AssignmentSubmission submission = submissionRepository.findById(submissionId)
+                .orElseThrow(() -> new NotFoundException("Submission not found"));
+        InstructorCourseLookup.LessonRef lesson = requireLesson(submission.getAssignmentId());
+        String description = catalogLookup.assignmentLesson(lesson.lessonId()).map(AssignmentLessonInfo::getDescription).orElse(null);
+        String ownerId = catalogLookup.course(lesson.courseId()).map(CourseInfo::getInstructorId).orElse(null);
+        List<AssignmentSubmissionAttachment> files = submission.getAttachments() == null ? List.of() : submission.getAttachments();
+        return new GradingSnapshot(
+                submission.getId(),
+                submission.getAssignmentId(),
+                lesson.courseId(),
+                ownerId,
+                lesson.title(),
+                description,
+                criterionRepository.findAllByAssignmentIdOrderByOrderIndexAsc(submission.getAssignmentId()).stream()
+                        .map(c -> new GradingSnapshot.Criterion(c.getId(), c.getTitle(), c.getDescription(), c.getMaxPoints()))
+                        .toList(),
+                submission.getContent(),
+                files.stream()
+                        .map(f -> new GradingSnapshot.Attachment(f.getFileName(), SubmissionFiles.isTextReadable(f) ? s3Service.readTextObject(f.getFileKey()) : null))
+                        .toList(),
+                submission.getScore() != null);
+    }
+
     @Override
     @Transactional
     public List<AssignmentGradingView.Criterion> saveCriteria(String currentUserId, String lessonId, SaveCriteriaCommand request) {
@@ -142,7 +164,7 @@ public class AssignmentGradingService implements IAssignmentGradingService {
                     ? byId.remove(input.id())
                     : AssignmentCriterion.builder().assignmentId(lessonId).build();
             criterion.setTitle(input.title().trim());
-            criterion.setDescription(blankToNull(input.description()));
+            criterion.setDescription(Text.trimToNull(input.description()));
             criterion.setMaxPoints(input.maxPoints());
             criterion.setOrderIndex(i);
             kept.add(criterion);
@@ -186,7 +208,7 @@ public class AssignmentGradingService implements IAssignmentGradingService {
         List<SubmissionGradeAdjustment> savedAdjustments = adjustmentRepository.saveAll(adjustments);
 
         submission.setScore(total);
-        submission.setFeedback(blankToNull(request.feedback()));
+        submission.setFeedback(Text.trimToNull(request.feedback()));
         submission.setGradedAt(LocalDateTime.now(clock));
         submission.setGradedBy(currentUserId);
         submission.setAiAssisted(Boolean.TRUE.equals(request.aiAssisted()));
@@ -212,64 +234,6 @@ public class AssignmentGradingService implements IAssignmentGradingService {
                 : learners(currentUserId, lesson.courseId(), List.of(saved.getUserId()));
         return toSubmission(saved, learner.get(saved.getUserId()), savedScores, savedAdjustments,
                 commentRepository.findAllBySubmissionIdInOrderByLineAsc(List.of(saved.getId())));
-    }
-
-    @Override
-    @Transactional
-    public AssignmentGradingView.LineComment addComment(String currentUserId, String submissionId, LineCommentCommand request) {
-        AssignmentSubmission submission = assessmentAuthorization.requireAssignmentSubmissionInstructor(currentUserId, submissionId);
-        requireAttachment(submission, request.attachmentId());
-        SubmissionLineComment comment = commentRepository.save(SubmissionLineComment.builder()
-                .submissionId(submission.getId())
-                .attachmentId(request.attachmentId())
-                .line(request.line())
-                .content(request.content().trim())
-                .authorId(currentUserId)
-                .build());
-        return toComment(comment);
-    }
-
-    @Override
-    @Transactional
-    public void deleteComment(String currentUserId, String submissionId, String commentId) {
-        AssignmentSubmission submission = assessmentAuthorization.requireAssignmentSubmissionInstructor(currentUserId, submissionId);
-        SubmissionLineComment comment = commentRepository.findById(commentId)
-                .filter(c -> c.getSubmissionId().equals(submission.getId()))
-                .orElseThrow(() -> new NotFoundException("Comment not found"));
-        if (!comment.getAuthorId().equals(currentUserId)) {
-            throw new ForbiddenException(ErrorCode.NOT_RESOURCE_OWNER, "Only the author can delete this comment");
-        }
-        commentRepository.delete(comment);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public AssignmentGradingView.AttachmentText readAttachmentText(String currentUserId, String submissionId, String attachmentId) {
-        AssignmentSubmission submission = assessmentAuthorization.requireAssignmentSubmissionInstructor(currentUserId, submissionId);
-        AssignmentSubmissionAttachment attachment = requireAttachment(submission, attachmentId);
-        if (!isTextType(attachment.getFileName(), attachment.getFileType())) {
-            throw new BadRequestException(ErrorCode.ATTACHMENT_NOT_TEXT, "This attachment is not a text file");
-        }
-        if (attachment.getFileSize() == null || attachment.getFileSize() > MAX_TEXT_BYTES) {
-            throw new BadRequestException(ErrorCode.ATTACHMENT_TOO_LARGE, "Only files up to 512 KB are shown inline");
-        }
-        return new AssignmentGradingView.AttachmentText(s3Service.readTextObject(attachment.getFileKey()));
-    }
-
-    /** Text the viewer can show inline: by content type or by file extension, and small enough. */
-    static boolean isTextReadable(AssignmentSubmissionAttachment attachment) {
-        return isTextType(attachment.getFileName(), attachment.getFileType())
-                && attachment.getFileSize() != null
-                && attachment.getFileSize() <= MAX_TEXT_BYTES;
-    }
-
-    static boolean isTextType(String fileName, String fileType) {
-        String type = fileType == null ? "" : fileType.toLowerCase(Locale.ROOT);
-        if (type.startsWith("text/") || TEXT_TYPES.contains(type)) {
-            return true;
-        }
-        String name = fileName == null ? "" : fileName.toLowerCase(Locale.ROOT);
-        return name.equals("dockerfile") || TEXT_EXTENSIONS.stream().anyMatch(name::endsWith);
     }
 
     private List<SubmissionCriterionScore> criterionScores(String submissionId, List<AssignmentCriterion> criteria,
@@ -321,14 +285,6 @@ public class AssignmentGradingService implements IAssignmentGradingService {
         return lesson;
     }
 
-    private static AssignmentSubmissionAttachment requireAttachment(AssignmentSubmission submission, String attachmentId) {
-        List<AssignmentSubmissionAttachment> attachments = submission.getAttachments() == null ? List.of() : submission.getAttachments();
-        return attachments.stream()
-                .filter(a -> a.getId().equals(attachmentId))
-                .findFirst()
-                .orElseThrow(() -> new NotFoundException("Attachment not found"));
-    }
-
     private static void requireHalfStep(Double value, String field) {
         if (value == null || Math.abs(value * 2 - Math.rint(value * 2)) > EPSILON) {
             throw new BadRequestException(ErrorCode.BAD_REQUEST, field + " must be a multiple of 0.5");
@@ -339,7 +295,7 @@ public class AssignmentGradingService implements IAssignmentGradingService {
         return new AssignmentGradingView.Criterion(c.getId(), c.getTitle(), c.getDescription(), c.getMaxPoints(), c.getOrderIndex());
     }
 
-    private static AssignmentGradingView.LineComment toComment(SubmissionLineComment c) {
+    static AssignmentGradingView.LineComment toComment(SubmissionLineComment c) {
         return new AssignmentGradingView.LineComment(c.getId(), c.getAttachmentId(), c.getLine(), c.getContent(), c.getAuthorId(),
                 c.getCreatedAt() == null ? null : c.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant());
     }
@@ -360,7 +316,7 @@ public class AssignmentGradingService implements IAssignmentGradingService {
                 s.getVersion(),
                 attachments.stream()
                         .map(a -> new AssignmentGradingView.Attachment(a.getId(), a.getFileName(), a.getFileType(), a.getFileSize(),
-                                a.getAttachmentUrl(), isTextReadable(a)))
+                                a.getAttachmentUrl(), SubmissionFiles.isTextReadable(a)))
                         .toList(),
                 s.getScore(),
                 s.getFeedback(),
@@ -370,9 +326,5 @@ public class AssignmentGradingService implements IAssignmentGradingService {
                 scores.stream().map(x -> new AssignmentGradingView.CriterionScore(x.getCriterionId(), x.getPoints())).toList(),
                 adjustments.stream().map(x -> new AssignmentGradingView.Adjustment(x.getId(), x.getPoints(), x.getReason())).toList(),
                 comments.stream().map(AssignmentGradingService::toComment).toList());
-    }
-
-    private static String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value.trim();
     }
 }

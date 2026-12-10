@@ -1,6 +1,6 @@
 package com.cinx.learning.catalog.application.command;
 
-import com.cinx.learning.catalog.domain.QuizQuestionType;
+import com.cinx.learning.shared.domain.QuizQuestionType;
 import com.cinx.learning.catalog.domain.ScoringMethod;
 
 import java.util.List;

@@ -15,6 +15,7 @@ import com.cinx.learning.assessment.api.dto.response.QuizQuestionAnalyticsRespon
 import com.cinx.learning.assessment.api.dto.response.QuizSessionQuestionResponse;
 import com.cinx.learning.assessment.api.dto.response.QuizSessionResponse;
 import com.cinx.learning.shared.application.LearningAuthorizationService;
+import com.cinx.learning.assessment.application.IQuizGradingService;
 import com.cinx.learning.assessment.application.IQuizService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -31,6 +32,7 @@ import java.util.List;
 @RequestMapping("/api/v1/assessments")
 public class QuizSessionController {
     private final IQuizService quizService;
+    private final IQuizGradingService quizGradingService;
     private final LearningAuthorizationService authorizationService;
     private final AssessmentAuthorization assessmentAuthorization;
     private final AssessmentApiMapper assessmentApiMapper;
@@ -45,16 +47,7 @@ public class QuizSessionController {
             @RequestParam(required = false) String sort
     ) {
         String currentUserId = AuthenticationUtil.extractUserId();
-        if (userId == null) {
-            if (authorizationService.isInstructor()) {
-                authorizationService.requireLessonInstructor(currentUserId, lessonId);
-            } else {
-                userId = currentUserId;
-            }
-        } else if (!userId.equals(currentUserId)) {
-            authorizationService.requireLessonInstructor(currentUserId, lessonId);
-        }
-        return ResponseEntity.ok(PaginationWrapper.wrap(quizService.getQuizSessions(userId, lessonId, page, size, sort).map(assessmentApiMapper::toResponse)));
+        return ResponseEntity.ok(PaginationWrapper.wrap(quizService.getQuizSessions(currentUserId, userId, lessonId, page, size, sort).map(assessmentApiMapper::toResponse)));
     }
 
     @Operation(summary = "", security = @SecurityRequirement(name = "bearer-jwt"))
@@ -120,7 +113,7 @@ public class QuizSessionController {
     ) {
         String currentUserId = AuthenticationUtil.extractUserId();
         authorizationService.requireLessonInstructor(currentUserId, lessonId);
-        return ResponseEntity.ok(new ApiResponse<>(true, "Success", quizService.getQuizAnalytics(courseId, lessonId).stream().map(assessmentApiMapper::toResponse).toList()));
+        return ResponseEntity.ok(new ApiResponse<>(true, "Success", quizGradingService.getQuizAnalytics(courseId, lessonId).stream().map(assessmentApiMapper::toResponse).toList()));
     }
 
     @Operation(summary = "Grade essay questions in a PENDING_GRADE quiz session", security = @SecurityRequirement(name = "bearer-jwt"))
@@ -132,6 +125,6 @@ public class QuizSessionController {
     ) {
         String currentUserId = AuthenticationUtil.extractUserId();
         assessmentAuthorization.requireQuizSessionInstructor(currentUserId, sessionId);
-        return ResponseEntity.ok(new ApiResponse<>(true, "Essay graded successfully", assessmentApiMapper.toResponse(quizService.gradeEssay(sessionId, assessmentApiMapper.toCommand(request)))));
+        return ResponseEntity.ok(new ApiResponse<>(true, "Essay graded successfully", assessmentApiMapper.toResponse(quizGradingService.gradeEssay(sessionId, assessmentApiMapper.toCommand(request)))));
     }
 }

@@ -81,7 +81,7 @@ public class VnpayOrderPayments implements OrderPaymentProvider {
         params.put("vnp_Locale", "vn");
         params.put("vnp_OrderInfo", "Thanh toan don hang " + request.orderId());
         params.put("vnp_OrderType", "other");
-        params.put("vnp_ReturnUrl", frontendBaseUrl + "/orders/" + request.orderId());
+        params.put("vnp_ReturnUrl", request.client().returnUrl(frontendBaseUrl, request.orderId(), "/orders/" + request.orderId()));
         // required by VNPay; dates are Vietnam time (the doc's Java sample names Etc/GMT+7, which is UTC-7)
         params.put("vnp_ExpireDate", STAMP.format(request.expiresAt().atZone(clock.getZone()).withZoneSameInstant(VIETNAM)));
         params.put("vnp_TxnRef", request.reference());

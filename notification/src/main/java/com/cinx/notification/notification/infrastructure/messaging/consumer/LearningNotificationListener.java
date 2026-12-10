@@ -6,6 +6,7 @@ import com.cinx.notification.notification.infrastructure.messaging.event.learnin
 import com.cinx.notification.notification.infrastructure.messaging.event.learning.CourseCompletedEvent;
 import com.cinx.notification.notification.infrastructure.messaging.event.learning.LabReviewDecidedEvent;
 import com.cinx.notification.notification.infrastructure.messaging.event.learning.LabSessionEndingEvent;
+import com.cinx.notification.notification.infrastructure.messaging.event.learning.LessonBuildFinishedEvent;
 import com.cinx.notification.notification.infrastructure.messaging.event.learning.LabSessionReadyEvent;
 import com.cinx.notification.notification.infrastructure.messaging.event.learning.DailyReminderDueEvent;
 import com.cinx.notification.notification.infrastructure.messaging.event.learning.StudyReminderDueEvent;
@@ -27,6 +28,8 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.Map;
 
+import static com.cinx.notification.notification.infrastructure.messaging.consumer.AckingConsumer.Outcome.PROCESSED;
+
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -38,6 +41,21 @@ public class LearningNotificationListener {
     private final NotificationFormatter notificationFormatter;
     private final ObjectMapper objectMapper;
 
+    private final EventTypeRegistry eventTypes = new EventTypeRegistry()
+            .on(CertificateRequestedEvent.class, this::handleCertificateRequested,
+                    "learning.certificate.requested", "CertificateRequested")
+            .on(CertificateApprovedEvent.class, this::handleCertificateApproved,
+                    "learning.certificate.approved", "CertificateApproved")
+            .on(CourseCompletedEvent.class, this::handleCourseCompleted, "learning.course.completed", "CourseCompleted")
+            .on(DailyReminderDueEvent.class, this::handleDailyReminderDue, "learning.reminder.due", "DailyReminderDue")
+            .on(StudyReminderDueEvent.class, this::handleStudyReminderDue, "learning.study-reminder.due")
+            .on(SubtitleJobFinishedEvent.class, this::handleSubtitleJobFinished, "learning.subtitle.job.finished")
+            .on(LessonBuildFinishedEvent.class, this::handleLessonBuildFinished,
+                    "learning.lesson.build.finished", "LessonBuildFinished")
+            .on(LabSessionReadyEvent.class, this::handleLabSessionReady, "learning.lab.session.ready", "LabSessionReady")
+            .on(LabSessionEndingEvent.class, this::handleLabSessionEnding, "learning.lab.session.ending", "LabSessionEnding")
+            .on(LabReviewDecidedEvent.class, this::handleLabReviewDecided, "learning.lab.review.decided", "LabReviewDecided");
+
     @RabbitHandler(isDefault = true)
     public void handleGenericLearningEvent(Map<String, Object> payload, Channel channel,
                                            @Header(AmqpHeaders.DELIVERY_TAG) long tag,
@@ -46,41 +64,12 @@ public class LearningNotificationListener {
         String resolvedEventType = eventType != null ? eventType : inferEventType(payload);
         if (resolvedEventType == null) {
             log.warn("Ignoring unsupported learning notification eventType={} payload={}", eventType, payload);
-            ack(channel, tag);
+            AckingConsumer.ack(channel, tag);
             return;
         }
-        switch (resolvedEventType) {
-            case "learning.certificate.requested", "CertificateRequested" -> handleCertificateRequested(
-                    objectMapper.convertValue(payload, CertificateRequestedEvent.class), channel, tag, messageId);
-            case "learning.certificate.approved", "CertificateApproved" -> handleCertificateApproved(
-                    objectMapper.convertValue(payload, CertificateApprovedEvent.class), channel, tag, messageId);
-            case "learning.course.completed", "CourseCompleted" -> handleCourseCompleted(
-                    objectMapper.convertValue(payload, CourseCompletedEvent.class), channel, tag, messageId);
-            case "learning.reminder.due", "DailyReminderDue" -> handleDailyReminderDue(
-                    objectMapper.convertValue(payload, DailyReminderDueEvent.class), channel, tag, messageId);
-            case "learning.study-reminder.due" -> handleStudyReminderDue(
-                    objectMapper.convertValue(payload, StudyReminderDueEvent.class), channel, tag, messageId);
-            case "learning.subtitle.job.finished" -> handleSubtitleJobFinished(
-                    objectMapper.convertValue(payload, SubtitleJobFinishedEvent.class), channel, tag, messageId);
-            case "learning.lab.session.ready", "LabSessionReady" -> {
-                LabSessionReadyEvent e = objectMapper.convertValue(payload, LabSessionReadyEvent.class);
-                toLearner(e.getUserId(), notificationFormatter.labSessionReady(e.getSessionId(), e.getCourseId(), e.getLessonId(), e.getLessonTitle()),
-                        channel, tag, messageId);
-            }
-            case "learning.lab.session.ending", "LabSessionEnding" -> {
-                LabSessionEndingEvent e = objectMapper.convertValue(payload, LabSessionEndingEvent.class);
-                toLearner(e.getUserId(), notificationFormatter.labSessionEnding(e.getSessionId(), e.getCourseId(), e.getLessonId(), e.getLessonTitle(),
-                        e.getMinutesLeft()), channel, tag, messageId);
-            }
-            case "learning.lab.review.decided", "LabReviewDecided" -> {
-                LabReviewDecidedEvent e = objectMapper.convertValue(payload, LabReviewDecidedEvent.class);
-                toLearner(e.getInstructorId(), notificationFormatter.labReviewDecided(e.getReleaseId(), e.getCourseId(), e.getLessonId(), e.getLessonTitle(),
-                        "APPROVED".equals(e.getDecision()), e.getReason()), channel, tag, messageId);
-            }
-            default -> {
-                log.warn("Ignoring unsupported learning notification eventType={} payload={}", eventType, payload);
-                ack(channel, tag);
-            }
+        if (!eventTypes.dispatch(resolvedEventType, objectMapper, payload, channel, tag, messageId)) {
+            log.warn("Ignoring unsupported learning notification eventType={} payload={}", eventType, payload);
+            AckingConsumer.ack(channel, tag);
         }
     }
 
@@ -90,11 +79,7 @@ public class LearningNotificationListener {
                                            @Header(value = AmqpHeaders.MESSAGE_ID, required = false) String messageId) {
         log.info("Received certificate requested event for requestId={}, instructorId={}",
                 event.getRequestId(), event.getInstructorId());
-        try {
-            if (idempotencyService.isProcessed(messageId)) {
-                channel.basicAck(tag, false);
-                return;
-            }
+        AckingConsumer.consume(idempotencyService, channel, tag, messageId, "certificate requested event", () -> {
             String courseTitle = event.getCourseTitle() != null ? event.getCourseTitle() : "your course";
             String studentName = event.getUserName() != null ? event.getUserName() : "A student";
             if (event.getInstructorId() == null || event.getInstructorId().isBlank()) {
@@ -113,12 +98,8 @@ public class LearningNotificationListener {
                     .build();
 
             dispatchService.dispatch(ctx);
-            idempotencyService.markSuccess(messageId);
-            channel.basicAck(tag, false);
-        } catch (Exception e) {
-            log.error("Error processing certificate requested event", e);
-            nack(channel, tag);
-        }
+            return PROCESSED;
+        });
     }
 
     @RabbitHandler
@@ -127,11 +108,7 @@ public class LearningNotificationListener {
                                           @Header(value = AmqpHeaders.MESSAGE_ID, required = false) String messageId) {
         log.info("Received certificate approved event for requestId={}, userId={}",
                 event.getRequestId(), event.getUserId());
-        try {
-            if (idempotencyService.isProcessed(messageId)) {
-                channel.basicAck(tag, false);
-                return;
-            }
+        AckingConsumer.consume(idempotencyService, channel, tag, messageId, "certificate approved event", () -> {
             String courseTitle = event.getCourseTitle() != null ? event.getCourseTitle() : "your course";
             if (event.getUserId() == null || event.getUserId().isBlank()) {
                 throw new IllegalStateException("Certificate approved event missing userId");
@@ -149,12 +126,8 @@ public class LearningNotificationListener {
                     .build();
 
             dispatchService.dispatch(ctx);
-            idempotencyService.markSuccess(messageId);
-            channel.basicAck(tag, false);
-        } catch (Exception e) {
-            log.error("Error processing certificate approved event", e);
-            nack(channel, tag);
-        }
+            return PROCESSED;
+        });
     }
 
     @RabbitHandler
@@ -162,11 +135,7 @@ public class LearningNotificationListener {
                                       @Header(AmqpHeaders.DELIVERY_TAG) long tag,
                                       @Header(value = AmqpHeaders.MESSAGE_ID, required = false) String messageId) {
         log.info("Received course completed event for userId={}, courseId={}", event.getUserId(), event.getCourseId());
-        try {
-            if (idempotencyService.isProcessed(messageId)) {
-                channel.basicAck(tag, false);
-                return;
-            }
+        AckingConsumer.consume(idempotencyService, channel, tag, messageId, "course completed event", () -> {
             NotificationMessage notification = notificationFormatter.courseCompleted(
                     event.getCourseId(), event.getCourseTitle());
 
@@ -177,12 +146,8 @@ public class LearningNotificationListener {
                     .build();
 
             dispatchService.dispatch(ctx);
-            idempotencyService.markSuccess(messageId);
-            channel.basicAck(tag, false);
-        } catch (Exception e) {
-            log.error("Error processing course completed event", e);
-            nack(channel, tag);
-        }
+            return PROCESSED;
+        });
     }
 
     @RabbitHandler
@@ -190,11 +155,7 @@ public class LearningNotificationListener {
                                        @Header(AmqpHeaders.DELIVERY_TAG) long tag,
                                        @Header(value = AmqpHeaders.MESSAGE_ID, required = false) String messageId) {
         log.info("Received daily reminder event for userId={}", event.getUserId());
-        try {
-            if (idempotencyService.isProcessed(messageId)) {
-                channel.basicAck(tag, false);
-                return;
-            }
+        AckingConsumer.consume(idempotencyService, channel, tag, messageId, "daily reminder event", () -> {
             NotificationMessage notification = notificationFormatter.dailyReminder(
                     event.getGoalType(), event.getTargetValue(), event.getCurrentValue(), event.getTargetItemId());
 
@@ -205,12 +166,8 @@ public class LearningNotificationListener {
                     .build();
 
             dispatchService.dispatch(ctx);
-            idempotencyService.markSuccess(messageId);
-            channel.basicAck(tag, false);
-        } catch (Exception e) {
-            log.error("Error processing daily reminder event", e);
-            nack(channel, tag);
-        }
+            return PROCESSED;
+        });
     }
 
     @RabbitHandler
@@ -218,11 +175,7 @@ public class LearningNotificationListener {
                                        @Header(AmqpHeaders.DELIVERY_TAG) long tag,
                                        @Header(value = AmqpHeaders.MESSAGE_ID, required = false) String messageId) {
         log.info("Received study reminder for userId={}, reason={}", event.getUserId(), event.getReason());
-        try {
-            if (idempotencyService.isProcessed(messageId)) {
-                channel.basicAck(tag, false);
-                return;
-            }
+        AckingConsumer.consume(idempotencyService, channel, tag, messageId, "study reminder event", () -> {
             NotificationMessage notification = notificationFormatter.studyReminder(
                     event.getReason(), event.getTitle(), event.getBody(), event.getActionUrl(), event.getWrittenBy());
             NotificationContext ctx = NotificationContext.builder()
@@ -231,12 +184,8 @@ public class LearningNotificationListener {
                     .pushPayload(notification.pushPayload(List.of(event.getUserId())))
                     .build();
             dispatchService.dispatch(ctx);
-            idempotencyService.markSuccess(messageId);
-            channel.basicAck(tag, false);
-        } catch (Exception e) {
-            log.error("Error processing study reminder event", e);
-            nack(channel, tag);
-        }
+            return PROCESSED;
+        });
     }
 
     @RabbitHandler
@@ -244,11 +193,7 @@ public class LearningNotificationListener {
                                           @Header(AmqpHeaders.DELIVERY_TAG) long tag,
                                           @Header(value = AmqpHeaders.MESSAGE_ID, required = false) String messageId) {
         log.info("Received subtitle job finished for jobId={}, outcome={}", event.getJobId(), event.getOutcome());
-        try {
-            if (idempotencyService.isProcessed(messageId)) {
-                channel.basicAck(tag, false);
-                return;
-            }
+        AckingConsumer.consume(idempotencyService, channel, tag, messageId, "subtitle job finished event", () -> {
             if (event.getUserId() == null || event.getUserId().isBlank()) {
                 throw new IllegalStateException("Subtitle job event missing userId");
             }
@@ -259,37 +204,50 @@ public class LearningNotificationListener {
                     .inAppPayload(notification.inAppPayload(List.of(event.getUserId())))
                     .build();
             dispatchService.dispatch(ctx);
-            idempotencyService.markSuccess(messageId);
-            channel.basicAck(tag, false);
-        } catch (Exception e) {
-            log.error("Error processing subtitle job finished event", e);
-            nack(channel, tag);
-        }
+            return PROCESSED;
+        });
     }
 
-    private void nack(Channel channel, long tag) {
-        try {
-            channel.basicNack(tag, false, false);
-        } catch (Exception ex) {
-            log.error("Error nacking message", ex);
-        }
+    @RabbitHandler
+    public void handleLessonBuildFinished(LessonBuildFinishedEvent event, Channel channel,
+                                          @Header(AmqpHeaders.DELIVERY_TAG) long tag,
+                                          @Header(value = AmqpHeaders.MESSAGE_ID, required = false) String messageId) {
+        log.info("Received lesson build finished for buildId={}, outcome={}", event.getBuildId(), event.getOutcome());
+        AckingConsumer.consume(idempotencyService, channel, tag, messageId, "lesson build finished event", () -> {
+            if (event.getRecipientUserId() == null || event.getRecipientUserId().isBlank()) {
+                throw new IllegalStateException("Lesson build event missing recipientUserId");
+            }
+            NotificationMessage notification = notificationFormatter.lessonBuildFinished(event.getBuildId(), event.getCourseId(),
+                    event.getLessonId(), event.getLessonTitle(), event.getKind(), event.getOutcome());
+            NotificationContext ctx = NotificationContext.builder()
+                    .channels(List.of("IN_APP"))
+                    .inAppPayload(notification.inAppPayload(List.of(event.getRecipientUserId())))
+                    .build();
+            dispatchService.dispatch(ctx);
+            return PROCESSED;
+        });
     }
 
-    private void ack(Channel channel, long tag) {
-        try {
-            channel.basicAck(tag, false);
-        } catch (Exception ex) {
-            log.error("Error acking message", ex);
-        }
+
+
+    private void handleLabSessionReady(LabSessionReadyEvent e, Channel channel, long tag, String messageId) {
+        toLearner(e.getUserId(), notificationFormatter.labSessionReady(e.getSessionId(), e.getCourseId(), e.getLessonId(), e.getLessonTitle()),
+                channel, tag, messageId);
+    }
+
+    private void handleLabSessionEnding(LabSessionEndingEvent e, Channel channel, long tag, String messageId) {
+        toLearner(e.getUserId(), notificationFormatter.labSessionEnding(e.getSessionId(), e.getCourseId(), e.getLessonId(), e.getLessonTitle(),
+                e.getMinutesLeft()), channel, tag, messageId);
+    }
+
+    private void handleLabReviewDecided(LabReviewDecidedEvent e, Channel channel, long tag, String messageId) {
+        toLearner(e.getInstructorId(), notificationFormatter.labReviewDecided(e.getReleaseId(), e.getCourseId(), e.getLessonId(), e.getLessonTitle(),
+                "APPROVED".equals(e.getDecision()), e.getReason()), channel, tag, messageId);
     }
 
     /** A lab notification to one user (the learner, or the instructor of a reviewed release), in the app and as a push */
     private void toLearner(String userId, NotificationMessage notification, Channel channel, long tag, String messageId) {
-        try {
-            if (idempotencyService.isProcessed(messageId)) {
-                channel.basicAck(tag, false);
-                return;
-            }
+        AckingConsumer.consume(idempotencyService, channel, tag, messageId, "lab notification " + notification.type(), () -> {
             if (userId == null || userId.isBlank()) {
                 throw new IllegalStateException("Lab notification event missing its user");
             }
@@ -299,12 +257,8 @@ public class LearningNotificationListener {
                     .pushPayload(notification.pushPayload(List.of(userId)))
                     .build();
             dispatchService.dispatch(ctx);
-            idempotencyService.markSuccess(messageId);
-            channel.basicAck(tag, false);
-        } catch (Exception e) {
-            log.error("Error processing lab notification {}", notification.type(), e);
-            nack(channel, tag);
-        }
+            return PROCESSED;
+        });
     }
 
     private String inferEventType(Map<String, Object> payload) {

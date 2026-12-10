@@ -28,6 +28,9 @@ public interface LearningActivityDailyRepository {
 
     boolean existsByUserIdAndActivityDate(String userId, LocalDate activityDate);
 
+    /** Of these learners, the ones with a row of activity on this day. */
+    List<String> findUserIdsActiveOn(java.util.Collection<String> userIds, LocalDate activityDate);
+
     List<Object[]> aggregateUserActivityByMonth(String userId, LocalDate startDate, LocalDate endDate);
 
     List<Object[]> aggregateUserActivityByDay(String userId, LocalDate startDate, LocalDate endDate);

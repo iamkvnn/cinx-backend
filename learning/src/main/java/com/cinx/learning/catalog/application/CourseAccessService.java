@@ -8,7 +8,6 @@ import com.cinx.learning.enrollment.application.EnrollmentAccess;
 
 import com.cinx.common.exception.ErrorCode;
 import com.cinx.common.exception.ForbiddenException;
-import com.cinx.common.exception.NotFoundException;
 import com.cinx.common.utils.AuthenticationUtil;
 import com.cinx.learning.shared.domain.CourseStatus;
 import com.cinx.learning.catalog.domain.CourseAccessModel;
@@ -44,10 +43,9 @@ public class CourseAccessService implements ICourseAccessService {
     @Override
     @Transactional(readOnly = true)
     public Course ensureReadableCourse(String currentUserId, String courseId) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
+        Course course = Courses.require(courseRepository, courseId);
         if (!canReadCourse(currentUserId, course)) {
-            throw new NotFoundException("Course not found with id: " + courseId);
+            throw Courses.notFound(courseId);
         }
         return course;
     }
@@ -55,10 +53,9 @@ public class CourseAccessService implements ICourseAccessService {
     @Override
     @Transactional(readOnly = true)
     public Course ensureViewableCourse(String currentUserId, String courseId) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
+        Course course = Courses.require(courseRepository, courseId);
         if (course.getStatus() != CourseStatus.PUBLISHED && !canReadCourse(currentUserId, course)) {
-            throw new NotFoundException("Course not found with id: " + courseId);
+            throw Courses.notFound(courseId);
         }
         return course;
     }
@@ -66,8 +63,7 @@ public class CourseAccessService implements ICourseAccessService {
     @Override
     @Transactional(readOnly = true)
     public Course ensureManageableCourse(String currentUserId, String courseId) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
+        Course course = Courses.require(courseRepository, courseId);
         if (!canManageCourse(currentUserId, course)) {
             throw new ForbiddenException(ErrorCode.NOT_RESOURCE_OWNER, "You are not allowed to access this course");
         }
@@ -77,53 +73,17 @@ public class CourseAccessService implements ICourseAccessService {
     @Override
     @Transactional(readOnly = true)
     public Course reviewableCourse(String courseId) {
-        return courseRepository.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
+        return Courses.require(courseRepository, courseId);
     }
 
     @Override
     public boolean canReadCourse(String currentUserId, Course course) {
-        if (currentUserId != null && (isAdmin() || isActiveMember(currentUserId, course))) {
-            return true;
-        }
-        CourseAccessPolicy policy = accessPolicyRepository.findById(course.getId()).orElse(null);
-        if (policy == null) {
-            // Compatibility for records created during the additive event
-            // window. Paid courses fail closed until an admin policy or a
-            // permanent grant is present; free courses remain public.
-            if (course.getStatus() != CourseStatus.PUBLISHED) {
-                return false;
-            }
-            if (course.getPrice() == null || course.getPrice().signum() <= 0) {
-                return true;
-            }
-            if (currentUserId == null) {
-                return false;
-            }
-            boolean permanent = enrollmentAccess.hasActiveGrant(currentUserId, course.getId(), now());
-            boolean legacy = enrollmentAccess.isEntitled(currentUserId, course.getId());
-            boolean subscription = Boolean.TRUE.equals(course.getIsInSubscription())
-                    && hasSubscriptionFeature(currentUserId, "learning.subscription-catalog.access");
-            return permanent || legacy || subscription;
-        }
-        if (course.getStatus() != CourseStatus.PUBLISHED && currentUserId == null) {
-            return false;
-        }
-        LocalDateTime now = now();
-        if (policy.getEffectiveFrom() != null && now.isBefore(policy.getEffectiveFrom())) {
-            return false;
-        }
-        if (policy.getEffectiveUntil() != null && !now.isBefore(policy.getEffectiveUntil())) {
-            return false;
-        }
-        if (currentUserId == null) {
-            return false;
-        }
-        boolean permanent = enrollmentAccess.hasActiveGrant(currentUserId, course.getId(), now());
-        boolean legacy = enrollmentAccess.isEntitled(currentUserId, course.getId());
-        boolean subscription = policy.getAccessModel() != CourseAccessModel.PURCHASE_ONLY
-                && hasSubscriptionFeature(currentUserId, policy.getSubscriptionFeatureKey());
-        return permanent || legacy || subscription;
+        return accessOf(currentUserId, course).canRead();
+    }
+
+    @Override
+    public CourseAccess accessOf(String currentUserId, Course course) {
+        return new ResolvedAccess(currentUserId, course);
     }
 
     @Override
@@ -361,5 +321,135 @@ public class CourseAccessService implements ICourseAccessService {
     private LocalDateTime now() {
         return LocalDateTime.now(clock);
     }
-}
 
+    /** The facts behind {@link CourseAccess}, read lazily and kept for the life of the object. */
+    private final class ResolvedAccess implements CourseAccess {
+        private final String userId;
+        private final Course course;
+        private final LocalDateTime now = now();
+        private final Map<String, Boolean> subscriptionByKey = new java.util.HashMap<>();
+        private Boolean admin;
+        private Boolean activeMember;
+        private Boolean activeGrant;
+        private Boolean entitled;
+        private Boolean activeEnrollment;
+        private CourseAccessPolicy policy;
+        private boolean policyRead;
+
+        private ResolvedAccess(String userId, Course course) {
+            this.userId = userId;
+            this.course = course;
+        }
+
+        @Override
+        public boolean canRead() {
+            if (userId != null && (isAdmin() || isActiveMember())) {
+                return true;
+            }
+            CourseAccessPolicy policy = policy();
+            if (policy == null) {
+                // Compatibility for records created during the additive event
+                // window. Paid courses fail closed until an admin policy or a
+                // permanent grant is present; free courses remain public.
+                if (course.getStatus() != CourseStatus.PUBLISHED) {
+                    return false;
+                }
+                if (course.getPrice() == null || course.getPrice().signum() <= 0) {
+                    return true;
+                }
+                if (userId == null) {
+                    return false;
+                }
+                return activeGrant() || entitled()
+                        || (Boolean.TRUE.equals(course.getIsInSubscription())
+                        && subscriptionFeature("learning.subscription-catalog.access"));
+            }
+            if (course.getStatus() != CourseStatus.PUBLISHED && userId == null) {
+                return false;
+            }
+            if (policy.getEffectiveFrom() != null && now.isBefore(policy.getEffectiveFrom())) {
+                return false;
+            }
+            if (policy.getEffectiveUntil() != null && !now.isBefore(policy.getEffectiveUntil())) {
+                return false;
+            }
+            if (userId == null) {
+                return false;
+            }
+            return activeGrant() || entitled()
+                    || (policy.getAccessModel() != CourseAccessModel.PURCHASE_ONLY
+                    && subscriptionFeature(policy.getSubscriptionFeatureKey()));
+        }
+
+        @Override
+        public boolean canManage() {
+            return hasPermission("PERM_learning.course.update.any") || isActiveMember();
+        }
+
+        @Override
+        public boolean isAdmin() {
+            if (admin == null) {
+                admin = CourseAccessService.this.isAdmin();
+            }
+            return admin;
+        }
+
+        @Override
+        public boolean isActiveMember() {
+            if (activeMember == null) {
+                activeMember = CourseAccessService.this.isActiveMember(userId, course);
+            }
+            return activeMember;
+        }
+
+        @Override
+        public boolean isEnrolled() {
+            if (userId == null) {
+                return false;
+            }
+            if (activeEnrollment == null) {
+                activeEnrollment = enrollmentAccess.hasActiveEnrollment(userId, course.getId());
+            }
+            return activeEnrollment || activeGrant() || entitled();
+        }
+
+        @Override
+        public boolean hasSubscriptionAccess() {
+            if (userId == null) {
+                return false;
+            }
+            CourseAccessPolicy policy = policy();
+            if (policy == null || (policy.getAccessModel() != CourseAccessModel.SUBSCRIPTION_ONLY
+                    && policy.getAccessModel() != CourseAccessModel.PURCHASE_OR_SUBSCRIPTION)) {
+                return false;
+            }
+            return subscriptionFeature(policy.getSubscriptionFeatureKey());
+        }
+
+        private CourseAccessPolicy policy() {
+            if (!policyRead) {
+                policy = accessPolicyRepository.findById(course.getId()).orElse(null);
+                policyRead = true;
+            }
+            return policy;
+        }
+
+        private boolean activeGrant() {
+            if (activeGrant == null) {
+                activeGrant = enrollmentAccess.hasActiveGrant(userId, course.getId(), now);
+            }
+            return activeGrant;
+        }
+
+        private boolean entitled() {
+            if (entitled == null) {
+                entitled = enrollmentAccess.isEntitled(userId, course.getId());
+            }
+            return entitled;
+        }
+
+        private boolean subscriptionFeature(String featureKey) {
+            return subscriptionByKey.computeIfAbsent(String.valueOf(featureKey), ignored -> hasSubscriptionFeature(userId, featureKey));
+        }
+    }
+}

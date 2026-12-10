@@ -14,6 +14,8 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.Map;
 
+import static com.cinx.notification.notification.infrastructure.messaging.consumer.AckingConsumer.Outcome.PROCESSED;
+
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -29,39 +31,22 @@ public class AuthNotificationListener {
                                 @Header(AmqpHeaders.RECEIVED_ROUTING_KEY) String routingKey,
                                 @Header(value = AmqpHeaders.MESSAGE_ID, required = false) String messageId) {
         log.info("Received auth event, routingKey={}", routingKey);
-        try {
-            if (idempotencyService.isProcessed(messageId)) {
-                channel.basicAck(tag, false);
-                return;
-            }
+        AckingConsumer.consume(idempotencyService, channel, tag, messageId, "auth event, routingKey=" + routingKey, () -> {
             if (!isEmailPayload(payload)) {
                 log.debug("Ignoring auth event without an email delivery contract, routingKey={}", routingKey);
-                idempotencyService.markSuccess(messageId);
-                channel.basicAck(tag, false);
-                return;
+                return PROCESSED;
             }
             NotificationContext ctx = NotificationContext.builder()
                     .channels(List.of("EMAIL"))
                     .emailPayload(payload)
                     .build();
             dispatchService.dispatch(ctx);
-            idempotencyService.markSuccess(messageId);
-            channel.basicAck(tag, false);
-        } catch (Exception e) {
-            log.error("Error processing auth event, routingKey={}", routingKey, e);
-            nack(channel, tag);
-        }
+            return PROCESSED;
+        });
     }
 
     private boolean isEmailPayload(Map<String, Object> payload) {
         return payload.get("to") != null && payload.get("subject") != null && payload.get("body") != null;
     }
 
-    private void nack(Channel channel, long tag) {
-        try {
-            channel.basicNack(tag, false, false);
-        } catch (Exception ex) {
-            log.error("Error nacking message", ex);
-        }
-    }
 }

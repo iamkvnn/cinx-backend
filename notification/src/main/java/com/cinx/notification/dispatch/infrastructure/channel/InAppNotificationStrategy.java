@@ -1,5 +1,6 @@
 package com.cinx.notification.dispatch.infrastructure.channel;
 
+import com.cinx.notification.notification.infrastructure.messaging.context.NotificationContext;
 import com.cinx.notification.notification.application.INotificationService;
 import com.cinx.notification.notification.application.command.SendNotificationCommand;
 import lombok.RequiredArgsConstructor;
@@ -45,6 +46,11 @@ public class InAppNotificationStrategy implements NotificationChannelStrategy {
             log.error("Failed to save in-app notification for user {}", userIds, e);
             throw new RuntimeException("Failed to save in-app notification", e);
         }
+    }
+
+    @Override
+    public Map<String, Object> payloadOf(NotificationContext context) {
+        return context.inAppPayload();
     }
 
     @Override

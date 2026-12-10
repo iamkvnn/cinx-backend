@@ -39,13 +39,9 @@ class IdentityAccountRepositoryAdapter implements IdentityAccountRepository {
     @Override
     @Transactional
     public IdentityAccount save(IdentityAccount account) {
-        IdentityAccountJpaEntity entity = accounts.findById(account.getUserId()).orElse(null);
-        if (entity == null) {
-            entity = accounts.save(mapper.toEntity(account));
-        } else {
-            mapper.update(entity, account);
-            entity = accounts.save(entity);
-        }
-        return mapper.toDomain(entity);
+        IdentityAccountJpaEntity entity = accounts.findById(account.getUserId())
+                .orElseThrow(() -> new IllegalStateException("Account " + account.getUserId() + " does not exist"));
+        mapper.update(entity, account);
+        return mapper.toDomain(accounts.save(entity));
     }
 }

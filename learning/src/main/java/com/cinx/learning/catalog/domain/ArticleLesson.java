@@ -18,4 +18,6 @@ public class ArticleLesson {
     private String fileName;
     private String fileType;
     private Long fileSize;
+    /** An AI build is the lesson's file; cleared when the instructor uploads their own. */
+    private boolean aiAssisted;
 }

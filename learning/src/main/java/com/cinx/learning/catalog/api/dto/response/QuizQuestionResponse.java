@@ -1,6 +1,6 @@
 package com.cinx.learning.catalog.api.dto.response;
 
-import com.cinx.learning.catalog.domain.QuizQuestionType;
+import com.cinx.learning.shared.domain.QuizQuestionType;
 import com.cinx.learning.catalog.domain.ScoringMethod;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -38,11 +38,11 @@ public record QuizQuestionResponse(
      */
     public QuizQuestionResponse withoutAnswerKeys() {
         List<QuizOptionResponse> hidden = options == null ? null
-                : questionType == QuizQuestionType.SHORT_TEXT ? List.of()
+                : questionType.matchesAcceptedTexts() ? List.of()
                 : options.stream()
                         .map(o -> new QuizOptionResponse(o.id(), o.optionText(), null,
-                                questionType == QuizQuestionType.ORDERING ? null : o.optionOrder(),
-                                questionType == QuizQuestionType.MATCHING ? null : o.matchText()))
+                                questionType.orderIsAnswerKey() ? null : o.optionOrder(),
+                                questionType.matchTextIsAnswerKey() ? null : o.matchText()))
                         .toList();
         return new QuizQuestionResponse(id, questionText, questionType, scoringMethod, needSync, hidden, null, null, aiAssisted);
     }

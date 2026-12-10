@@ -102,7 +102,7 @@ example input, not a production seed or runtime source of truth.
 | Permanent course-access grant | learning | reporting if needed |
 | Enrollment and progress | learning | reporting |
 | Feature usage and quota reservation | service executing the feature | reporting via events |
-| Credentials, roles and permissions | auth/Keycloak boundary | all resource services |
+| Credentials, roles and permissions | auth | all resource services |
 
 Rules:
 
@@ -150,7 +150,7 @@ Initial keys:
 | `learning.instructor.bulk-tools` | learning | boolean | Premium bulk authoring/management tools |
 | `learning.instructor.subtitle.minutes` | learning | quota | AI subtitle processing minutes per declared period |
 | `recommendation.agent.advanced` | recommendation | boolean | Advanced learning assistant |
-| `recommendation.agent.requests` | recommendation | quota | Number of agent requests in a quota period |
+| `assistant.credits` | assistant | quota | CozX credits (1 credit = 1,000 weighted tokens): one pool spent by every assistant use, learning or Studio |
 | `recommendation.instructor.authoring.requests` | recommendation | quota | Instructor authoring-assistant requests per period |
 
 Feature keys:
@@ -560,6 +560,12 @@ entitlement row and affected pointer, increments `entitlement_version` and
 writes an outbox snapshot; it does not depend on a user request arriving at the
 boundary.
 
+A migration that changes what a plan version grants (a new feature or quota) writes no snapshot by itself. On start,
+`EntitlementCatalogRepublisher` compares each plan version's grants with the fingerprint stored in
+`commerce_plan_entitlement_fingerprint` when its subscribers were last sent them; on a difference it raises every current
+subscription's version on that plan version and writes their snapshots to the outbox. Those rows wait there while
+`cinx.entitlement.publication-enabled` is off.
+
 `active_command_id` is the per-subject/slot subscription-operation lock.
 Starting checkout/change locks the pointer, installs one non-terminal command and
 rejects another command with a different idempotency key until the first is
@@ -576,8 +582,8 @@ creating provider state and again before a signed webhook/reconciliation
 activates access, because a role can be revoked while the SPA is on Stripe
 Checkout. A stale projection keeps the command `PENDING` for authenticated
 reconciliation; it never activates an instructor plan fail-open.
-Reconciliation uses service JWT permission `auth.internal.authorization-state.read`
-against `GET /internal/identity/accounts/{userId}/authorization-state`.
+Commerce has no synchronous read of auth; the projection catches up only from
+the next `auth.authorization.changed` event.
 
 ## 6. Separate billing status from access status
 
@@ -787,7 +793,7 @@ use `ApiResponse<T>`/`PaginatedApiResponse<T>`; errors use
 | `POST /api/v1/orders/{orderId}/payments` | `commerce.order.create.self`, order owner | Issues a Stripe, MoMo or VNPay payment link for a pending order |
 | `POST /api/v1/billing/webhooks/{provider}` | verified provider signature | Billing callback |
 | `GET /internal/entitlements/users/{userId}` | service JWT, target audience and permission | Projection reconciliation |
-| `GET /api/v1/assistant/usage` | assistant user API | Authoritative AI credit usage (`recommendation.agent.requests`, unit CREDIT) |
+| `GET /api/v1/assistant/usage` | assistant user API | Authoritative AI credit usage (`assistant.credits`, unit CREDIT) |
 
 The admin surface manages data rather than code constants. Exact OpenAPI paths
 should cover:
@@ -852,13 +858,13 @@ Example entitlement response:
     "learning.subscription-catalog.access": {
       "enabled": true
     },
-    "recommendation.agent.requests": {
-      "limit": 200,
+    "assistant.credits": {
+      "limit": 2000,
       "unlimited": false,
-      "unit": "REQUEST",
+      "unit": "CREDIT",
       "resetPolicy": "SUBSCRIPTION_PERIOD",
       "periodEndsAt": "2026-09-01T00:00:00Z",
-      "usageOwner": "recommendation"
+      "usageOwner": "assistant"
     }
   }
 }
@@ -1022,11 +1028,11 @@ The message carries all standard CINX headers and a full snapshot:
       "effectiveUntil": "2026-09-01T00:00:00Z"
     },
     {
-      "key": "recommendation.agent.requests",
+      "key": "assistant.credits",
       "type": "QUOTA",
-      "limit": 200,
+      "limit": 2000,
       "unlimited": false,
-      "unit": "REQUEST",
+      "unit": "CREDIT",
       "resetPolicy": "CALENDAR_MONTH",
       "periodStart": "2026-08-01T00:00:00Z",
       "periodEnd": "2026-09-01T00:00:00Z",
@@ -1395,7 +1401,7 @@ accurately. It must not reveal another user's subscription.
 - Resolve `offerId` server-side; never trust client amount, currency, Stripe
   Price ID, customer segment, role or feature values.
 - A subscription command, webhook or admin adjustment cannot call auth role
-  grant/revoke APIs or write Keycloak. Instructor-plan eligibility requires a
+  grant/revoke APIs or write auth's tables. Instructor-plan eligibility requires a
   role that already exists through the verified instructor workflow.
 - Recheck eligibility both before provider creation and before activation. A
   stale financial eligibility projection fails closed/pending.
@@ -1506,9 +1512,7 @@ During the current development phase, persistence/messaging changes require
 focused module and producer/consumer unit tests with mocks/fakes plus static
 contract validation. Database, broker, provider and Testcontainers integration
 verification is deferred until project stabilization and must be reported as
-unrun backlog, not silently treated as passed. The current and deferred commands
-are separated in
-[`rollout-verification.md`](../security/rollout-verification.md).
+unrun backlog, not silently treated as passed.
 
 ## 20. Migration and contract impact
 
@@ -1529,7 +1533,7 @@ Likely implementation artifacts:
 - updated internal OpenAPI for entitlement reconciliation;
 - AsyncAPI event plus producer, every consumer, bindings and contract tests;
 - version-controlled feature registry;
-- Keycloak permissions and authorization matrix entries.
+- Auth's role → permission matrix (a new migration) and authorization matrix entries.
 
 The AsyncAPI/OpenAPI operations listed above are now present as repository
 contracts and implementation seams. Any future operation must still be added

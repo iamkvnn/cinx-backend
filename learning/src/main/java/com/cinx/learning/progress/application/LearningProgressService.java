@@ -1,5 +1,7 @@
 package com.cinx.learning.progress.application;
 
+import com.cinx.learning.shared.application.CourseLearnerChanges;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.cinx.learning.progress.domain.CourseProgressAggregate;
 
 import com.cinx.common.exception.BadRequestException;
@@ -29,6 +31,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -52,6 +55,26 @@ public class LearningProgressService implements ILearningProgressService {
     private final CourseProgressCalculator courseProgressCalculator;
 
     private final LearningNotifications notificationPublisher;
+
+    private CourseLearnerChanges learnerChanges = CourseLearnerChanges.NONE;
+    private TransactionOperations transactions = TransactionOperations.withoutTransaction();
+
+    /** Optional, like the hook above: each learner of a recompute commits on its own through it. */
+    @Autowired(required = false)
+    void setTransactions(TransactionOperations transactions) {
+        this.transactions = transactions;
+    }
+
+    /** Optional hook; unit tests and callers without it keep the no-op. */
+    @Autowired(required = false)
+    void setLearnerChanges(CourseLearnerChanges learnerChanges) {
+        this.learnerChanges = learnerChanges;
+    }
+
+    private void tellLearnerChanges(CourseProgress progress) {
+        learnerChanges.progressChanged(progress.getCourseId(), progress.getUserId(), progress.getCompletedItems(),
+                progress.getTotalItems(), progress.getAvgScore());
+    }
 
     @Override
     public List<CourseProgressView> getCourseProgressByCourseIds(String userId, List<String> courseIds) {
@@ -102,6 +125,7 @@ public class LearningProgressService implements ILearningProgressService {
                         .completedItems(0)
                         .build()
         );
+        tellLearnerChanges(courseProgress);
         learningItemProgressRepository.saveAll(lessonIds.stream()
                         .<LearningItemProgress>map(lessonId -> LearningItemProgress.builder()
                         .isCompleted(false)
@@ -185,7 +209,7 @@ public class LearningProgressService implements ILearningProgressService {
         updateLearningItemProgress(userId, itemId, new UpdateLearningItemCommand(true, true, 10.0));
     }
 
-    @Transactional
+    /** Each learner is recomputed and committed on its own, so one failure or a long course never holds one transaction. */
     @Override
     public void recomputeCourseProgress(String courseId) {
         log.info("Recomputing course progress for courseId={}", courseId);
@@ -220,8 +244,10 @@ public class LearningProgressService implements ILearningProgressService {
         // 3. Recompute each user's progress.
         for (String userId : enrolledUserIds) {
             try {
-                recomputeForUser(userId, courseId, currentLessonIds, expectedTotal);
-                learningPathService.refreshPrerequisiteUnlocks(userId, courseId);
+                transactions.executeWithoutResult(status -> {
+                    recomputeForUser(userId, courseId, currentLessonIds, expectedTotal);
+                    learningPathService.refreshPrerequisiteUnlocks(userId, courseId);
+                });
             } catch (Exception ex) {
                 log.error("Failed to recompute progress for userId={} courseId={}", userId, courseId, ex);
                 // Continue with next user — don't fail the entire batch.
@@ -293,6 +319,7 @@ public class LearningProgressService implements ILearningProgressService {
         }
 
         courseProgressRepository.save(courseProgress);
+        tellLearnerChanges(courseProgress);
 
         if (justPassed) {
             publishCourseCompleted(userId, courseId);
@@ -311,6 +338,7 @@ public class LearningProgressService implements ILearningProgressService {
         }
 
         courseProgressRepository.save(course);
+        tellLearnerChanges(course);
         return aggregate;
     }
 

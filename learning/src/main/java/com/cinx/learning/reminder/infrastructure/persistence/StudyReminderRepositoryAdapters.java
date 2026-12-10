@@ -10,8 +10,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 @Component
 @RequiredArgsConstructor
@@ -62,6 +66,22 @@ class StudyReminderLogRepositoryAdapter implements StudyReminderLogRepository {
     @Transactional(readOnly = true)
     public long countByUserIdAndReminderDateBetween(String userId, LocalDate from, LocalDate to) {
         return jpa.countByUserIdAndReminderDateBetween(userId, from, to);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<String> userIdsRemindedOn(Collection<String> userIds, LocalDate reminderDate) {
+        return userIds.isEmpty() ? Set.of() : new HashSet<>(jpa.userIdsRemindedOn(userIds, reminderDate));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, Long> countsByUserIdBetween(Collection<String> userIds, LocalDate from, LocalDate to) {
+        Map<String, Long> counts = new HashMap<>();
+        if (!userIds.isEmpty()) {
+            jpa.countsByUserIdBetween(userIds, from, to).forEach(row -> counts.put((String) row[0], ((Number) row[1]).longValue()));
+        }
+        return counts;
     }
 
     @Override

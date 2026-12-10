@@ -28,7 +28,10 @@ public record UserView(
         String partnershipTerminationReasonDetail,
         Boolean isPartnershipTerminated,
         InstructorApplicationStatus instructorApplicationStatus,
-        Boolean effectsEnabled) {
+        Boolean effectsEnabled,
+        Boolean hasCv,
+        LocalDateTime instructorApplicationSubmittedAt,
+        String instructorApplicationRejectionReason) {
 
     public static UserView of(User user) {
         return new UserView(user.getUserId(), user.getName(), user.getEmail(), user.getGender(),
@@ -36,6 +39,8 @@ public record UserView(
                 user.getPhoneNumber(), user.getBio(), user.getCvUrl(), user.getCreatedAt(), user.getUpdatedAt(),
                 user.getLastAccessAt(), user.getInstructorVerifiedAt(), user.getPartnershipTerminatedAt(),
                 user.getPartnershipTerminationReasonType(), user.getPartnershipTerminationReasonDetail(),
-                user.getIsPartnershipTerminated(), user.getInstructorApplicationStatus(), user.getEffectsEnabled());
+                user.getIsPartnershipTerminated(), user.getInstructorApplicationStatus(), user.getEffectsEnabled(),
+                user.getCvFileKey() != null && !user.getCvFileKey().isBlank(),
+                user.getInstructorApplicationSubmittedAt(), user.getInstructorApplicationRejectionReason());
     }
 }

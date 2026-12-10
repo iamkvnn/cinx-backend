@@ -49,16 +49,12 @@ class IdentityAccountRepositoryAdapterTest {
     }
 
     @Test
-    void aNewAccountIsInserted() {
+    void savingAnAccountThatDoesNotExistFailsInsteadOfInsertingAHalfRow() {
         when(accounts.findById("user-1")).thenReturn(Optional.empty());
-        when(accounts.save(any(IdentityAccountJpaEntity.class))).thenAnswer(call -> call.getArgument(0));
 
-        adapter.save(IdentityAccount.create("user-1", NOW));
-
-        ArgumentCaptor<IdentityAccountJpaEntity> saved = ArgumentCaptor.forClass(IdentityAccountJpaEntity.class);
-        verify(accounts).save(saved.capture());
-        assertThat(saved.getValue().getUserId()).isEqualTo("user-1");
-        assertThat(saved.getValue().getVersion()).isNull();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> adapter.save(IdentityAccount.create("user-1", NOW)))
+                .isInstanceOf(IllegalStateException.class);
+        verify(accounts, never()).save(any());
     }
 
     @Test

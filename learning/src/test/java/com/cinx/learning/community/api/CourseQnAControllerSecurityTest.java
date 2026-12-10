@@ -3,7 +3,8 @@ package com.cinx.learning.community.api;
 import com.cinx.common.exception.ErrorCode;
 import com.cinx.common.exception.ForbiddenException;
 import com.cinx.learning.community.api.mapper.CommunityApiMapper;
-import com.cinx.learning.community.application.ICourseQnAService;
+import com.cinx.learning.community.application.ICourseAnswerService;
+import com.cinx.learning.community.application.ICourseQuestionService;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -37,7 +38,10 @@ class CourseQnAControllerSecurityTest {
     private MockMvc mockMvc;
 
     @MockBean
-    private ICourseQnAService qnaService;
+    private ICourseAnswerService answerService;
+
+    @MockBean
+    private ICourseQuestionService questionService;
 
     @MockBean
     private CommunityApiMapper communityApiMapper;
@@ -47,7 +51,7 @@ class CourseQnAControllerSecurityTest {
         mockMvc.perform(put("/api/v1/community/qna/answers/answer-1/helpful"))
                 .andExpect(status().isUnauthorized());
 
-        verifyNoInteractions(qnaService);
+        verifyNoInteractions(answerService, questionService);
     }
 
     @Test
@@ -56,7 +60,7 @@ class CourseQnAControllerSecurityTest {
                         .with(jwt().jwt(jwt -> jwt.subject("jwt-user"))))
                 .andExpect(status().isOk());
 
-        verify(qnaService).markAnswerHelpful("jwt-user", "answer-1");
+        verify(answerService).markAnswerHelpful("jwt-user", "answer-1");
     }
 
     @Test
@@ -65,12 +69,12 @@ class CourseQnAControllerSecurityTest {
                         .param("courseId", "course-1").param("text", "range(5) thiếu số 5"))
                 .andExpect(status().isUnauthorized());
 
-        verifyNoInteractions(qnaService);
+        verifyNoInteractions(answerService, questionService);
     }
 
     @Test
     void outsiderOfTheCourseGetsForbiddenWithTheEnrollmentCode() throws Exception {
-        when(qnaService.getQuestionsByCourse(eq("course-1"), any(), eq("outsider"), anyInt(), anyInt(), any(), any(), anyBoolean()))
+        when(questionService.getQuestionsByCourse(eq("course-1"), any(), eq("outsider"), anyInt(), anyInt(), any(), any(), anyBoolean()))
                 .thenThrow(new ForbiddenException(ErrorCode.NOT_ENROLLED_IN_COURSE, "Not enrolled in this course"));
 
         mockMvc.perform(get("/api/v1/community/qna/questions").param("courseId", "course-1")

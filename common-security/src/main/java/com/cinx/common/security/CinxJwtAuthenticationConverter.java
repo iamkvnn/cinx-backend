@@ -10,15 +10,14 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * Converts final Keycloak JWTs into CINX authorities.
+ * Converts Cinx access tokens into authorities.
  *
- * <p>The principal is the token's {@code sub} claim. Keycloak realm roles become
- * {@code ROLE_*} authorities and OAuth scopes remain {@code SCOPE_*} authorities.</p>
+ * <p>The principal is the token's {@code sub}. The {@code roles} claim becomes {@code ROLE_*},
+ * {@code entitlements} become {@code PERM_*}, and OAuth scopes remain {@code SCOPE_*}.</p>
  */
 public class CinxJwtAuthenticationConverter implements Converter<Jwt, AbstractAuthenticationToken> {
     private static final Set<String> DEFAULT_CINX_ROLES = Set.of(
@@ -30,46 +29,29 @@ public class CinxJwtAuthenticationConverter implements Converter<Jwt, AbstractAu
     private static final Pattern PERMISSION = Pattern.compile(
             "^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)+$");
 
-    private final String expectedResourceClient;
     private final Set<String> knownRoles;
 
     public CinxJwtAuthenticationConverter() {
-        this("cinx-api", DEFAULT_CINX_ROLES);
+        this(DEFAULT_CINX_ROLES);
     }
 
-    public CinxJwtAuthenticationConverter(String expectedResourceClient) {
-        this(expectedResourceClient, DEFAULT_CINX_ROLES);
-    }
-
-    public CinxJwtAuthenticationConverter(String expectedResourceClient, Set<String> knownRoles) {
-        this.expectedResourceClient = expectedResourceClient;
+    /** An empty role set maps no human roles, as an internal (service-token) chain wants. */
+    public CinxJwtAuthenticationConverter(Set<String> knownRoles) {
         this.knownRoles = Set.copyOf(knownRoles);
     }
 
     @Override
     public AbstractAuthenticationToken convert(Jwt jwt) {
         Set<GrantedAuthority> authorities = new LinkedHashSet<>();
-        addDirectRoles(jwt, authorities);
-        addKeycloakRealmRoles(jwt, authorities);
-        addPermissions(jwt, authorities);
+        addRoles(jwt, authorities);
+        addEntitlements(jwt, authorities);
         addScopes(jwt, authorities);
 
         return new JwtAuthenticationToken(jwt, authorities, jwt.getSubject());
     }
 
-    private void addDirectRoles(Jwt jwt, Set<GrantedAuthority> authorities) {
+    private void addRoles(Jwt jwt, Set<GrantedAuthority> authorities) {
         Object roles = jwt.getClaims().get("roles");
-        if (roles instanceof Collection<?> values) {
-            values.forEach(value -> addRole(String.valueOf(value), authorities));
-        }
-    }
-
-    private void addKeycloakRealmRoles(Jwt jwt, Set<GrantedAuthority> authorities) {
-        Object realmAccess = jwt.getClaims().get("realm_access");
-        if (!(realmAccess instanceof Map<?, ?> access)) {
-            return;
-        }
-        Object roles = access.get("roles");
         if (roles instanceof Collection<?> values) {
             values.forEach(value -> addRole(String.valueOf(value), authorities));
         }
@@ -87,21 +69,9 @@ public class CinxJwtAuthenticationConverter implements Converter<Jwt, AbstractAu
         }
     }
 
-    private void addPermissions(Jwt jwt, Set<GrantedAuthority> authorities) {
-        Object permissions = jwt.getClaims().get("permissions");
-        if (permissions instanceof Collection<?> values) {
-            values.forEach(value -> addPermission(value, authorities));
-            return;
-        }
-        if (expectedResourceClient == null || expectedResourceClient.isBlank()) {
-            return;
-        }
-        Object resourceAccess = jwt.getClaims().get("resource_access");
-        if (!(resourceAccess instanceof Map<?, ?> resources)) {
-            return;
-        }
-        Object expected = resources.get(expectedResourceClient);
-        if (expected instanceof Map<?, ?> access && access.get("roles") instanceof Collection<?> values) {
+    private void addEntitlements(Jwt jwt, Set<GrantedAuthority> authorities) {
+        Object entitlements = jwt.getClaims().get("entitlements");
+        if (entitlements instanceof Collection<?> values) {
             values.forEach(value -> addPermission(value, authorities));
         }
     }

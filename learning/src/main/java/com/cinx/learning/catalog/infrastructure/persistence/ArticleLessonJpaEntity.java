@@ -19,5 +19,7 @@ public class ArticleLessonJpaEntity {
     private String fileName;
     private String fileType;
     private Long fileSize;
+    @Column(nullable = false)
+    private boolean aiAssisted;
 }
 

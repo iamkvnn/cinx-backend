@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -42,8 +43,10 @@ public class WishlistService implements IWishlistService {
     @Override
     @Transactional(readOnly = true)
     public List<WishlistEntryView> findAll(String userId) {
-        return repository.findAllByUserId(userId).stream()
-                .map(item -> entry(item, courses.findById(item.getCourseId())
+        List<WishlistItem> items = repository.findAllByUserId(userId);
+        Map<String, SellableCourseView> found = courses.findAllByIds(items.stream().map(WishlistItem::getCourseId).toList());
+        return items.stream()
+                .map(item -> entry(item, Optional.ofNullable(found.get(item.getCourseId()))
                         .orElseThrow(() -> new NotFoundException("Course projection not found")))).toList();
     }
 

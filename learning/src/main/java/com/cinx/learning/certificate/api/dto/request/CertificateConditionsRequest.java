@@ -10,6 +10,8 @@ public record CertificateConditionsRequest(
         @NotNull @Min(1) @Max(100) Integer minCompletionPercent,
         @NotNull @DecimalMin("0") @DecimalMax("10") Double minQuizScore,
         @NotNull @DecimalMin("0") @DecimalMax("10") Double minAssignmentScore,
+        // optional so older clients keep working; left out, the stored value (or the default 5) stays
+        @DecimalMin("0") @DecimalMax("10") Double minLabScore,
         @NotNull Boolean autoApprove
 ) {
 }

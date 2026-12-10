@@ -54,9 +54,5 @@ public interface ICourseService {
     CourseView rejectCourse(String courseId, RejectCourseCommand request);
     RejectCourseView getRejectReason(String currentUserId, String courseId);
     ReviewNoteView.Rejection getReviewNotes(String currentUserId, String courseId);
-    void updateCourseRating(String courseId, Double rating);
-    void updateCourseRatingStats(String courseId, Double rating, long ratingCount);
-    void increaseEnrollmentCount(String courseId);
-    void replayRecommendationEvents();
 }
 

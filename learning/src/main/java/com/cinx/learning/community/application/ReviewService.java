@@ -33,7 +33,12 @@ import com.cinx.learning.shared.application.LearningAuthorizationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.util.Collection;
@@ -68,6 +73,7 @@ public class ReviewService implements IReviewService {
     private final CourseReviewEvents reviewEventPublisher;
     private final LearningAuthorizationService authorizationService;
     private final IInstructorActivityService activityService;
+    private final PlatformTransactionManager transactionManager;
 
     @Override
     public PageResult<ReviewView> getReviewsByCourseId(String courseId, int page, int size, String sort, String currentUserId, boolean unreplied) {
@@ -137,13 +143,34 @@ public class ReviewService implements IReviewService {
                 .build());
     }
 
+    /**
+     * Recomputes the course's rating once the review's transaction has committed, in a transaction of its own: the
+     * recount sees the committed review, and a failure cannot mark the review's transaction rollback-only.
+     */
     private void updateCourseRatingInCourseService(String courseId) {
-        Double averageRating = reviewRepository.getAverageRatingByCourseId(courseId);
-        Long ratingCount = reviewRepository.countByCourseId(courseId);
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            refreshCourseRating(courseId);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                refreshCourseRating(courseId);
+            }
+        });
+    }
+
+    private void refreshCourseRating(String courseId) {
+        TransactionTemplate fresh = new TransactionTemplate(transactionManager);
+        fresh.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         try {
-            courseService.updateCourseRatingStats(courseId, averageRating, ratingCount == null ? 0L : ratingCount);
+            fresh.executeWithoutResult(status -> {
+                Double averageRating = reviewRepository.getAverageRatingByCourseId(courseId);
+                Long ratingCount = reviewRepository.countByCourseId(courseId);
+                courseService.updateCourseRatingStats(courseId, averageRating, ratingCount == null ? 0L : ratingCount);
+            });
         } catch (Exception e) {
-            // Log issue
+            log.warn("Course rating was not updated courseId={}", courseId, e);
         }
     }
 
@@ -329,25 +356,7 @@ public class ReviewService implements IReviewService {
                 .map(ReviewReaction::getUserId)
                 .forEach(userIds::add);
 
-        userIds.remove(null);
-        if (userIds.isEmpty()) {
-            return Collections.emptyMap();
-        }
-
-        ApiResponse<List<UserSummaryView>> response;
-        try {
-            response = userClient.getUsersByIds(List.copyOf(userIds));
-        } catch (Exception ex) {
-            log.warn("Failed to fetch review user summaries", ex);
-            return Collections.emptyMap();
-        }
-        if (response == null || !response.success() || response.data() == null) {
-            return Collections.emptyMap();
-        }
-
-        return response.data().stream()
-                .filter(user -> user.userId() != null)
-                .collect(Collectors.toMap(UserSummaryView::userId, Function.identity(), (first, second) -> first));
+        return UserSummaryDirectory.bestEffort(userClient, userIds, "review");
     }
 
     private void validateRating(Double rating) {

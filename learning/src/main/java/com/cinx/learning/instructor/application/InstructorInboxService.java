@@ -31,6 +31,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -179,13 +180,16 @@ public class InstructorInboxService implements IInstructorInboxService {
     private List<Group> rejected(List<InstructorCourseLookup.CourseCard> managed, Instant now) {
         Map<String, InstructorCourseLookup.CourseCard> courses = managed.stream()
                 .collect(Collectors.toMap(InstructorCourseLookup.CourseCard::id, Function.identity(), (a, b) -> a));
+        List<InstructorCourseLookup.CourseCard> sentBack = managed.stream()
+                .filter(course -> CoursePublishStatus.REJECTED.name().equals(course.publishStatus()))
+                .toList();
+        List<String> sentBackIds = sentBack.stream().map(InstructorCourseLookup.CourseCard::id).toList();
+        Map<String, Integer> noteCounts = sentBack.isEmpty() ? Map.of() : catalogLookup.sentReviewNoteCounts(sentBackIds);
+        Map<String, LocalDateTime> rejectedTimes = sentBack.isEmpty() ? Map.of() : catalogLookup.lastRejectedAtOfCourses(sentBackIds);
         List<Group> groups = new ArrayList<>();
-        for (InstructorCourseLookup.CourseCard course : managed) {
-            if (!CoursePublishStatus.REJECTED.name().equals(course.publishStatus())) {
-                continue;
-            }
-            long notes = catalogLookup.sentReviewNoteCount(course.id());
-            Instant rejectedAt = catalogLookup.lastRejectedAt(course.id())
+        for (InstructorCourseLookup.CourseCard course : sentBack) {
+            long notes = noteCounts.getOrDefault(course.id(), 0);
+            Instant rejectedAt = Optional.ofNullable(rejectedTimes.get(course.id()))
                     .map(InstructorInboxService::legacy)
                     .orElse(now);
             groups.add(group(InboxKind.COURSE_REJECTED, course.id(), courses, course.id(), course.title(), Math.max(1, notes), 0, 0,

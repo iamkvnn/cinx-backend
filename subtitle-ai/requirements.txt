@@ -1,3 +1,5 @@
+# OpenAI client and JSON helpers shared with recommendation; the path is read from this directory
+../libs/python/cinx_llm
 fastapi
 uvicorn
 pydantic

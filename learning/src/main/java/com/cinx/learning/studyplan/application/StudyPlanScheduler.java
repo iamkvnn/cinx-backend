@@ -67,11 +67,8 @@ public final class StudyPlanScheduler {
         if (type == null) {
             return 10;
         }
-        return switch (type) {
-            case VIDEO, QUIZ -> 10;
-            case ARTICLE -> 8;
-            case ASSIGNMENT -> 30;
-        };
+        // a lab with a draft uses its own estimate (LabLookup); the type's default is the fallback
+        return type.defaultMinutes();
     }
 
     public static Result schedule(Input in) {

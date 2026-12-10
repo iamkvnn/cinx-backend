@@ -31,7 +31,7 @@ class RedisAuthorizationChangeSignalTest {
         signal.onCommitted(new AuthorizationChanged("user-1", IdentityStatus.BANNED, CHANGED));
 
         verify(redis).execute(RedisAuthorizationChangeSignal.SET_IF_NEWER, List.of("authz:changed:user-1"),
-                "BANNED " + CHANGED.toEpochMilli(), String.valueOf(CHANGED.toEpochMilli()), "360");
+                "BANNED " + CHANGED.toEpochMilli(), String.valueOf(CHANGED.toEpochMilli()), "960");
     }
 
     @Test

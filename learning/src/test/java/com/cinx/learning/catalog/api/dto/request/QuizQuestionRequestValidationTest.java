@@ -1,6 +1,6 @@
 package com.cinx.learning.catalog.api.dto.request;
 
-import com.cinx.learning.catalog.domain.QuizQuestionType;
+import com.cinx.learning.shared.domain.QuizQuestionType;
 import com.cinx.learning.catalog.domain.ScoringMethod;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;

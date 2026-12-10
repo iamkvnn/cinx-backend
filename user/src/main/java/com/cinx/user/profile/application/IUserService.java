@@ -1,5 +1,6 @@
 package com.cinx.user.profile.application;
 
+import com.cinx.user.profile.application.query.CvLink;
 import com.cinx.common.paging.PageResult;
 import com.cinx.user.profile.application.command.CreateUserCommand;
 import com.cinx.user.profile.application.command.InstructorApplicationCommand;
@@ -25,13 +26,16 @@ public interface IUserService {
     void rejectInstructor(String id, String reason);
     void terminatePartnership(String id, TerminatePartnershipCommand command);
     UserView applyInstructor(String userId, InstructorApplicationCommand command);
+
+    /** A 10-minute link to the user's CV; not found when none is on file. */
+    CvLink cvLink(String userId);
     UserView updateProfile(String id, UpdateProfileCommand command);
     void updateLastAccess(String userId);
     List<UserView> findByIds(List<String> ids);
     void updatePreferredCategories(String userId, List<String> categoryIds);
     UserView updateEffects(String userId, boolean enabled);
-    UserView onboardProfile(String userId, String keycloakSubject, String email, AccountType accountType, OnboardProfileCommand command);
-    UserView onboardProfile(String userId, String keycloakSubject, String email, AccountType accountType,
+    UserView onboardProfile(String userId, String subject, String email, AccountType accountType, OnboardProfileCommand command);
+    UserView onboardProfile(String userId, String subject, String email, AccountType accountType,
                             OnboardProfileCommand command, String idempotencyKey);
     long countTotalUsers();
     long countUsersBetween(java.time.LocalDateTime start, java.time.LocalDateTime end);

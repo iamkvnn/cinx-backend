@@ -13,5 +13,6 @@ public record FeatureDefinition(
         boolean saleable,
         Set<String> operationBindings) {
 
-    public enum ValueType { BOOLEAN, QUOTA }
+    /** LIMIT is a numeric cap that is not metered (e.g. people at once): a limit or unlimited, no unit or reset. */
+    public enum ValueType { BOOLEAN, QUOTA, LIMIT }
 }

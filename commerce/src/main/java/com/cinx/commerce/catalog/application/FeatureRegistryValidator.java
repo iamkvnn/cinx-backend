@@ -11,9 +11,9 @@ import java.util.regex.Pattern;
 /** Semantic checks that cannot be expressed by the registry JSON schema. */
 public final class FeatureRegistryValidator {
     private static final Pattern KEY = Pattern.compile("^[a-z][a-z0-9-]*(?:\\.[a-z0-9-]+)+$");
-    private static final Set<String> OWNERS = Set.of("learning", "recommendation", "notification", "reporting", "assistant");
+    private static final Set<String> OWNERS = Set.of("learning", "recommendation", "notification", "reporting", "assistant", "campus");
     private static final Set<String> UNITS = Set.of("REQUEST", "MINUTE", "CREDIT");
-    private static final Set<String> RESET_POLICIES = Set.of("CALENDAR_MONTH", "SUBSCRIPTION_PERIOD");
+    private static final Set<String> RESET_POLICIES = Set.of("CALENDAR_DAY", "CALENDAR_MONTH", "SUBSCRIPTION_PERIOD");
 
     private FeatureRegistryValidator() {
     }
@@ -33,9 +33,9 @@ public final class FeatureRegistryValidator {
             require(definition.valueType() != null, "feature value type is required: " + definition.key());
             var resets = definition.resetPolicies() == null ? java.util.Set.<String>of() : definition.resetPolicies();
             var bindings = definition.operationBindings() == null ? java.util.Set.<String>of() : definition.operationBindings();
-            if (definition.valueType() == FeatureDefinition.ValueType.BOOLEAN) {
+            if (definition.valueType() != FeatureDefinition.ValueType.QUOTA) {
                 require(definition.unit() == null && resets.isEmpty(),
-                        "boolean feature cannot define quota metadata: " + definition.key());
+                        "boolean or limit feature cannot define quota metadata: " + definition.key());
             } else {
                 require(definition.unit() != null && !resets.isEmpty(),
                         "quota feature requires unit and reset policy: " + definition.key());

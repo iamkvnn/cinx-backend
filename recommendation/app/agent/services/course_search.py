@@ -1,4 +1,8 @@
+import hashlib
 import json
+import threading
+import time
+from collections import OrderedDict
 from dataclasses import asdict, replace
 from typing import Any
 
@@ -22,6 +26,34 @@ RERANK_POOL = 15
 # the catalog page shows up to 24; the assistant asks for its default of 5
 MAX_RESULTS = 24
 RANKER_VERSION = "hybrid-search-v1"
+RERANK_CACHE_SIZE = 256
+
+_rerank_cache: OrderedDict[str, tuple[float, dict]] = OrderedDict()
+_rerank_cache_lock = threading.Lock()
+
+
+def _cached_rerank(prompt: str) -> dict | None:
+    """A recent model answer to this exact rerank prompt; the key is a hash, so no query text is kept."""
+    key = hashlib.sha256(prompt.encode("utf-8")).hexdigest()
+    with _rerank_cache_lock:
+        entry = _rerank_cache.get(key)
+        if entry is None or entry[0] < time.monotonic():
+            _rerank_cache.pop(key, None)
+            return None
+        _rerank_cache.move_to_end(key)
+        return entry[1]
+
+
+def _store_rerank(prompt: str, parsed: dict) -> None:
+    ttl = settings.AGENT_SEARCH_RERANK_CACHE_SECONDS
+    if ttl <= 0:
+        return
+    key = hashlib.sha256(prompt.encode("utf-8")).hexdigest()
+    with _rerank_cache_lock:
+        _rerank_cache[key] = (time.monotonic() + ttl, parsed)
+        _rerank_cache.move_to_end(key)
+        while len(_rerank_cache) > RERANK_CACHE_SIZE:
+            _rerank_cache.popitem(last=False)
 
 
 class CourseSearchService:
@@ -156,15 +188,18 @@ Extracted filters:
 Candidates:
 {json.dumps(prompt_candidates, ensure_ascii=False)}
 """
-        try:
-            parsed = self.llm.generate_json_required(
-                prompt,
-                system="You rerank course search candidates. Return strict JSON only.",
-                temperature=0.0,
-                label="course_search_rerank",
-            )
-        except Exception:
-            return results
+        parsed = _cached_rerank(prompt)
+        if parsed is None:
+            try:
+                parsed = self.llm.generate_json_required(
+                    prompt,
+                    system="You rerank course search candidates. Return strict JSON only.",
+                    temperature=0.0,
+                    label="course_search_rerank",
+                )
+            except Exception:
+                return results
+            _store_rerank(prompt, parsed)
 
         selected_ids = parsed.get("courseIds", parsed.get("course_ids"))
         if not isinstance(selected_ids, list):

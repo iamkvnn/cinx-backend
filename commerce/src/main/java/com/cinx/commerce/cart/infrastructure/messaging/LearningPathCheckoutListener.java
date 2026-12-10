@@ -7,9 +7,9 @@ import com.cinx.commerce.shared.infrastructure.messaging.InboxMessage;
 import com.cinx.commerce.shared.infrastructure.messaging.InboxMessageRepository;
 import com.cinx.commerce.catalog.application.SellableCourses;
 import com.cinx.common.exception.BadRequestException;
+import com.cinx.common.messaging.InboxGuard;
 import lombok.RequiredArgsConstructor;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
@@ -24,12 +24,10 @@ public class LearningPathCheckoutListener {
     @RabbitListener(queues = "commerce.learning-path-checkout")
     @Transactional
     public void consume(LearningPathCheckoutRequested event) {
-        try {
-            inboxRepository.saveAndFlush(InboxMessage.builder()
-                    .eventId(event.eventId())
-                    .processedAt(LocalDateTime.now())
-                    .build());
-        } catch (DataIntegrityViolationException duplicate) {
+        if (!InboxGuard.claim(() -> inboxRepository.saveAndFlush(InboxMessage.builder()
+                .eventId(event.eventId())
+                .processedAt(LocalDateTime.now())
+                .build()))) {
             return;
         }
         courses.findSellable(event.courseId())

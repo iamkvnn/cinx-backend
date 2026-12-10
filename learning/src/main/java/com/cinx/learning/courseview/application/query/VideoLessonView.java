@@ -13,6 +13,7 @@ public record VideoLessonView (
         Integer questionCount,
         Boolean hasSubtitles,
         Integer subtitleCount,
-        List<SubtitleTrackView> subtitles
+        List<SubtitleTrackView> subtitles,
+        Boolean aiAssisted
 ) {
 }

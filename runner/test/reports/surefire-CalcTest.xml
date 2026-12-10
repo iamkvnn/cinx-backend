@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://maven.apache.org/surefire/maven-surefire-plugin/xsd/surefire-test-report.xsd" version="3.0.2" name="lab.CalcTest" time="0.038" tests="7" errors="1" skipped="1" failures="1" flakes="0">
+  <properties/>
+  <testcase name="errors" classname="lab.CalcTest" time="0.01">
+    <error message="boom" type="java.lang.IllegalStateException"><![CDATA[java.lang.IllegalStateException: boom
+	at lab.CalcTest.errors(CalcTest.java:11)
+	at org.junit.platform.engine.Frame(Frame.java:1)
+]]></error>
+  </testcase>
+  <testcase name="adds" classname="lab.CalcTest" time="0.002"/>
+  <testcase name="fails" classname="lab.CalcTest" time="0.002">
+    <failure message="sum &lt;wrong&gt; &amp; off ==&gt; expected: &lt;6&gt; but was: &lt;5&gt;" type="org.opentest4j.AssertionFailedError"><![CDATA[org.opentest4j.AssertionFailedError: sum <wrong> & off ==> expected: <6> but was: <5>
+	at org.junit.platform.engine.Frame(Frame.java:1)
+	at lab.CalcTest.fails(CalcTest.java:10)
+	at org.junit.platform.engine.Frame(Frame.java:1)
+]]></failure>
+  </testcase>
+  <testcase name="later" classname="lab.CalcTest" time="0.0">
+    <skipped message="later"/>
+  </testcase>
+  <testcase name="param(int)[1]" classname="lab.CalcTest" time="0.002"/>
+  <testcase name="param(int)[2]" classname="lab.CalcTest" time="0.001"/>
+  <testcase name="nested" classname="lab.CalcTest$Inner" time="0.0"/>
+</testsuite>

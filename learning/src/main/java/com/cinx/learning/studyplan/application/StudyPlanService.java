@@ -15,6 +15,7 @@ import com.cinx.common.exception.ErrorCode;
 import com.cinx.common.exception.NotFoundException;
 import com.cinx.learning.catalog.application.CurriculumLookup;
 import com.cinx.learning.catalog.application.query.SectionPlace;
+import com.cinx.learning.lab.application.LabLookup;
 import com.cinx.learning.shared.domain.LessonType;
 import com.cinx.learning.catalog.application.query.CourseInfo;
 import com.cinx.learning.catalog.application.query.CourseImageInfo;
@@ -71,6 +72,7 @@ public class StudyPlanService implements IStudyPlanService {
     private final StudyPlanRepository planRepository;
     private final CurriculumLookup curriculum;
     private final NextLessonResolver nextLessonResolver;
+    private final LabLookup labLookup;
     private final Clock clock;
 
     /** Everything a plan's source resolves to: its lessons in learning order, with progress and course facts. */
@@ -301,6 +303,9 @@ public class StudyPlanService implements IStudyPlanService {
                 : catalogLookup.videoLessons(videoIds).stream()
                         .filter(video -> video.getDuration() != null)
                         .collect(Collectors.toMap(VideoLessonInfo::getLessonId, VideoLessonInfo::getDuration, (a, b) -> a));
+        List<String> labIds = lessons.stream().filter(lesson -> lesson.getLessonType() == LessonType.LAB)
+                .map(LessonInfo::getStableId).toList();
+        Map<String, Integer> labMinutes = labIds.isEmpty() ? Map.of() : labLookup.estimatedMinutes(labIds);
 
         List<Unit> units = new ArrayList<>();
         Set<String> seen = new HashSet<>();
@@ -311,7 +316,8 @@ public class StudyPlanService implements IStudyPlanService {
             }
             units.add(new Unit(pair[0], lesson.getStableId(), lesson.getTitle(),
                     places.get(lesson.getSectionId()) == null ? null : places.get(lesson.getSectionId()).title(), lesson.getLessonType(),
-                    StudyPlanScheduler.estimateMinutes(lesson.getLessonType(), videoSeconds.get(lesson.getStableId()))));
+                    labMinutes.containsKey(lesson.getStableId()) ? labMinutes.get(lesson.getStableId())
+                            : StudyPlanScheduler.estimateMinutes(lesson.getLessonType(), videoSeconds.get(lesson.getStableId()))));
         }
 
         List<LearningItemProgressInfo> progress = units.isEmpty() ? List.of()

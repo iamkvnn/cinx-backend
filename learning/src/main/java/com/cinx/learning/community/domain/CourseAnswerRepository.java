@@ -1,5 +1,6 @@
 package com.cinx.learning.community.domain;
 
+import java.util.Map;
 import com.cinx.common.paging.PageQuery;
 import com.cinx.common.paging.PageResult;
 import java.time.LocalDateTime;
@@ -17,11 +18,20 @@ public interface CourseAnswerRepository {
 
     List<CourseAnswer> findByParentAnswerId(String parentAnswerId);
 
+    /** The direct replies of several answers in one query. */
+    List<CourseAnswer> findByParentAnswerIdIn(Collection<String> parentAnswerIds);
+
     void deleteByIdIn(Collection<String> answerIds);
 
     int countByQuestionId(String questionId);
 
     int countByParentAnswerId(String parentAnswerId);
+
+    /** Answers per question, for the questions that have any. */
+    Map<String, Integer> countByQuestionIdIn(Collection<String> questionIds);
+
+    /** Replies per answer, for the answers that have any. */
+    Map<String, Integer> countByParentAnswerIdIn(Collection<String> parentAnswerIds);
 
     Long countAnswersByCourseIdBetween(String courseId, LocalDateTime start, LocalDateTime end);
 

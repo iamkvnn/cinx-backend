@@ -9,5 +9,12 @@ public interface IVideoService {
         VideoLessonView getReadableVideoByLessonId(String currentUserId, String courseId, String lessonId);
         void createVideo(String currentUserId, String courseId, String lessonId, CreateVideoLessonCommand request);
         void updateVideo(String currentUserId, String courseId, String lessonId, UpdateVideoLessonCommand request);
-}
 
+        /**
+         * Makes an AI build's video the lesson's video and labels the lesson AI-assisted, creating the video when it has none.
+         * Starts no automatic subtitle job: the build brings its own subtitles. The caller has checked that the user may
+         * edit the lesson. A lesson that already has a video keeps it unless {@code replace}.
+         */
+        void attachAiVideo(String lessonId, String fileKey, String fileName, String fileType, Long fileSize,
+                           Integer durationSeconds, boolean replace);
+}

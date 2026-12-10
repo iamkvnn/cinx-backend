@@ -1,10 +1,8 @@
 package com.cinx.learning.instructor.application;
 
-import com.cinx.learning.engagement.application.EngagementLookup;
 
 import com.cinx.learning.community.application.CommunityLookup;
 
-import com.cinx.learning.certificate.application.CertificateLookup;
 
 import com.cinx.learning.assessment.application.AssessmentLookup;
 
@@ -44,9 +42,6 @@ import com.cinx.learning.instructor.application.query.InboxView;
 import com.cinx.learning.instructor.application.query.InstructorCourseRow;
 import com.cinx.learning.instructor.application.query.LessonReachView;
 import com.cinx.learning.instructor.application.query.QuizSummary;
-import com.cinx.learning.certificate.application.query.CertificateRequestInfo;
-import com.cinx.learning.enrollment.application.query.CourseEntitlementInfo;
-import com.cinx.learning.progress.application.query.CourseProgressInfo;
 import com.cinx.learning.assessment.application.query.QuizSessionInfo;
 import com.cinx.learning.shared.application.LearningAuthorizationService;
 import lombok.RequiredArgsConstructor;
@@ -58,6 +53,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /** Reads behind the instructor's course pages; the list is not transactional because the inbox sources fail on their own. */
@@ -68,9 +64,8 @@ public class InstructorCourseService implements IInstructorCourseService {
     private static final int NAME_BATCH = 100;
     private static final int INACTIVE_DAYS = 14;
     private static final int DESCRIPTION_LENGTH = 200;
-    private final EngagementLookup engagementLookup;
+    private static final int NAME_FRESH_DAYS = 1;
     private final CommunityLookup communityLookup;
-    private final CertificateLookup certificateLookup;
     private final CatalogLookup catalogLookup;
     private final EnrollmentAccess enrollmentAccess;
     private final ProgressLookup progressLookup;
@@ -82,6 +77,7 @@ public class InstructorCourseService implements IInstructorCourseService {
     private final LearningAuthorizationService authorizationService;
     private final InstructorDirectory userService;
     private final Clock clock;
+    private final CourseLearnerRows learnerRows;
 
     // ---- the list and one row ------------------------------------------------------------------------------
 
@@ -97,11 +93,12 @@ public class InstructorCourseService implements IInstructorCourseService {
                 .filter(c -> query.roles() == null || query.roles().isEmpty() || query.roles().contains(roles.get(c.getId())))
                 .filter(c -> query.categoryId() == null || query.categoryId().equals(c.getCategoryId()))
                 .toList();
-        List<InstructorCourseRow> rows = rows(userId, matching, roles, inboxService.inbox(userId, null, null, null));
-        List<InstructorCourseRow> sorted = rows.stream().sorted(courseOrder(query.sort(), query.ascending())).toList();
+        // order and page the courses by their cheap keys first, so the heavy row lookups run for one page only
+        Workload load = workload(matching.stream().map(CourseInfo::getId).toList(), inboxService.inbox(userId, null, null, null));
+        List<CourseInfo> sorted = matching.stream().sorted(courseOrder(query.sort(), query.ascending(), roles, load)).toList();
         int from = Math.min((query.page() - 1) * query.size(), sorted.size());
         int to = Math.min(from + query.size(), sorted.size());
-        return new PageResult<>(sorted.subList(from, to), query.page(), query.size(), sorted.size());
+        return new PageResult<>(rows(userId, sorted.subList(from, to), roles, load), query.page(), query.size(), sorted.size());
     }
 
     @Override
@@ -111,7 +108,7 @@ public class InstructorCourseService implements IInstructorCourseService {
                 .orElseThrow(() -> new NotFoundException("CourseInfo not found with id: " + courseId));
         Map<String, CourseMembershipRole> roles = roles(userId, List.of(course));
         InboxView inbox = roles.get(courseId) == CourseMembershipRole.EDITOR ? null : inboxService.inbox(userId, courseId, null, null);
-        return rows(userId, List.of(course), roles, inbox).get(0);
+        return rows(userId, List.of(course), roles, workload(List.of(courseId), inbox)).get(0);
     }
 
     /** The viewer's role per course: the active membership, else OWNER for the primary instructor (pre-V10 rows). */
@@ -124,12 +121,19 @@ public class InstructorCourseService implements IInstructorCourseService {
         return result;
     }
 
-    private List<InstructorCourseRow> rows(String userId, List<CourseInfo> courses, Map<String, CourseMembershipRole> roles, InboxView inbox) {
-        if (courses.isEmpty()) {
-            return List.of();
+    /** The learner count and the waiting and overdue work per course: what the list sorts on besides title and date. */
+    private record Workload(Map<String, Long> learners, Map<String, long[]> work) {
+        long learnersOf(String courseId) {
+            return learners.getOrDefault(courseId, 0L);
         }
-        List<String> ids = courses.stream().map(CourseInfo::getId).toList();
-        Map<String, Long> learners = enrollmentAccess.countPerCourse(ids).stream()
+
+        long[] workOf(String courseId) {
+            return work.getOrDefault(courseId, new long[2]);
+        }
+    }
+
+    private Workload workload(List<String> ids, InboxView inbox) {
+        Map<String, Long> learners = ids.isEmpty() ? Map.of() : enrollmentAccess.countPerCourse(ids).stream()
                 .collect(Collectors.toMap(EnrollmentAccess.CourseCount::courseId, EnrollmentAccess.CourseCount::total));
         Map<String, long[]> work = new HashMap<>();
         if (inbox != null) {
@@ -141,22 +145,37 @@ public class InstructorCourseService implements IInstructorCourseService {
                 }
             });
         }
+        return new Workload(learners, work);
+    }
+
+    private List<InstructorCourseRow> rows(String userId, List<CourseInfo> courses, Map<String, CourseMembershipRole> roles, Workload load) {
+        if (courses.isEmpty()) {
+            return List.of();
+        }
+        List<String> ids = courses.stream().map(CourseInfo::getId).toList();
         Map<String, String> ownerNames = names(courses.stream().map(CourseInfo::getInstructorId)
                 .filter(owner -> !Objects.equals(owner, userId)).distinct().toList());
         Map<String, String> categoryNames = catalogLookup.categoryNames(courses.stream().map(CourseInfo::getCategoryId)
                 .filter(Objects::nonNull).distinct().toList());
+        // drafts, lessons and note counts of every row come from four queries, not three per course
+        Map<String, CourseDraftInfo> drafts = catalogLookup.draftsOfCourses(ids);
+        Map<String, List<LessonInfo>> draftLessons = catalogLookup.draftLessonsOfDrafts(
+                drafts.values().stream().map(CourseDraftInfo::getId).toList());
+        Map<String, List<LessonInfo>> publishedLessons = catalogLookup.publishedLessonsOfCourses(
+                ids.stream().filter(id -> !drafts.containsKey(id)).toList());
+        Map<String, Integer> sentNotes = catalogLookup.sentReviewNoteCounts(courses.stream()
+                .filter(c -> CourseLifecycle.of(c.getStatus(), c.getPublishStatus()) == CourseLifecycle.NEEDS_FIX)
+                .map(CourseInfo::getId).toList());
         return courses.stream().map(course -> {
             CourseMembershipRole role = roles.get(course.getId());
             boolean editor = role == CourseMembershipRole.EDITOR;
             CourseLifecycle lifecycle = CourseLifecycle.of(course.getStatus(), course.getPublishStatus());
-            Optional<CourseDraftInfo> draft = catalogLookup.draftOfCourse(course.getId());
-            List<LessonInfo> lessons = draft.map(d -> catalogLookup.draftLessons(d.getId()))
-                    .orElseGet(() -> catalogLookup.publishedLessons(course.getId()));
+            Optional<CourseDraftInfo> draft = Optional.ofNullable(drafts.get(course.getId()));
+            List<LessonInfo> lessons = draft.map(d -> draftLessons.getOrDefault(d.getId(), List.of()))
+                    .orElseGet(() -> publishedLessons.getOrDefault(course.getId(), List.of()));
             long duration = Optional.ofNullable(draft.map(CourseDraftInfo::getDuration).orElse(course.getDuration())).orElse(0L);
-            long[] w = work.getOrDefault(course.getId(), new long[2]);
-            int notes = lifecycle == CourseLifecycle.NEEDS_FIX
-                    ? catalogLookup.sentReviewNoteCount(course.getId())
-                    : 0;
+            long[] w = load.workOf(course.getId());
+            int notes = sentNotes.getOrDefault(course.getId(), 0);
             return new InstructorCourseRow(
                     course.getId(),
                     course.getTitle(),
@@ -176,7 +195,7 @@ public class InstructorCourseService implements IInstructorCourseService {
                     course.getArchivedAt(),
                     course.getUpdatedAt(),
                     lifecycleDate(course, lifecycle),
-                    editor ? null : learners.getOrDefault(course.getId(), 0L),
+                    editor ? null : load.learnersOf(course.getId()),
                     editor ? null : w[0],
                     editor ? null : w[1],
                     notes,
@@ -196,111 +215,70 @@ public class InstructorCourseService implements IInstructorCourseService {
         };
     }
 
-    private static Comparator<InstructorCourseRow> courseOrder(CourseSort sort, boolean ascending) {
-        Comparator<InstructorCourseRow> order = switch (sort == null ? CourseSort.DATE : sort) {
-            case DATE -> Comparator.comparing(InstructorCourseRow::lifecycleDate, Comparator.nullsFirst(Comparator.naturalOrder()));
-            case LEARNERS -> Comparator.comparing(r -> r.learners() == null ? -1L : r.learners());
-            case WAITING -> Comparator.comparing(r -> r.waiting() == null ? -1L : r.waiting());
-            case TITLE -> Comparator.comparing(r -> fold(r.title()));
+    private static Comparator<CourseInfo> courseOrder(CourseSort sort, boolean ascending,
+                                                      Map<String, CourseMembershipRole> roles, Workload load) {
+        // an editor sees neither learners nor waiting work, so those rows sort as -1
+        Predicate<CourseInfo> editor = c -> roles.get(c.getId()) == CourseMembershipRole.EDITOR;
+        Function<CourseInfo, LocalDateTime> date = c -> lifecycleDate(c, CourseLifecycle.of(c.getStatus(), c.getPublishStatus()));
+        Comparator<CourseInfo> order = switch (sort == null ? CourseSort.DATE : sort) {
+            case DATE -> Comparator.comparing(date, Comparator.nullsFirst(Comparator.naturalOrder()));
+            case LEARNERS -> Comparator.comparing(c -> editor.test(c) ? -1L : load.learnersOf(c.getId()));
+            case WAITING -> Comparator.comparing(c -> editor.test(c) ? -1L : load.workOf(c.getId())[0]);
+            case TITLE -> Comparator.comparing(c -> fold(c.getTitle()));
         };
         // descending by default; for dates the nulls ("—" on old courses) then sort last either way
-        Comparator<InstructorCourseRow> directed = ascending ? order : order.reversed();
+        Comparator<CourseInfo> directed = ascending ? order : order.reversed();
         return sort == null || sort == CourseSort.DATE
-                ? Comparator.<InstructorCourseRow, Boolean>comparing(r -> r.lifecycleDate() == null).thenComparing(directed)
+                ? Comparator.<CourseInfo, Boolean>comparing(c -> date.apply(c) == null).thenComparing(directed)
                 : directed;
     }
 
     // ---- learners ------------------------------------------------------------------------------------------
 
+    /**
+     * One page of the course's learners, filtered, sorted and counted by the read model. Names belong to the user
+     * service: a search first fills the names never read, and the page shown refreshes those older than a day.
+     */
     @Override
-    @Transactional(readOnly = true)
     public CourseLearnersView learners(String userId, String courseId, LearnerQuery query) {
         authorizationService.requireCourseInstructor(userId, courseId);
         requirePage(query.page(), query.size());
         LocalDateTime now = LocalDateTime.now(clock);
         LocalDateTime inactiveBefore = now.minusDays(INACTIVE_DAYS);
 
-        List<CourseEntitlementInfo> entitlements = enrollmentAccess.entitlementsOfCourse(courseId);
-        Map<String, CourseProgressInfo> progress = progressLookup.courseProgressOfCourse(courseId).stream()
-                .collect(Collectors.toMap(CourseProgressInfo::getUserId, Function.identity(), (a, b) -> a));
-        Map<String, EngagementLookup.LearnerActivity> activity = engagementLookup.activityPerLearner(courseId).stream()
-                .collect(Collectors.toMap(EngagementLookup.LearnerActivity::getUserId, Function.identity()));
-        Map<String, CertificateRequestInfo> certificates = certificateLookup.requestsOfCourse(courseId).stream()
-                .collect(Collectors.toMap(CertificateRequestInfo::getUserId, Function.identity(),
-                        (a, b) -> Comparator.comparing(CertificateRequestInfo::getRequestedAt, Comparator.nullsFirst(Comparator.naturalOrder())).compare(a, b) >= 0 ? a : b));
-        Map<String, UserView> people = people(entitlements.stream().map(CourseEntitlementInfo::getUserId).distinct().toList());
-
-        List<CourseLearnersView.Row> rows = entitlements.stream()
-                .collect(Collectors.toMap(CourseEntitlementInfo::getUserId, Function.identity(), (a, b) -> a, LinkedHashMap::new))
-                .values().stream()
-                .map(e -> learnerRow(e, progress.get(e.getUserId()), activity.get(e.getUserId()), certificates.get(e.getUserId()), people.get(e.getUserId())))
-                .toList();
-
-        long completed = rows.stream().filter(InstructorCourseService::isCompleted).count();
-        long inactive = rows.stream().filter(r -> isInactive(r, inactiveBefore)).count();
-        CourseLearnersView.Counts counts = new CourseLearnersView.Counts(rows.size(), rows.size() - completed - inactive, completed, inactive);
-        long newIn30 = rows.stream().filter(r -> r.joinedAt() != null && r.joinedAt().isAfter(now.minusDays(30))).count();
-
         String needle = fold(query.q());
-        List<CourseLearnersView.Row> filtered = rows.stream()
-                .filter(r -> needle.isEmpty() || fold(r.name()).contains(needle))
-                .filter(r -> switch (query.filter() == null ? LearnerFilter.ALL : query.filter()) {
-                    case ALL -> true;
-                    case COMPLETED -> isCompleted(r);
-                    case INACTIVE -> isInactive(r, inactiveBefore);
-                    case ACTIVE -> !isCompleted(r) && !isInactive(r, inactiveBefore);
-                })
-                .sorted(learnerOrder(query.sort(), query.ascending()))
-                .toList();
-        int from = Math.min((query.page() - 1) * query.size(), filtered.size());
-        int to = Math.min(from + query.size(), filtered.size());
-        int totalPages = (int) Math.ceil(filtered.size() / (double) query.size());
-        return new CourseLearnersView(new PaginatedMetadata(query.page(), query.size(), filtered.size(), totalPages),
-                filtered.subList(from, to), counts, newIn30);
+        if (!needle.isEmpty()) {
+            readNames(courseId, learnerRows.userIdsWithoutName(courseId), now);
+        }
+        PageResult<CourseLearnerRows.Stored> found = learnerRows.search(courseId, needle, query.filter(), inactiveBefore,
+                query.sort(), query.ascending(), query.page(), query.size());
+        LocalDateTime staleBefore = now.minusDays(NAME_FRESH_DAYS);
+        Map<String, UserView> fresh = readNames(courseId, found.content().stream()
+                .filter(stored -> stored.nameCheckedAt() == null || stored.nameCheckedAt().isBefore(staleBefore))
+                .map(stored -> stored.row().userId()).toList(), now);
+        List<CourseLearnersView.Row> rows = found.content().stream().map(stored -> {
+            CourseLearnersView.Row row = stored.row();
+            UserView person = fresh.get(row.userId());
+            return person == null ? row : new CourseLearnersView.Row(row.userId(), person.name(), person.avatarUrl(),
+                    row.joinedAt(), row.progressPercent(), row.completedItems(), row.totalItems(), row.avgScore(),
+                    row.lastActivityAt(), row.activeSeconds(), row.certificate(), row.certificateRequestId());
+        }).toList();
+
+        CourseLearnerRows.Totals totals = learnerRows.totals(courseId, inactiveBefore, now.minusDays(30));
+        CourseLearnersView.Counts counts = new CourseLearnersView.Counts(totals.all(),
+                totals.all() - totals.completed() - totals.inactive(), totals.completed(), totals.inactive());
+        return new CourseLearnersView(new PaginatedMetadata(query.page(), query.size(), found.totalElements(), found.totalPages()),
+                rows, counts, totals.joinedAfter());
     }
 
-    private static CourseLearnersView.Row learnerRow(CourseEntitlementInfo entitlement, CourseProgressInfo progress,
-                                                         EngagementLookup.LearnerActivity activity,
-                                                         CertificateRequestInfo certificate, UserView person) {
-        int total = progress == null || progress.getTotalItems() == null ? 0 : progress.getTotalItems();
-        int done = progress == null || progress.getCompletedItems() == null ? 0 : progress.getCompletedItems();
-        CourseLearnersView.CertificateState state = certificate == null ? CourseLearnersView.CertificateState.NONE
-                : switch (certificate.getStatus()) {
-                    case PENDING -> CourseLearnersView.CertificateState.PENDING;
-                    case APPROVED -> CourseLearnersView.CertificateState.ISSUED;
-                    default -> CourseLearnersView.CertificateState.REJECTED;
-                };
-        return new CourseLearnersView.Row(
-                entitlement.getUserId(),
-                person == null ? null : person.name(),
-                person == null ? null : person.avatarUrl(),
-                entitlement.getGrantedAt(),
-                total == 0 ? 0 : (int) Math.round(done * 100.0 / total),
-                done,
-                total,
-                progress == null ? null : progress.getAvgScore(),
-                activity == null ? null : activity.getLastActivityAt(),
-                activity == null || activity.getActiveSeconds() == null ? 0 : activity.getActiveSeconds(),
-                state,
-                certificate == null ? null : certificate.getId());
-    }
-
-    private static boolean isCompleted(CourseLearnersView.Row row) {
-        return row.totalItems() > 0 && row.completedItems() >= row.totalItems();
-    }
-
-    private static boolean isInactive(CourseLearnersView.Row row, LocalDateTime before) {
-        return !isCompleted(row) && (row.lastActivityAt() == null || row.lastActivityAt().isBefore(before));
-    }
-
-    private static Comparator<CourseLearnersView.Row> learnerOrder(LearnerSort sort, boolean ascending) {
-        Comparator<CourseLearnersView.Row> order = switch (sort == null ? LearnerSort.JOINED : sort) {
-            case JOINED -> Comparator.comparing(CourseLearnersView.Row::joinedAt, Comparator.nullsFirst(Comparator.naturalOrder()));
-            case PROGRESS -> Comparator.comparingInt(CourseLearnersView.Row::progressPercent);
-            case LAST_ACTIVITY -> Comparator.comparing(CourseLearnersView.Row::lastActivityAt, Comparator.nullsFirst(Comparator.naturalOrder()));
-            case SCORE -> Comparator.comparing(CourseLearnersView.Row::avgScore, Comparator.nullsFirst(Comparator.naturalOrder()));
-        };
-        return ascending ? order : order.reversed();
+    /** Reads these learners from the user service and stores what came back; an id it did not answer stays unread. */
+    private Map<String, UserView> readNames(String courseId, List<String> userIds, LocalDateTime now) {
+        if (userIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, UserView> people = people(userIds);
+        people.forEach((id, person) -> learnerRows.name(courseId, id, person.name(), fold(person.name()), person.avatarUrl(), now));
+        return people;
     }
 
     // ---- lesson reach --------------------------------------------------------------------------------------

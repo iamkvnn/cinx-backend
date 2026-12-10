@@ -1,0 +1,35 @@
+{
+  "source": "Wikimedia Commons; each file is checked to be CC0 or public domain when downloaded",
+  "videos": [
+    {"title": "File:GeoGebra_tutorial_-_Expand_polynomial.webm", "duration": 61},
+    {"title": "File:GeoGebra_tutorial_-_Factor_polynomial.webm", "duration": 40},
+    {"title": "File:GeoGebra_tutorial_-_Draw_incircle_of_a_triangle.webm", "duration": 119},
+    {"title": "File:GeoGebra_tutorial_-_Draw_excircle_of_a_triangle.webm", "duration": 137},
+    {"title": "File:GeoGebra_tutorial_-_Compute_inverse_of_a_matrix.webm", "duration": 79},
+    {"title": "File:GeoGebra_tutorial_-_Operations_with_matrices.webm", "duration": 75},
+    {"title": "File:GeoGebra_tutorial_-_Graph_of_an_hyperbola_with_sliders.webm", "duration": 52},
+    {"title": "File:Geogebra_Tutorial_-_Transformations_of_the_trigonometric_function_sin.webm", "duration": 43}
+  ],
+  "images": [
+    {"title": "File:Backlit Laptop Keyboard.jpg", "tags": ["web", "mobile"]},
+    {"title": "File:Dual touch screen laptop.jpg", "tags": ["web", "mobile"]},
+    {"title": "File:Laptop image.jpg", "tags": ["web", "data"]},
+    {"title": "File:Computer programming class.jpg", "tags": ["web", "data", "skills"]},
+    {"title": "File:Pexels-luis-gomes-546819.jpg", "tags": ["web", "data"]},
+    {"title": "File:Black Computer keyboard.jpg", "tags": ["web", "mobile"]},
+    {"title": "File:Computer keyboard rainbow.jpg", "tags": ["design", "web"]},
+    {"title": "File:Keyboard Close Up.jpg", "tags": ["data", "business"]},
+    {"title": "File:Classroom at the Maihaugen Open Air Museum Lillehammer Norway.jpg", "tags": ["language", "skills"]},
+    {"title": "File:Camera keys notebook coffee (Unsplash).jpg", "tags": ["design", "marketing"]},
+    {"title": "File:Blue condenser microphone (Unsplash).jpg", "tags": ["marketing", "language", "skills"]},
+    {"title": "File:Drift Ghost XL Pro Action Camera.jpg", "tags": ["design", "marketing"]},
+    {"title": "File:Ovation guitar detail.JPG", "tags": ["design", "skills"]},
+    {"title": "File:Hong Kong skyscrapers in a night of typhoon.jpg", "tags": ["business", "marketing"]},
+    {"title": "File:Price Building illuminated at night in Quebec City.jpg", "tags": ["business"]},
+    {"title": "File:Gare fluviale de Québec, Quebec city, Canada.jpg", "tags": ["language", "business"]},
+    {"title": "File:Coffee in Bangalore.jpg", "tags": ["skills", "business"]},
+    {"title": "File:A selection of books by Bessie Marchant.jpg", "tags": ["language", "skills"]},
+    {"title": "File:Office Furniture.jpg", "tags": ["business", "skills"]},
+    {"title": "File:Wikimedia Deutschland Office 2024-03-15 2.jpg", "tags": ["business", "data"]}
+  ]
+}
