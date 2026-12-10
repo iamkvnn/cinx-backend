@@ -44,7 +44,7 @@ jobs:
     if: needs.changes.outputs.modules != ''
     env:
       # pull requests build what changed; main builds every core module so SonarCloud keeps the whole picture
-      MODULES: ${{ github.event_name == 'push' && 'eureka,gateway,auth,user,commerce,learning' || needs.changes.outputs.modules }}
+      MODULES: ${{ github.event_name == 'push' && 'eureka,gateway,auth,user,commerce,learning,notification' || needs.changes.outputs.modules }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
