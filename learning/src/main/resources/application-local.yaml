@@ -28,24 +28,30 @@ eureka:
     hostname: localhost
     prefer-ip-address: false
 security:
-  keycloak:
-    issuer-uri: http://localhost:8180/realms/cinx
-    jwk-set-uri: http://localhost:8180/realms/cinx/protocol/openid-connect/certs
+  jwt:
+    issuer-uri: http://localhost:8888
+    jwk-set-uri: http://localhost:8888/.well-known/jwks.json
     audience: cinx-api
 gateway.url: http://localhost:9090
 cinx:
   assistant:
     internal-base-url: ${ASSISTANT_INTERNAL_BASE_URL:http://localhost:8092}
+  lab:
+    session:
+      # the same default as the runner's local config; the gateway runs on 9095 on this machine
+      ticket-secret: ${LAB_SESSION_TICKET_SECRET:local-lab-session-ticket-secret}
+      socket-base-url: ${LAB_SESSION_SOCKET_BASE_URL:ws://localhost:9095}
+      preview-base-url: ${LAB_SESSION_PREVIEW_BASE_URL:http://localhost:8094}
   security:
     authorization-freshness:
-      # on the host, Keycloak and auth answer on localhost; application.yaml defaults to their Docker names
-      auth-base-url: ${AUTH_INTERNAL_BASE_URL:http://localhost:8888}
-      token-uri: ${KEYCLOAK_SERVICE_TOKEN_URI:http://localhost:8180/realms/cinx/protocol/openid-connect/token}
+      # on the host, auth answers on localhost; application.yaml defaults to its Docker name
+      token-uri: ${AUTH_TOKEN_URI:http://localhost:8888/oauth/token}
 aws:
   s3:
     endpoint: ${AWS_S3_ENDPOINT:https://sgp1.digitaloceanspaces.com}
     cdn-url: ${AWS_S3_CDN_URL:https://cinx.sgp1.cdn.digitaloceanspaces.com}
     bucket: ${AWS_S3_BUCKET:cinx}
+    path-style: ${AWS_S3_PATH_STYLE:false}
   region: ${AWS_REGION:us-east-1}
   credentials:
     access-key: ${AWS_ACCESS_KEY:}

@@ -7,6 +7,7 @@ import com.cinx.common.exception.NotFoundException;
 import com.cinx.learning.shared.domain.CourseStatus;
 import com.cinx.learning.shared.domain.LessonType;
 import com.cinx.learning.catalog.application.command.CreateLessonCommand;
+import com.cinx.learning.catalog.application.event.LessonDeletedEvent;
 import com.cinx.learning.catalog.application.command.MoveLessonCommand;
 import com.cinx.learning.catalog.application.command.UpdateLessonCommand;
 import com.cinx.learning.catalog.application.query.LessonPositionView;
@@ -48,14 +49,14 @@ public class LessonService implements ILessonService {
     private final LessonMapper lessonMapper;
     private final IPrerequisiteService prerequisiteService;
     private final ICourseAccessService courseAccessService;
+    private final CourseEvents courseEvents;
 
     @Override
     @Transactional(readOnly = true)
     public List<String> getLessonIdsByCourseId(String courseId) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
+        Course course = Courses.require(courseRepository, courseId);
         if (course.getStatus() != CourseStatus.PUBLISHED) {
-            throw new NotFoundException("Course not found with id: " + courseId);
+            throw Courses.notFound(courseId);
         }
         return lessonRepository.findPublishedByCourse(courseId)
                 .stream()
@@ -66,10 +67,9 @@ public class LessonService implements ILessonService {
     @Override
     @Transactional(readOnly = true)
     public List<String> getEnrolledLessonIdsByCourseId(String courseId) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
+        Course course = Courses.require(courseRepository, courseId);
         if (course.getStatus() != CourseStatus.PUBLISHED && course.getStatus() != CourseStatus.ARCHIVED) {
-            throw new NotFoundException("Course not found with id: " + courseId);
+            throw Courses.notFound(courseId);
         }
         return lessonRepository.findEnrolledReadableByCourse(courseId)
                 .stream()
@@ -90,12 +90,11 @@ public class LessonService implements ILessonService {
     public LessonView getUserReadableLessonByCourseIdAndLessonId(String currentUserId,
                                                                        String courseId,
                                                                        String lessonId) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
+        Course course = Courses.require(courseRepository, courseId);
         if (!courseAccessService.canReadCourse(currentUserId, course)) {
             throw new NotFoundException("Lesson not found with id: " + lessonId);
         }
-        return findEnrolledReadableLesson(courseId, lessonId)
+        return findEnrolledReadableLesson(course, lessonId)
                 .map(lessonMapper::toResponse)
                 .orElseThrow(() -> new NotFoundException("Lesson not found with id: " + lessonId));
     }
@@ -128,26 +127,28 @@ public class LessonService implements ILessonService {
     @Override
     @Transactional(readOnly = true)
     public void ensureCanReadLessonContent(String currentUserId, String courseId, String lessonId, LessonType lessonType) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
-        if (courseAccessService.canReadCourse(currentUserId, course)) {
-            Optional<Lesson> readableLesson = lessonRepository.findReadableByCourseAndStableId(courseId, lessonId).stream()
-                    .filter(candidate -> lessonType == null || candidate.getLessonType() == lessonType)
-                    .findFirst();
-            if (readableLesson.isPresent()) {
-                ensureReadableLessonAccess(currentUserId, courseId, course, readableLesson.get());
+        Course course = Courses.require(courseRepository, courseId);
+        CourseAccess access = courseAccessService.accessOf(currentUserId, course);
+        List<Lesson> readable = null;
+        if (access.canRead()) {
+            readable = readableLessons(courseId, lessonId, lessonType);
+            if (!readable.isEmpty()) {
+                ensureReadableLessonAccess(currentUserId, courseId, access, readable.get(0));
                 return;
             }
         }
 
         // The public course page: a published course's preview lessons are open to everyone, buyers-to-be included
-        if (course.getStatus() == CourseStatus.PUBLISHED && lessonRepository.findReadableByCourseAndStableId(courseId, lessonId).stream()
-                .filter(candidate -> lessonType == null || candidate.getLessonType() == lessonType)
-                .anyMatch(candidate -> Boolean.TRUE.equals(candidate.getIsPreview()))) {
-            return;
+        if (course.getStatus() == CourseStatus.PUBLISHED) {
+            if (readable == null) {
+                readable = readableLessons(courseId, lessonId, lessonType);
+            }
+            if (readable.stream().anyMatch(candidate -> Boolean.TRUE.equals(candidate.getIsPreview()))) {
+                return;
+            }
         }
 
-        if (!courseAccessService.canManageCourse(currentUserId, course)) {
+        if (!access.canManage()) {
             throw new NotFoundException("Lesson not found with id: " + lessonId);
         }
         lessonRepository.findByCourseAndStableId(courseId, lessonId).stream()
@@ -156,7 +157,13 @@ public class LessonService implements ILessonService {
                 .orElseThrow(() -> new NotFoundException("Lesson not found with id: " + lessonId));
     }
 
-    private void ensureReadableLessonAccess(String currentUserId, String courseId, Course course, Lesson lesson) {
+    private List<Lesson> readableLessons(String courseId, String lessonId, LessonType lessonType) {
+        return lessonRepository.findReadableByCourseAndStableId(courseId, lessonId).stream()
+                .filter(candidate -> lessonType == null || candidate.getLessonType() == lessonType)
+                .toList();
+    }
+
+    private void ensureReadableLessonAccess(String currentUserId, String courseId, CourseAccess access, Lesson lesson) {
         if (Boolean.TRUE.equals(lesson.getIsPreview())) {
             return;
         }
@@ -164,11 +171,10 @@ public class LessonService implements ILessonService {
         if (currentUserId == null) {
             throw new ForbiddenException(ErrorCode.NOT_ENROLLED_IN_COURSE, "You must enroll in this course before viewing this lesson");
         }
-        if (courseAccessService.isAdmin() || courseAccessService.isActiveMember(currentUserId, course)) {
+        if (access.isAdmin() || access.isActiveMember()) {
             return;
         }
-        if (!courseAccessService.isEnrolled(currentUserId, courseId)
-                && !courseAccessService.hasSubscriptionAccess(currentUserId, courseId)) {
+        if (!access.isEnrolled() && !access.hasSubscriptionAccess()) {
             throw new ForbiddenException(ErrorCode.NOT_ENROLLED_IN_COURSE, "You must enroll in this course before viewing this lesson");
         }
         // prerequisites lock the lesson for learners (previews, admins and course members returned above)
@@ -184,17 +190,19 @@ public class LessonService implements ILessonService {
     @Override
     @Transactional(readOnly = true)
     public void ensureLessonInstructor(String currentUserId, String courseId, String lessonId, LessonType lessonType) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
+        Course course = Courses.require(courseRepository, courseId);
         courseAccessService.ensureEditableCourse(currentUserId, course);
         ensureLessonBelongsToCourse(courseId, lessonId, lessonType);
     }
 
     private Optional<Lesson> findEnrolledReadableLesson(String courseId, String lessonId) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
+        return findEnrolledReadableLesson(Courses.require(courseRepository, courseId), lessonId);
+    }
+
+    private Optional<Lesson> findEnrolledReadableLesson(Course course, String lessonId) {
+        String courseId = course.getId();
         if (course.getStatus() != CourseStatus.PUBLISHED && course.getStatus() != CourseStatus.ARCHIVED) {
-            throw new NotFoundException("Course not found with id: " + courseId);
+            throw Courses.notFound(courseId);
         }
         return lessonRepository.findEnrolledReadableByCourse(courseId)
                 .stream()
@@ -218,8 +226,7 @@ public class LessonService implements ILessonService {
         validatePreviewEligibility(lesson.getLessonType(), lesson.getIsPreview());
         lessonRepository.save(lesson);
         if (Boolean.TRUE.equals(request.aiAssisted())) {
-            courseDraftService.markAiAssisted(courseRepository.findById(courseId)
-                    .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId)));
+            courseDraftService.markAiAssisted(Courses.require(courseRepository, courseId));
         }
         return lessonMapper.toResponse(lesson);
     }
@@ -241,8 +248,7 @@ public class LessonService implements ILessonService {
     @Override
     @Transactional
     public LessonPositionView moveLesson(String currentUserId, String courseId, String lessonId, MoveLessonCommand request) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
+        Course course = Courses.require(courseRepository, courseId);
         courseAccessService.ensureEditableCourse(currentUserId, course);
         CourseDraft draft = courseDraftService.getOrCreateDraft(course);
         List<Section> draftSections = sectionRepository.findDraftByDraftForUpdate(draft.getId());
@@ -313,6 +319,7 @@ public class LessonService implements ILessonService {
         ensureCourseInstructor(currentUserId, courseId);
         Lesson lesson = getForUpdate(courseId, sectionId, lessonId, null);
         lessonRepository.delete(lesson);
+        courseEvents.publishLessonDeleted(new LessonDeletedEvent(courseId, lesson.getStableId(), lesson.getLessonType().name()));
     }
 
     @Override
@@ -325,11 +332,7 @@ public class LessonService implements ILessonService {
     }
 
     private Integer nextLessonOrderIndex(String sectionId) {
-        return lessonRepository.findBySectionIdsForUpdate(List.of(sectionId)).stream()
-                .map(Lesson::getOrderIndex)
-                .filter(Objects::nonNull)
-                .max(Integer::compareTo)
-                .orElse(0) + OrderIndexUtils.ORDER_STEP;
+        return lessonRepository.maxOrderIndexOfSection(sectionId) + OrderIndexUtils.ORDER_STEP;
     }
 
     private String draftIdOf(Lesson lesson) {
@@ -339,8 +342,7 @@ public class LessonService implements ILessonService {
     }
 
     private void ensureCourseInstructor(String currentUserId, String courseId) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
+        Course course = Courses.require(courseRepository, courseId);
         courseAccessService.ensureEditableCourse(currentUserId, course);
     }
 

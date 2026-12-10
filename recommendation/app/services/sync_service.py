@@ -48,8 +48,6 @@ class SyncService:
             "description": payload.description,
             "category_id": category.get("id") if isinstance(category, dict) else getattr(category, "id", None),
             "category_name": category.get("name") if isinstance(category, dict) else getattr(category, "name", None),
-            "instructor_id": instructor.get("id") if isinstance(instructor, dict) else getattr(instructor, "id", None),
-            "instructor_name": instructor.get("name") if isinstance(instructor, dict) else getattr(instructor, "name", None),
             "rating": payload.rating,
             "enrollment_count": payload.enrollmentCount if payload.enrollmentCount is not None else 0,
             "price": payload.price,
@@ -71,6 +69,10 @@ class SyncService:
             "created_at": payload.createdAt,
             "updated_at": payload.updatedAt,
         }
+        # counter updates (rating, enrollment count) carry no instructor: the stored one stays
+        if payload.instructor:
+            data["instructor_id"] = instructor.get("id") if isinstance(instructor, dict) else getattr(instructor, "id", None)
+            data["instructor_name"] = instructor.get("name") if isinstance(instructor, dict) else getattr(instructor, "name", None)
         if payload.sections is not None:
             data["curriculum"] = [section.model_dump(mode="json") for section in payload.sections]
         return "changed" if self.course_repo.upsert(data) else "unchanged"

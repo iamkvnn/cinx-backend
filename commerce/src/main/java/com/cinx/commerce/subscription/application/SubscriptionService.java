@@ -1,7 +1,6 @@
 package com.cinx.commerce.subscription.application;
 
 import com.cinx.commerce.catalog.application.PlanCatalogLookup;
-import com.cinx.commerce.catalog.application.query.PlanFeatureGrant;
 import com.cinx.commerce.catalog.application.query.SaleableOffer;
 import com.cinx.commerce.subscription.application.command.AdjustSubscriptionCommand;
 import com.cinx.commerce.subscription.application.query.CheckoutSessionView;
@@ -26,6 +25,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -49,6 +49,7 @@ public class SubscriptionService {
     private final Clock clock;
     private final SubscriptionAdjustmentRepository adjustments;
     private final ObjectMapper objectMapper;
+    private final TransactionOperations transactions;
 
     @Value("${cinx.subscription.billing-enabled:false}")
     private boolean billingEnabled;
@@ -56,11 +57,18 @@ public class SubscriptionService {
     @Transactional(readOnly = true)
     public SubscriptionView read(String userId) {
         SubscriptionSubject subject = subjects.findByTypeAndReference("USER", userId).orElse(null);
-        if (subject == null) return null;
-        CommerceSubscription current = pointers.find(subject.getId(), "BASE")
+        return subject == null ? null : view(currentOf(subject));
+    }
+
+    /** The base subscription the pointer names, else the subject's first one; null when there is none. */
+    private CommerceSubscription currentOf(SubscriptionSubject subject) {
+        return pointers.find(subject.getId(), "BASE")
                 .flatMap(pointer -> subscriptions.findById(pointer.getSubscriptionId()))
                 .orElseGet(() -> subscriptions.findAllBySubjectId(subject.getId()).stream()
                         .findFirst().orElse(null));
+    }
+
+    private SubscriptionView view(CommerceSubscription current) {
         if (current == null) return null;
         String planCode = plans.planCodeOfVersion(current.getPlanVersionId()).orElse(current.getPlanVersionId());
         return new SubscriptionView(current.getId(), planCode, current.getBillingStatus(),
@@ -84,44 +92,36 @@ public class SubscriptionService {
         snapshot.put("currentPeriodEnd", null);
         snapshot.put("sources", List.of());
         snapshot.put("features", List.of());
-        SubscriptionView current = read(userId);
-        if (current != null) {
-            long version = Math.max(1L, current.entitlementVersion());
-            LocalDateTime currentPeriodStart = subject == null ? null : subscriptions
-                    .findAllBySubjectId(subject.getId()).stream()
-                    .filter(value -> value.getId().equals(current.subscriptionId()))
-                    .findFirst()
-                    .map(CommerceSubscription::getCurrentPeriodStart)
-                    .orElse(null);
-            Instant periodStart = toInstant(currentPeriodStart);
-            Instant periodEnd = toInstant(current.currentPeriodEnd());
-            snapshot.put("entitlementVersion", version);
-            snapshot.put("accessStatus", current.accessStatus());
-            snapshot.put("subscriptionId", current.subscriptionId());
-            snapshot.put("currentPeriodEnd", periodEnd);
-            snapshot.put("accessEffectiveUntil", periodEnd);
-            snapshot.put("currentPeriodStart", periodStart);
-            snapshot.put("effectiveFrom", periodStart == null ? emittedAt : periodStart);
-            snapshot.put("reconcileBy", periodEnd == null ? emittedAt.plusSeconds(300) : periodEnd);
-            snapshot.put("sources", List.of(Map.of(
-                    "subscriptionId", current.subscriptionId(),
-                    "subscriptionAggregateVersion", version,
-                    "subscriptionSlot", "BASE",
-                    "productLine", "DEFAULT_USER_BASE",
-                    "planCode", current.planCode(),
-                    "planVersion", 1L)));
-            String planVersionId = currentEntityId(subject, current.subscriptionId());
-            snapshot.put("features", plans.grantsOf(planVersionId).stream()
-                    .map(value -> feature(value, periodStart, periodEnd))
-                    .toList());
+        CommerceSubscription subscription = subject == null ? null : currentOf(subject);
+        if (subscription != null) {
+            snapshot.putAll(EntitlementSnapshotBuilder.build(subscription, userId, plans, emittedAt));
+            snapshot.put("subscriptionId", subscription.getId());
         }
         snapshot.put("occurredAt", emittedAt);
         return snapshot;
     }
 
-    @Transactional
+    /**
+     * The four commands below reserve their command row in one transaction, call the billing provider with no
+     * transaction open, and record the answer in a second one. A retry with the same key reaches the provider with
+     * the same command id, which the provider treats as the same request.
+     */
     public CheckoutSessionView createCheckout(String userId, String idempotencyKey, String offerId, String returnPath) {
         requireKey(idempotencyKey);
+        CheckoutStart start = transactions.execute(status -> startCheckout(userId, idempotencyKey, offerId, returnPath));
+        if (start.answer() != null) return start.answer();
+        SubscriptionCommand command = start.command();
+        BillingProvider.CheckoutSession session = start.provider().createSubscriptionCheckout(
+                new BillingProvider.CheckoutCommand(command.getCommandId(), userId, start.priceId(), start.returnPath(), start.returnPath()));
+        return transactions.execute(status -> {
+            command.setResponseReference(session.checkoutUrl());
+            command.setStatus("PROVIDER_PENDING");
+            commands.save(command);
+            return new CheckoutSessionView(command.getCommandId(), session.checkoutUrl(), session.expiresAt(), command.getStatus());
+        });
+    }
+
+    private CheckoutStart startCheckout(String userId, String idempotencyKey, String offerId, String returnPath) {
         SaleableOffer offer = plans.resolveSaleableOffer(offerId, now());
         String normalizedPath = validateReturnPath(returnPath);
         String fingerprint = IdempotencyFingerprint.sha256(userId, SubscriptionCommandType.CREATE_CHECKOUT.name(),
@@ -129,13 +129,13 @@ public class SubscriptionService {
         SubscriptionSubject subject = subject(userId);
         SubscriptionCommand command = reserve(subject, idempotencyKey, fingerprint, SubscriptionCommandType.CREATE_CHECKOUT);
         if (command.getResponseReference() != null) {
-            return new CheckoutSessionView(command.getCommandId(), command.getResponseReference(), null, command.getStatus());
+            return CheckoutStart.answered(new CheckoutSessionView(command.getCommandId(), command.getResponseReference(), null, command.getStatus()));
         }
         BillingProvider provider = billingProvider.getIfAvailable();
         if (offer.priceId() == null) {
             command.setStatus("COMPLETED");
             commands.save(command);
-            return new CheckoutSessionView(command.getCommandId(), null, null, command.getStatus());
+            return CheckoutStart.answered(new CheckoutSessionView(command.getCommandId(), null, null, command.getStatus()));
         }
         if (!billingEnabled) {
             throw new ForbiddenException(ErrorCode.PLAN_OR_PRICE_UNAVAILABLE,
@@ -144,47 +144,60 @@ public class SubscriptionService {
         if (provider == null) {
             throw new ForbiddenException(ErrorCode.PLAN_OR_PRICE_UNAVAILABLE, "Billing provider is not enabled");
         }
-        BillingProvider.CheckoutSession session = provider.createSubscriptionCheckout(
-                new BillingProvider.CheckoutCommand(command.getCommandId(), userId, offer.priceId(), normalizedPath, normalizedPath));
-        command.setResponseReference(session.checkoutUrl());
-        command.setStatus("PROVIDER_PENDING");
-        commands.save(command);
-        return new CheckoutSessionView(command.getCommandId(), session.checkoutUrl(), session.expiresAt(), command.getStatus());
+        return new CheckoutStart(null, command, provider, offer.priceId(), normalizedPath);
     }
 
-    @Transactional
+    private record CheckoutStart(CheckoutSessionView answer, SubscriptionCommand command, BillingProvider provider,
+                                 String priceId, String returnPath) {
+        static CheckoutStart answered(CheckoutSessionView answer) {
+            return new CheckoutStart(answer, null, null, null, null);
+        }
+    }
+
     public void cancel(String userId, String idempotencyKey) {
         requireKey(idempotencyKey);
-        SubscriptionSubject subject = subject(userId);
-        SubscriptionView current = read(userId);
-        if (current == null) throw new ConflictException(ErrorCode.SUBSCRIPTION_TRANSITION_INVALID, "No current subscription");
-        if (!isCancelable(current.billingStatus())) {
-            throw new ConflictException(ErrorCode.SUBSCRIPTION_TRANSITION_INVALID,
-                    "Subscription cannot be canceled from its current state");
-        }
-        SubscriptionCommand command = reserve(subject, idempotencyKey,
-                IdempotencyFingerprint.sha256(userId, "CANCEL", current.subscriptionId()), SubscriptionCommandType.CANCEL);
-        if ("COMPLETED".equals(command.getStatus())) return;
-        subscriptions.findById(current.subscriptionId()).ifPresent(value -> {
-            BillingProvider provider = billingProvider.getIfAvailable();
-            if (billingEnabled && provider != null && value.getProviderSubscriptionRef() != null) {
-                BillingProvider.ProviderSubscription remote = provider.cancelAtPeriodEnd(
-                        value.getProviderSubscriptionRef(), command.getCommandId());
-                value.setCurrentPeriodEnd(remote.periodEnd() == null ? value.getCurrentPeriodEnd()
-                        : LocalDateTime.ofInstant(remote.periodEnd(), ZoneOffset.UTC));
-                value.setProviderObjectVersion(Math.max(value.getProviderObjectVersion(), remote.providerVersion()));
-            }
-            value.setCancelAtPeriodEnd(true);
-            value.setUpdatedAt(now());
-            subscriptions.save(value);
+        ProviderStep step = transactions.execute(status -> startOnCurrent(userId, idempotencyKey, "CANCEL",
+                SubscriptionCommandType.CANCEL, "Subscription cannot be canceled from its current state"));
+        if (step == null) return;
+        BillingProvider.ProviderSubscription remote = step.providerRef() == null ? null
+                : step.provider().cancelAtPeriodEnd(step.providerRef(), step.command().getCommandId());
+        transactions.executeWithoutResult(status -> {
+            subscriptions.findById(step.subscriptionId()).ifPresent(value -> {
+                if (remote != null) {
+                    value.setCurrentPeriodEnd(remote.periodEnd() == null ? value.getCurrentPeriodEnd()
+                            : LocalDateTime.ofInstant(remote.periodEnd(), ZoneOffset.UTC));
+                    value.setProviderObjectVersion(Math.max(value.getProviderObjectVersion(), remote.providerVersion()));
+                }
+                value.setCancelAtPeriodEnd(true);
+                value.setUpdatedAt(now());
+                subscriptions.save(value);
+            });
+            step.command().setStatus("COMPLETED");
+            commands.save(step.command());
         });
-        command.setStatus("COMPLETED");
-        commands.save(command);
     }
 
-    @Transactional
     public SubscriptionView change(String userId, String idempotencyKey, String offerId) {
         requireKey(idempotencyKey);
+        ChangeStart start = transactions.execute(status -> startChange(userId, idempotencyKey, offerId));
+        if (start.command() == null) return start.current();
+        SubscriptionCommand command = start.command();
+        BillingProvider.ProviderSubscription remote = start.provider().changeSubscription(new BillingProvider.ChangeCommand(
+                command.getCommandId(), start.providerRef(), start.priceId()));
+        return transactions.execute(status -> {
+            subscriptions.findById(start.current().subscriptionId()).ifPresent(value -> {
+                value.setProviderObjectVersion(Math.max(value.getProviderObjectVersion(), remote.providerVersion()));
+                value.setUpdatedAt(now());
+                subscriptions.save(value);
+            });
+            // Access is intentionally unchanged until the confirmation webhook.
+            command.setStatus("PROVIDER_PENDING");
+            commands.save(command);
+            return start.current();
+        });
+    }
+
+    private ChangeStart startChange(String userId, String idempotencyKey, String offerId) {
         SaleableOffer offer = plans.resolveSaleableOffer(offerId, now());
         SubscriptionSubject subject = subject(userId);
         SubscriptionView current = read(userId);
@@ -196,7 +209,7 @@ public class SubscriptionService {
         String fingerprint = IdempotencyFingerprint.sha256(userId, SubscriptionCommandType.CHANGE.name(),
                 "current=" + current.subscriptionId() + "&offer=" + offer.offerId());
         SubscriptionCommand command = reserve(subject, idempotencyKey, fingerprint, SubscriptionCommandType.CHANGE);
-        if ("COMPLETED".equals(command.getStatus())) return current;
+        if ("COMPLETED".equals(command.getStatus())) return new ChangeStart(current, null, null, null, null);
         if (!billingEnabled || offer.priceId() == null) {
             throw new ForbiddenException(ErrorCode.PLAN_OR_PRICE_UNAVAILABLE,
                     "Subscription changes require an enabled billing provider");
@@ -209,45 +222,53 @@ public class SubscriptionService {
             throw new ForbiddenException(ErrorCode.PLAN_OR_PRICE_UNAVAILABLE,
                     "Subscription provider state is unavailable");
         }
-        BillingProvider.ProviderSubscription remote = provider.changeSubscription(new BillingProvider.ChangeCommand(
-                command.getCommandId(), currentSubscription.getProviderSubscriptionRef(), offer.priceId()));
-        currentSubscription.setProviderObjectVersion(Math.max(currentSubscription.getProviderObjectVersion(),
-                remote.providerVersion()));
-        currentSubscription.setUpdatedAt(now());
-        subscriptions.save(currentSubscription);
-        // Access is intentionally unchanged until the confirmation webhook.
-        command.setStatus("PROVIDER_PENDING");
-        commands.save(command);
-        return current;
+        return new ChangeStart(current, command, provider, currentSubscription.getProviderSubscriptionRef(), offer.priceId());
     }
 
-    @Transactional
+    private record ChangeStart(SubscriptionView current, SubscriptionCommand command, BillingProvider provider,
+                               String providerRef, String priceId) {}
+
     public void resume(String userId, String idempotencyKey) {
         requireKey(idempotencyKey);
+        ProviderStep step = transactions.execute(status -> startOnCurrent(userId, idempotencyKey, "RESUME",
+                SubscriptionCommandType.RESUME, "Subscription cannot be resumed from its current state"));
+        if (step == null) return;
+        BillingProvider.ProviderSubscription remote = step.providerRef() == null ? null
+                : step.provider().resume(step.providerRef(), step.command().getCommandId());
+        transactions.executeWithoutResult(status -> {
+            subscriptions.findById(step.subscriptionId()).ifPresent(value -> {
+                if (remote != null) {
+                    value.setProviderObjectVersion(Math.max(value.getProviderObjectVersion(), remote.providerVersion()));
+                }
+                value.setCancelAtPeriodEnd(false);
+                value.setUpdatedAt(now());
+                subscriptions.save(value);
+            });
+            step.command().setStatus("COMPLETED");
+            commands.save(step.command());
+        });
+    }
+
+    /** Cancel and resume share their first part; null means the command already completed under this key. */
+    private ProviderStep startOnCurrent(String userId, String idempotencyKey, String action, SubscriptionCommandType type,
+                                        String refusal) {
         SubscriptionSubject subject = subject(userId);
         SubscriptionView current = read(userId);
         if (current == null) throw new ConflictException(ErrorCode.SUBSCRIPTION_TRANSITION_INVALID, "No current subscription");
         if (!isCancelable(current.billingStatus())) {
-            throw new ConflictException(ErrorCode.SUBSCRIPTION_TRANSITION_INVALID,
-                    "Subscription cannot be resumed from its current state");
+            throw new ConflictException(ErrorCode.SUBSCRIPTION_TRANSITION_INVALID, refusal);
         }
         SubscriptionCommand command = reserve(subject, idempotencyKey,
-                IdempotencyFingerprint.sha256(userId, "RESUME", current.subscriptionId()), SubscriptionCommandType.RESUME);
-        if ("COMPLETED".equals(command.getStatus())) return;
-        subscriptions.findById(current.subscriptionId()).ifPresent(value -> {
-            BillingProvider provider = billingProvider.getIfAvailable();
-            if (billingEnabled && provider != null && value.getProviderSubscriptionRef() != null) {
-                BillingProvider.ProviderSubscription remote = provider.resume(
-                        value.getProviderSubscriptionRef(), command.getCommandId());
-                value.setProviderObjectVersion(Math.max(value.getProviderObjectVersion(), remote.providerVersion()));
-            }
-            value.setCancelAtPeriodEnd(false);
-            value.setUpdatedAt(now());
-            subscriptions.save(value);
-        });
-        command.setStatus("COMPLETED");
-        commands.save(command);
+                IdempotencyFingerprint.sha256(userId, action, current.subscriptionId()), type);
+        if ("COMPLETED".equals(command.getStatus())) return null;
+        BillingProvider provider = billingProvider.getIfAvailable();
+        // the provider is asked only when billing is on and the subscription exists there
+        String providerRef = !billingEnabled || provider == null ? null
+                : subscriptions.findById(current.subscriptionId()).map(CommerceSubscription::getProviderSubscriptionRef).orElse(null);
+        return new ProviderStep(command, current.subscriptionId(), provider, providerRef);
     }
+
+    private record ProviderStep(SubscriptionCommand command, String subscriptionId, BillingProvider provider, String providerRef) {}
 
     @Transactional
     public SubscriptionView adjust(String subscriptionId, AdjustSubscriptionCommand request, String actor) {
@@ -367,35 +388,5 @@ public class SubscriptionService {
 
     private Instant nowInstant() {
         return Instant.now(clock);
-    }
-
-    private Instant toInstant(LocalDateTime value) {
-        return value == null ? null : value.toInstant(ZoneOffset.UTC);
-    }
-
-    private String currentEntityId(SubscriptionSubject subject, String subscriptionId) {
-        if (subject == null) return subscriptionId;
-        return subscriptions.findAllBySubjectId(subject.getId()).stream()
-                .filter(value -> value.getId().equals(subscriptionId))
-                .map(CommerceSubscription::getPlanVersionId)
-                .findFirst()
-                .orElse(subscriptionId);
-    }
-
-    private Map<String, Object> feature(PlanFeatureGrant value, Instant periodStart, Instant periodEnd) {
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("key", value.featureKey());
-        result.put("type", value.grantType());
-        result.put("enabled", "BOOLEAN".equalsIgnoreCase(value.grantType())
-                ? Boolean.TRUE.equals(value.booleanValue())
-                : Boolean.TRUE.equals(value.quotaUnlimited()) || (value.quotaLimit() != null && value.quotaLimit() > 0));
-        result.put("limit", value.quotaLimit());
-        result.put("unlimited", value.quotaUnlimited());
-        result.put("unit", value.quotaUnit());
-        result.put("resetPolicy", value.resetPolicy());
-        result.put("periodStart", periodStart);
-        result.put("periodEnd", periodEnd);
-        result.put("effectiveUntil", periodEnd);
-        return result;
     }
 }

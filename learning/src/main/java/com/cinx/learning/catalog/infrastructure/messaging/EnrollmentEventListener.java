@@ -2,7 +2,7 @@ package com.cinx.learning.catalog.infrastructure.messaging;
 
 import com.cinx.learning.catalog.domain.CourseEnrollmentEvent;
 import com.cinx.learning.catalog.domain.CourseEnrollmentEventRepository;
-import com.cinx.learning.catalog.application.ICourseService;
+import com.cinx.learning.catalog.application.ICourseCounterService;
 import com.cinx.learning.catalog.infrastructure.messaging.event.LearningEnrollmentGranted;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class EnrollmentEventListener {
     private final CourseEnrollmentEventRepository eventRepository;
-    private final ICourseService courseService;
+    private final ICourseCounterService courseCounters;
 
     @Transactional
     @RabbitListener(queues = "learning.catalog-enrollment-granted.queue")
@@ -32,7 +32,7 @@ public class EnrollmentEventListener {
             log.info("Enrollment event already applied: {}", id);
             return;
         }
-        courseService.increaseEnrollmentCount(event.courseId());
+        courseCounters.increaseEnrollmentCount(event.courseId());
     }
 }
 

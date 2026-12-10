@@ -63,16 +63,28 @@ VALUES
   ('00000000-0000-0000-0000-000000000110', '00000000-0000-0000-0000-000000000104',
    'learning.instructor.bulk-tools', 'BOOLEAN', 0, NULL, NULL, NULL, NULL),
   ('00000000-0000-0000-0000-000000000111', '00000000-0000-0000-0000-000000000104',
-   'learning.instructor.subtitle.minutes', 'QUOTA', NULL, 0, 0, 'MINUTE', 'CALENDAR_MONTH'),
+   'learning.instructor.subtitle.minutes', 'QUOTA', NULL, 50, 0, 'MINUTE', 'CALENDAR_MONTH'),
   ('00000000-0000-0000-0000-000000000112', '00000000-0000-0000-0000-000000000104',
    'recommendation.agent.advanced', 'BOOLEAN', 0, NULL, NULL, NULL, NULL),
   ('00000000-0000-0000-0000-000000000113', '00000000-0000-0000-0000-000000000104',
-   'recommendation.agent.requests', 'QUOTA', NULL, 350, 0, 'CREDIT', 'CALENDAR_MONTH'),
+   'assistant.credits', 'QUOTA', NULL, 300, 0, 'CREDIT', 'CALENDAR_MONTH'),
   ('00000000-0000-0000-0000-000000000114', '00000000-0000-0000-0000-000000000104',
    'recommendation.instructor.authoring.requests', 'QUOTA', NULL, 0, 0, 'REQUEST', 'CALENDAR_MONTH'),
-  -- the instructor copilot's monthly credits (plan GĐ2-a); only the instructor persona spends them
-  ('00000000-0000-0000-0000-000000000116', '00000000-0000-0000-0000-000000000104',
-   'assistant.instructor.credits', 'QUOTA', NULL, 1500, 0, 'CREDIT', 'CALENDAR_MONTH');
+  -- CozX background suggestions and automatic subtitles at the Free creator values (commerce V18)
+  ('00000000-0000-0000-0000-000000000117', '00000000-0000-0000-0000-000000000104',
+   'assistant.course-checks', 'QUOTA', NULL, 2, 0, 'REQUEST', 'CALENDAR_MONTH'),
+  ('00000000-0000-0000-0000-000000000118', '00000000-0000-0000-0000-000000000104',
+   'assistant.qna-drafts', 'QUOTA', NULL, 10, 0, 'REQUEST', 'CALENDAR_MONTH'),
+  ('00000000-0000-0000-0000-000000000119', '00000000-0000-0000-0000-000000000104',
+   'assistant.grading-suggestions', 'QUOTA', NULL, 0, 0, 'REQUEST', 'CALENDAR_MONTH'),
+  ('00000000-0000-0000-0000-000000000120', '00000000-0000-0000-0000-000000000104',
+   'learning.instructor.subtitle.max-video-minutes', 'LIMIT', NULL, 15, 0, NULL, NULL),
+  -- monthly lab runs at the Free value (commerce V19)
+  ('00000000-0000-0000-0000-000000000121', '00000000-0000-0000-0000-000000000104',
+   'learning.lab.runs', 'QUOTA', NULL, 300, 0, 'REQUEST', 'CALENDAR_MONTH'),
+  -- monthly ENVIRONMENT lab machine minutes at the Free value (commerce V21)
+  ('00000000-0000-0000-0000-000000000122', '00000000-0000-0000-0000-000000000104',
+   'learning.lab.environment-minutes', 'QUOTA', NULL, 120, 0, 'MINUTE', 'CALENDAR_MONTH');
 
 INSERT IGNORE INTO plan_system_binding
   (id, binding_key, subject_type, source_product_line_id, subscription_slot_code,

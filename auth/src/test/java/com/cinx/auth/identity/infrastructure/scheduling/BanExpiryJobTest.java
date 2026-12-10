@@ -21,7 +21,7 @@ class BanExpiryJobTest {
     @Test
     void oneFailedLiftDoesNotStopTheOthers() {
         when(identities.findExpiredBans(BanExpiryJob.BATCH)).thenReturn(List.of("a", "b", "c"));
-        doThrow(new IllegalStateException("keycloak down")).when(identities).liftExpiredBan("b");
+        doThrow(new IllegalStateException("database down")).when(identities).liftExpiredBan("b");
 
         job.liftExpiredBans();
 

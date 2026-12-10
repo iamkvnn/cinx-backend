@@ -1,6 +1,7 @@
 package com.cinx.learning.studyplan.application;
 
 import com.cinx.learning.catalog.application.CatalogLookup;
+import com.cinx.learning.lab.application.LabLookup;
 
 import com.cinx.learning.shared.domain.LessonType;
 import com.cinx.learning.catalog.application.query.LessonInfo;
@@ -23,6 +24,7 @@ import java.util.Set;
 public class NextLessonResolver {
     private final CatalogLookup catalogLookup;
     private final ProgressLookup progressLookup;
+    private final LabLookup labLookup;
 
     /** The resolved lesson, its 1-based chapter and in-chapter positions, where the video stopped and the minutes left. */
     public record Next(LessonInfo lesson, int sectionPosition, int lessonPosition, Integer positionSeconds, int remainingMinutes) {
@@ -50,6 +52,10 @@ public class NextLessonResolver {
         }
         Integer position = null;
         int remaining = StudyPlanScheduler.estimateMinutes(target.getLessonType(), null);
+        if (target.getLessonType() == LessonType.LAB) {
+            // the instructor's own estimate, as the study plan already uses
+            remaining = labLookup.estimatedMinutes(List.of(target.getStableId())).getOrDefault(target.getStableId(), remaining);
+        }
         if (target.getLessonType() == LessonType.VIDEO) {
             Integer seconds = catalogLookup.videoLesson(target.getStableId()).map(VideoLessonInfo::getDuration).orElse(null);
             position = progressLookup.videoPosition(userId, target.getStableId()).orElse(null);

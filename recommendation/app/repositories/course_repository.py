@@ -1,7 +1,8 @@
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 
 from sqlalchemy.orm import Session
-from sqlalchemy import or_, select, delete
+from sqlalchemy import case, func, or_, select, delete
 from app.entities.course import Course
 from app.entities.course_chunk import CourseChunk
 from app.services.embedding_model import embed_documents
@@ -145,6 +146,26 @@ class CourseRepository:
     def get_published_courses(self):
         stmt = select(Course).where(Course.status == "PUBLISHED")
         return self.db.execute(stmt).scalars().all()
+
+    def top_popular(self, limit: int, excluded_ids: set[str], now: datetime) -> list[tuple[Course, float]]:
+        """The best published courses by popularity score, best first, scored and cut in SQL.
+
+        Rating counts up to 60, enrollments up to 30 (1000 and more is full), and a course published in the last
+        30 days up to 10 more, falling by a third of a point for each day of age.
+        """
+        rating = case((Course.rating >= 5, 60.0), else_=func.coalesce(Course.rating, 0.0) * 12)
+        enrolled = case((Course.enrollment_count >= 1000, 30.0), else_=Course.enrollment_count * 0.03)
+        # one point of thirty for every day boundary the course has not yet passed: its age in whole days, capped at 30
+        freshness = sum(
+            (case((Course.created_at > now - timedelta(days=day), 1.0), else_=0.0) for day in range(1, 31)),
+            start=0.0,
+        ) * (10 / 30)
+        score = (rating + enrolled + freshness).label("score")
+        stmt = select(Course, score).where(Course.status == "PUBLISHED")
+        if excluded_ids:
+            stmt = stmt.where(Course.id.not_in(excluded_ids))
+        rows = self.db.execute(stmt.order_by(score.desc(), Course.id).limit(limit)).all()
+        return [(course, float(value)) for course, value in rows]
 
     def list_published_categories(self) -> list[dict[str, str | None]]:
         stmt = (

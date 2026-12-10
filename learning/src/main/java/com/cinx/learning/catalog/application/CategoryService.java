@@ -1,5 +1,7 @@
 package com.cinx.learning.catalog.application;
 
+import com.cinx.common.exception.ConflictException;
+import com.cinx.common.exception.ErrorCode;
 import com.cinx.common.exception.NotFoundException;
 import com.cinx.learning.catalog.application.command.CreateCategoryCommand;
 import com.cinx.learning.catalog.application.command.UpdateCategoryCommand;
@@ -61,8 +63,13 @@ public class CategoryService implements ICategoryService {
     }
 
     @Override
+    @Transactional
     public void deleteCategory(String id) {
         Category category = getCategoryEntityById(id);
+        // courses keep only the category id (no foreign key), so deleting a used one would orphan them
+        if (categoryRepository.isInUse(id)) {
+            throw new ConflictException(ErrorCode.CATEGORY_IN_USE, "Category is still used by courses or drafts: " + id);
+        }
         categoryRepository.delete(category);
     }
 }

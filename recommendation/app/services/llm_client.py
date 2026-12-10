@@ -1,10 +1,11 @@
 import json
 import logging
-import threading
 import time
 from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any, Callable, Generator
+
+from cinx_llm import extract_json_text, shared_openai_client
 
 from app.core.config import settings
 from app.core.metrics import LLM_CALL_SECONDS, LLM_CALLS, LLM_STREAM_FALLBACKS, LLM_TOKENS
@@ -36,25 +37,6 @@ class RetryEvent:
     max_attempts: int
     retry_after_seconds: int
     error: str
-
-
-_client_lock = threading.Lock()
-_shared_clients: dict[tuple, Any] = {}
-
-
-def _shared_openai_client(base_url: str, api_key: str, timeout: float, max_retries: int):
-    """One OpenAI client per configuration, so connections are reused across requests."""
-    key = (base_url, api_key, timeout, max_retries)
-    with _client_lock:
-        client = _shared_clients.get(key)
-        if client is None:
-            try:
-                from openai import OpenAI
-            except ImportError as exc:
-                raise RuntimeError("openai is not installed") from exc
-            client = OpenAI(base_url=base_url, api_key=api_key, timeout=timeout, max_retries=max_retries)
-            _shared_clients[key] = client
-        return client
 
 
 class DigitalOceanLLMClient:
@@ -121,7 +103,7 @@ class DigitalOceanLLMClient:
             if text and not error:
                 content = text
                 try:
-                    parsed = json.loads(_extract_json(text))
+                    parsed = json.loads(extract_json_text(text))
                     self._record_llm_call(
                         label,
                         started,
@@ -396,7 +378,7 @@ class DigitalOceanLLMClient:
         raise exc
 
     def _get_client(self):
-        return _shared_openai_client(self.base_url, self.api_key, float(self.timeout), int(self.max_retries))
+        return shared_openai_client(self.base_url, self.api_key, float(self.timeout), int(self.max_retries))
 
     def _client_for_call(self, timeout: float):
         """The shared client, with SDK retries cut so that they cannot outlast the turn deadline.
@@ -507,7 +489,7 @@ def _json_object_or_none(text: str) -> dict | None:
     if not text.strip():
         return None
     try:
-        parsed = json.loads(_extract_json(text))
+        parsed = json.loads(extract_json_text(text))
     except json.JSONDecodeError:
         return None
     return parsed if isinstance(parsed, dict) else None
@@ -517,17 +499,6 @@ def _stream_error_message(event) -> str:
     response = getattr(event, "response", None)
     error = getattr(response, "error", None) if response is not None else None
     return str(getattr(error, "message", None) or getattr(event, "message", None) or "unknown error")
-
-
-def _extract_json(text: str) -> str:
-    cleaned = text.replace("```json", "").replace("```", "").strip()
-    if cleaned.startswith("{") and cleaned.endswith("}"):
-        return cleaned
-    start = cleaned.find("{")
-    end = cleaned.rfind("}")
-    if start != -1 and end != -1 and end > start:
-        return cleaned[start:end + 1]
-    return cleaned
 
 
 def _char_count(value) -> int:

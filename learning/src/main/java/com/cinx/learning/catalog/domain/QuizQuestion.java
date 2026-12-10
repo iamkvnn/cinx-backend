@@ -1,5 +1,6 @@
 package com.cinx.learning.catalog.domain;
 
+import com.cinx.learning.shared.domain.QuizQuestionType;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;

@@ -1,0 +1,12 @@
+# The build context is the repository root; only this service and the shared Python libraries go in.
+*
+!subtitle-ai
+!libs/python
+**/.env
+**/.git
+**/.gitignore
+**/.pytest_cache/
+**/__pycache__/
+**/*.py[cod]
+**/.venv/
+**/venv/

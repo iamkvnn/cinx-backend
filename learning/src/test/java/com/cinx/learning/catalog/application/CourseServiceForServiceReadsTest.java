@@ -9,6 +9,8 @@ import static org.mockito.Mockito.when;
 
 import com.cinx.common.dto.ApiResponse;
 import com.cinx.learning.catalog.application.mapper.CourseMapper;
+import com.cinx.learning.catalog.application.query.CourseView;
+import com.cinx.learning.catalog.application.query.UserView;
 import com.cinx.learning.catalog.domain.CategoryRepository;
 import com.cinx.learning.catalog.domain.Course;
 import com.cinx.learning.catalog.domain.CourseRepository;
@@ -46,7 +48,7 @@ class CourseServiceForServiceReadsTest {
     void oneCourseIsReadThroughTheCatalogVisibilityRuleNotTheReaderAccessRule() {
         Course course = paid("c1");
         when(courseAccessService.ensureViewableCourse(null, "c1")).thenReturn(course);
-        when(userService.getInstructorById("instructor-1")).thenReturn(new ApiResponse<>(true, "ok", null));
+        when(userService.getInstructorsByIds(List.of("instructor-1"))).thenReturn(new ApiResponse<>(true, "ok", List.of()));
 
         service.getCourseForService("c1");
 
@@ -70,5 +72,29 @@ class CourseServiceForServiceReadsTest {
 
         assertThat(mapped).containsExactly("c2", "c1");
         verify(courseAccessService, never()).canReadCourse(any(), any(Course.class), any());
+    }
+
+    @Test
+    void oneCourseWithoutItsInstructorStillRendersWithNoInstructorInfo() {
+        Course course = paid("c1");
+        when(courseAccessService.ensureReadableCourse("u1", "c1")).thenReturn(course);
+        when(userService.getInstructorsByIds(List.of("instructor-1"))).thenReturn(new ApiResponse<>(true, "ok", List.of()));
+        CourseView view = org.mockito.Mockito.mock(CourseView.class);
+        when(courseMapper.toResponse(course, null, null)).thenReturn(view);
+
+        assertThat(service.getReadableCourseById("u1", "c1")).isSameAs(view);
+        verify(userService, never()).getInstructorById(any());
+    }
+
+    @Test
+    void oneCoursePassesTheInstructorTheBatchReadFound() {
+        Course course = paid("c1");
+        UserView instructor = new UserView("instructor-1", "Ada", "ada@example.com", null, null, null, null);
+        when(courseAccessService.ensureReadableCourse("u1", "c1")).thenReturn(course);
+        when(userService.getInstructorsByIds(List.of("instructor-1"))).thenReturn(new ApiResponse<>(true, "ok", List.of(instructor)));
+
+        service.getReadableCourseById("u1", "c1");
+
+        verify(courseMapper).toResponse(course, null, instructor);
     }
 }

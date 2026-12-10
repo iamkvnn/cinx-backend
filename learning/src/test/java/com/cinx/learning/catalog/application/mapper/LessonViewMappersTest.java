@@ -4,7 +4,7 @@ import com.cinx.learning.catalog.application.query.QuizLessonView;
 import com.cinx.learning.catalog.application.query.QuizQuestionView;
 import com.cinx.learning.catalog.application.query.VideoLessonView;
 import com.cinx.learning.catalog.domain.QuizLesson;
-import com.cinx.learning.catalog.domain.QuizQuestionType;
+import com.cinx.learning.shared.domain.QuizQuestionType;
 import com.cinx.learning.catalog.domain.ScoringMethod;
 import com.cinx.learning.catalog.domain.SubtitleTrack;
 import com.cinx.learning.catalog.domain.VideoLesson;

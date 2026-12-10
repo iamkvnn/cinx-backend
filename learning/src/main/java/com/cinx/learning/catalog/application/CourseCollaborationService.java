@@ -294,8 +294,7 @@ public class CourseCollaborationService implements ICourseCollaborationService {
     }
 
     private Course course(String courseId) {
-        return courseRepository.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
+        return Courses.require(courseRepository, courseId);
     }
 
     private CourseInstructorMembership membership(String courseId, String instructorId) {

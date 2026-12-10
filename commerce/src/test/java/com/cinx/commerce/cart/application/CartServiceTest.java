@@ -22,6 +22,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -96,9 +97,8 @@ class CartServiceTest {
                 CartItem.builder().id("i2").userId("user-1").courseId("gone").addedAt(added).build(),
                 CartItem.builder().id("i3").userId("user-1").courseId("off").addedAt(added).build()));
         when(purchases.paidCourseIds("user-1")).thenReturn(Set.of("c1"));
-        when(courses.findById("c1")).thenReturn(Optional.of(course("c1", true)));
-        when(courses.findById("gone")).thenReturn(Optional.empty());
-        when(courses.findById("off")).thenReturn(Optional.of(course("off", false)));
+        when(courses.findAllByIds(List.of("c1", "gone", "off")))
+                .thenReturn(Map.of("c1", course("c1", true), "off", course("off", false)));
 
         List<CartItemView> items = service.findAll("user-1");
 

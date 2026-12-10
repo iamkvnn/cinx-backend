@@ -44,6 +44,26 @@ class LessonRepositoryAdapter implements LessonRepository {
 
     @Override
     @Transactional(readOnly = true)
+    public java.util.Map<String, List<Lesson>> findPublishedByCourseIn(java.util.Collection<String> courseIds) {
+        return courseIds.isEmpty() ? java.util.Map.of() : grouped(jpa.findPublishedByCourseIn(courseIds));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Map<String, List<Lesson>> findDraftByDraftIn(java.util.Collection<String> draftIds) {
+        return draftIds.isEmpty() ? java.util.Map.of() : grouped(jpa.findDraftByDraftIn(draftIds));
+    }
+
+    /** Rows of (owner id, lesson), already in curriculum order, grouped by owner. */
+    private java.util.Map<String, List<Lesson>> grouped(List<Object[]> rows) {
+        java.util.Map<String, List<Lesson>> result = new java.util.HashMap<>();
+        rows.forEach(row -> result.computeIfAbsent((String) row[0], key -> new ArrayList<>())
+                .add(mapper.toDomain((LessonJpaEntity) row[1])));
+        return result;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<Lesson> findPublishedByCourse(String courseId) {
         return jpa.findPublishedByCourse(courseId).stream().map(mapper::toDomain).collect(Collectors.toCollection(ArrayList::new));
     }
@@ -76,6 +96,12 @@ class LessonRepositoryAdapter implements LessonRepository {
     @Transactional(readOnly = true)
     public List<Lesson> findByDraft(String draftId) {
         return jpa.findByDraft(draftId).stream().map(mapper::toDomain).collect(Collectors.toCollection(ArrayList::new));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public int maxOrderIndexOfSection(String sectionId) {
+        return jpa.maxOrderIndexOfSection(sectionId);
     }
 
     @Override

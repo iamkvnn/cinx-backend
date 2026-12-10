@@ -1,5 +1,6 @@
 package com.cinx.learning.progress.application;
 
+import com.cinx.learning.shared.application.Paging;
 import com.cinx.learning.assessment.application.InVideoAssessments;
 
 import com.cinx.common.paging.PageQuery;
@@ -49,7 +50,7 @@ public class VideoService implements IVideoService {
 
     @Override
     public PageResult<VideoLessonTrackingHistoryView> getVideoLessonTrackingHistories(String courseId, String lessonId, int page, int size, String sort) {
-        validatePageRequest(page, size);
+        Paging.validate(page, size);
         getVideoLesson(courseId, lessonId);
         return videoLessonTrackingHistoryRepository.findByVideoLessonId(lessonId, new PageQuery(page, size, sort))
                 .map(videoLessonTrackingHistoryMapper::toDto);
@@ -110,7 +111,7 @@ public class VideoService implements IVideoService {
         recordVideoActivity(userId, courseId, creditedSeconds);
         
         if (videoLessonResponse != null) {
-            checkAndMarkVideoCompletion(userId, lessonId, videoLessonResponse);
+            checkAndMarkVideoCompletion(userId, lessonId, videoLessonResponse, trackingHistory);
         }
     }
 
@@ -136,23 +137,24 @@ public class VideoService implements IVideoService {
         inVideoAssessments.recordAnswer(userId, lessonId, request.videoAssessmentId(), request.userAnswer());
         
         if (videoLessonResponse != null) {
-            checkAndMarkVideoCompletion(userId, lessonId, videoLessonResponse);
+            checkAndMarkVideoCompletion(userId, lessonId, videoLessonResponse, videoLessonTrackingHistoryRepository
+                    .findForUpdateByUserIdAndVideoLessonId(userId, lessonId)
+                    .orElse(null));
         }
     }
 
-    private void checkAndMarkVideoCompletion(String userId, String videoLessonId, VideoLessonView videoLessonResponse) {
-        VideoLessonTrackingHistory trackingHistory = videoLessonTrackingHistoryRepository
-                .findForUpdateByUserIdAndVideoLessonId(userId, videoLessonId)
-                .orElse(null);
-                
+    /** {@code trackingHistory} is the row the caller already holds, so a heartbeat locks it once. */
+    private void checkAndMarkVideoCompletion(String userId, String videoLessonId, VideoLessonView videoLessonResponse,
+                                             VideoLessonTrackingHistory trackingHistory) {
+        // a finished lesson stays finished: later heartbeats must not recompute the course on every beat
+        if (learningProgressService.isLearningItemCompleted(userId, videoLessonId)) {
+            return;
+        }
         double progress = 0.0;
         if (trackingHistory != null && videoLessonResponse.duration() != null && videoLessonResponse.duration() > 0) {
-            log.info("Calculating progress for userId {} and videoLessonId {}: watchedRanges={}, duration={}",
-                    userId, videoLessonId, trackingHistory.getWatchedRanges(), videoLessonResponse.duration());
             progress = (double) watchedRangeTracker.watchedSeconds(trackingHistory.getWatchedRanges()) / videoLessonResponse.duration();
         }
-
-        log.info("progress for userId {} and videoLessonId {}: {}", userId, videoLessonId, progress);
+        log.debug("Video progress userId={} videoLessonId={} progress={}", userId, videoLessonId, progress);
 
         boolean watchedEnough = progress >= COMPLETION_WATCH_THRESHOLD;
         boolean questionsCompleted = true;
@@ -201,14 +203,5 @@ public class VideoService implements IVideoService {
         }
         long elapsedCap = Math.min(Math.max(Duration.between(previousTrackingTime, now).getSeconds(), 0), MAX_CREDITED_HEARTBEAT_SECONDS);
         return (int) Math.min(positionDelta, elapsedCap);
-    }
-
-    private void validatePageRequest(int page, int size) {
-        if (page < 1) {
-            throw new BadRequestException(ErrorCode.INVALID_PAGINATION, "page must be greater than or equal to 1");
-        }
-        if (size < 1) {
-            throw new BadRequestException(ErrorCode.INVALID_PAGINATION, "size must be greater than or equal to 1");
-        }
     }
 }

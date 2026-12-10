@@ -1,0 +1,561 @@
+openapi: 3.0.3
+info:
+  title: CINX Auth API
+  version: 1.0.0
+  description: |
+    Sign-in, registration, sessions and second factor, served by the auth service
+    and routed publicly by the gateway under `/api/v1/auth/**`. Errors are RFC 9457
+    problem details with the shared `code`, `errors`, `timestamp` and `traceId`
+    properties; extra properties are listed per error code below. Success bodies are
+    wrapped in the repository's `ApiResponse` envelope: the schema shown is its `data`.
+    `/.well-known/*` and 204 responses are bare.
+
+    Access tokens follow RFC 9068 (`typ: at+jwt`, RS256). Claims: `iss`, `sub`,
+    `aud`, `client_id`, `iat`, `exp`, `jti`, `sid` (user tokens only), `roles`,
+    `entitlements`, `email`, `name`, `acr`, `amr`, `auth_time`. A user token has
+    `sid`; a service token has `sub == client_id` and no `sid`.
+  x-cinx-contract-kind: public
+  x-cinx-owner: auth
+  x-cinx-consumers: [cinx-web, cinx-fe-admin, cinx-mobile]
+
+tags:
+  - name: auth
+  - name: sessions
+  - name: mfa
+  - name: discovery
+
+paths:
+  /api/v1/auth/register:
+    post:
+      tags: [auth]
+      operationId: register
+      summary: Create a PENDING_VERIFICATION account and mail a 6-digit code
+      description: |
+        An email held by a PENDING_VERIFICATION account is overwritten (name, password)
+        and gets a new code. An email held by an ACTIVE account answers 409 EMAIL_TAKEN.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+      responses:
+        '202': { description: Code sent, content: { application/json: { schema: { $ref: '#/components/schemas/CodeSent' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+
+  /api/v1/auth/verify-email:
+    post:
+      tags: [auth]
+      operationId: verifyEmail
+      summary: Confirm the code; the account becomes ACTIVE and a session starts
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VerifyEmailRequest' }
+      responses:
+        '200': { description: Signed in, content: { application/json: { schema: { $ref: '#/components/schemas/TokenResponse' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '410': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+
+  /api/v1/auth/resend-code:
+    post:
+      tags: [auth]
+      operationId: resendCode
+      summary: Mail a new code for a purpose; at most once per 60 seconds per email
+      description: Always 202 for an unknown email (no enumeration), except the 60-second limit.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResendCodeRequest' }
+      responses:
+        '202': { description: Code sent if the account exists, content: { application/json: { schema: { $ref: '#/components/schemas/CodeSent' } } } }
+        '429': { $ref: '#/components/responses/Problem' }
+
+  /api/v1/auth/login:
+    post:
+      tags: [auth]
+      operationId: login
+      summary: Email and password; returns tokens or a second-factor challenge
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200': { description: Signed in or challenged, content: { application/json: { schema: { $ref: '#/components/schemas/LoginResponse' } } } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '423': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+
+  /api/v1/auth/login/mfa:
+    post:
+      tags: [mfa]
+      operationId: loginMfa
+      summary: Finish a challenged sign-in with a TOTP or recovery code
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MfaLoginRequest' }
+      responses:
+        '200': { description: Signed in at level 2, content: { application/json: { schema: { $ref: '#/components/schemas/TokenResponse' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+
+  /api/v1/auth/google:
+    post:
+      tags: [auth]
+      operationId: signInWithGoogle
+      summary: Exchange a Google ID token; links by verified email or creates an ACTIVE account
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GoogleRequest' }
+      responses:
+        '200': { description: Signed in or challenged, content: { application/json: { schema: { $ref: '#/components/schemas/LoginResponse' } } } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+
+  /api/v1/auth/refresh:
+    post:
+      tags: [sessions]
+      operationId: refresh
+      summary: Rotate the refresh token; a reused token revokes the whole session
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshRequest' }
+      responses:
+        '200': { description: New tokens, content: { application/json: { schema: { $ref: '#/components/schemas/TokenResponse' } } } }
+        '401': { $ref: '#/components/responses/Problem' }
+
+  /api/v1/auth/logout:
+    post:
+      tags: [sessions]
+      operationId: logout
+      summary: Revoke the session that owns this refresh token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshRequest' }
+      responses:
+        '204': { description: Revoked, or already gone }
+
+  /api/v1/auth/password/forgot:
+    post:
+      tags: [auth]
+      operationId: forgotPassword
+      summary: Mail a RESET_PASSWORD code; always 202
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EmailOnly' }
+      responses:
+        '202': { description: Code sent if the account exists, content: { application/json: { schema: { $ref: '#/components/schemas/CodeSent' } } } }
+        '429': { $ref: '#/components/responses/Problem' }
+
+  /api/v1/auth/password/reset:
+    post:
+      tags: [auth]
+      operationId: resetPassword
+      summary: Set a new password with the code; revokes every other session and signs in here
+      description: Also sets the first password of a Google-only account.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResetPasswordRequest' }
+      responses:
+        '200': { description: Signed in, or challenged when TOTP is on, content: { application/json: { schema: { $ref: '#/components/schemas/LoginResponse' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '410': { $ref: '#/components/responses/Problem' }
+
+  /api/v1/auth/password/change:
+    post:
+      tags: [auth]
+      operationId: changePassword
+      summary: Change the password; revokes every other session
+      description: A wrong current password is 400 `INVALID_CREDENTIALS`, not 401, so clients do not treat it as an expired session.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChangePasswordRequest' }
+      responses:
+        '204': { description: Changed }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+
+  /api/v1/auth/me/security:
+    get:
+      tags: [auth]
+      operationId: getSecurity
+      summary: What the profile's security section shows
+      responses:
+        '200': { description: Security facts, content: { application/json: { schema: { $ref: '#/components/schemas/SecuritySummary' } } } }
+
+  /api/v1/auth/sessions:
+    get:
+      tags: [sessions]
+      operationId: listSessions
+      summary: Active sessions of the caller, the current one flagged
+      responses:
+        '200':
+          description: Sessions, most recently used first
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Session' } }
+    delete:
+      tags: [sessions]
+      operationId: revokeOtherSessions
+      summary: Revoke every session of the caller except the current one
+      responses:
+        '204': { description: Revoked }
+
+  /api/v1/auth/sessions/{sessionId}:
+    delete:
+      tags: [sessions]
+      operationId: revokeSession
+      summary: Revoke one session of the caller
+      parameters:
+        - { name: sessionId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Revoked }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /api/v1/auth/mfa/totp/setup:
+    post:
+      tags: [mfa]
+      operationId: setupTotp
+      summary: Start TOTP enrolment; signed in (bearer) or inside a MFA_SETUP_REQUIRED challenge
+      security: [{ bearer: [] }, {}]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChallengeOnly' }
+      responses:
+        '200': { description: Secret to show as a QR, content: { application/json: { schema: { $ref: '#/components/schemas/TotpSetup' } } } }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  /api/v1/auth/mfa/totp/confirm:
+    post:
+      tags: [mfa]
+      operationId: confirmTotp
+      summary: Confirm enrolment with a code; returns 10 recovery codes, and tokens when it finished a challenge
+      description: Revokes every other session of the account.
+      security: [{ bearer: [] }, {}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TotpConfirmRequest' }
+      responses:
+        '200': { description: Enrolled, content: { application/json: { schema: { $ref: '#/components/schemas/TotpConfirmed' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+
+  /api/v1/auth/mfa/totp:
+    delete:
+      tags: [mfa]
+      operationId: disableTotp
+      summary: Turn TOTP off with a current code; refused for staff roles
+      description: Revokes every other session of the account.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CodeOnly' }
+      responses:
+        '204': { description: Disabled }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+
+  /api/v1/auth/step-up:
+    post:
+      tags: [mfa]
+      operationId: stepUp
+      summary: Prove a TOTP code; the same session gets a level-2 access token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CodeOnly' }
+      responses:
+        '200': { description: Level-2 tokens, content: { application/json: { schema: { $ref: '#/components/schemas/TokenResponse' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  /.well-known/jwks.json:
+    get:
+      tags: [discovery]
+      operationId: jwks
+      summary: Public signing keys, current and previous kid
+      security: []
+      responses:
+        '200': { description: JWK set, content: { application/json: { schema: { type: object } } } }
+
+  /.well-known/openid-configuration:
+    get:
+      tags: [discovery]
+      operationId: discovery
+      summary: Issuer metadata (issuer, jwks_uri, token_endpoint)
+      security: []
+      responses:
+        '200': { description: Metadata, content: { application/json: { schema: { type: object } } } }
+
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+
+  responses:
+    Problem:
+      description: |
+        Problem detail. `code` is one of:
+        - 400 `WEAK_PASSWORD` (`errors.password` is `LENGTH`, `COMMON` or `MATCHES_EMAIL`), `VALIDATION_FAILED`,
+          `INVALID_CREDENTIALS` (only on `password/change`),
+          `CODE_INVALID` (+ `attemptsLeft`), `PASSWORD_NOT_SET`, `TOTP_INVALID`
+        - 401 `INVALID_CREDENTIALS`, `REFRESH_INVALID`, `CHALLENGE_INVALID`, `GOOGLE_TOKEN_INVALID`, `UNAUTHORIZED`
+        - 403 `EMAIL_NOT_VERIFIED` (a new code was mailed), `ACCOUNT_SUSPENDED`, `ACCOUNT_BANNED` (+ `banExpiresAt`),
+          `GOOGLE_EMAIL_UNVERIFIED`, `MFA_REQUIRED_FOR_ROLE`
+        - 404 `SESSION_NOT_FOUND`
+        - 409 `EMAIL_TAKEN`, `TOTP_ALREADY_ENABLED`, `TOTP_NOT_ENABLED`
+        - 410 `CODE_EXPIRED`
+        - 423 `ACCOUNT_LOCKED_TEMPORARILY` (+ `retryAfterSeconds`)
+        - 429 `RATE_LIMITED`, `RESEND_TOO_SOON` (+ `retryAfterSeconds`)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    Client:
+      type: string
+      enum: [web, mobile, admin]
+      description: The Cinx client asking; becomes the token's `client_id`.
+
+    Problem:
+      type: object
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        code: { type: string }
+        errors: { type: object, additionalProperties: true }
+        retryAfterSeconds: { type: integer }
+        attemptsLeft: { type: integer }
+        banExpiresAt: { type: string, format: date-time, nullable: true }
+        timestamp: { type: string, format: date-time }
+        traceId: { type: string }
+
+    DeviceFields:
+      type: object
+      required: [client]
+      properties:
+        client: { $ref: '#/components/schemas/Client' }
+        deviceName:
+          type: string
+          maxLength: 120
+          description: Shown in the device list, e.g. "iPhone 17 Pro" or "Chrome trên macOS".
+
+    RegisterRequest:
+      type: object
+      required: [email, password, displayName]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 8, maxLength: 128 }
+        displayName: { type: string, minLength: 1, maxLength: 80 }
+        locale: { type: string, enum: [vi, en], default: vi }
+
+    CodeSent:
+      type: object
+      required: [email, expiresInSeconds, resendAfterSeconds]
+      properties:
+        email: { type: string }
+        expiresInSeconds: { type: integer, example: 600 }
+        resendAfterSeconds: { type: integer, example: 60 }
+
+    VerifyEmailRequest:
+      allOf:
+        - $ref: '#/components/schemas/DeviceFields'
+        - type: object
+          required: [email, code]
+          properties:
+            email: { type: string, format: email }
+            code: { type: string, pattern: '^[0-9]{6}$' }
+
+    ResendCodeRequest:
+      type: object
+      required: [email, purpose]
+      properties:
+        email: { type: string, format: email }
+        purpose: { type: string, enum: [VERIFY_EMAIL, RESET_PASSWORD] }
+        locale: { type: string, enum: [vi, en], default: vi }
+
+    LoginRequest:
+      allOf:
+        - $ref: '#/components/schemas/DeviceFields'
+        - type: object
+          required: [email, password]
+          properties:
+            email: { type: string, format: email }
+            password: { type: string, maxLength: 128 }
+
+    GoogleRequest:
+      allOf:
+        - $ref: '#/components/schemas/DeviceFields'
+        - type: object
+          required: [idToken]
+          properties:
+            idToken: { type: string, description: Google ID token from the platform SDK or Google Identity Services }
+            locale: { type: string, enum: [vi, en], default: vi }
+
+    MfaLoginRequest:
+      type: object
+      required: [challengeToken, code]
+      properties:
+        challengeToken: { type: string }
+        code: { type: string, description: 6-digit TOTP or a recovery code (xxxx-xxxx) }
+
+    RefreshRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken: { type: string }
+
+    EmailOnly:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email }
+        locale: { type: string, enum: [vi, en], default: vi }
+
+    ResetPasswordRequest:
+      allOf:
+        - $ref: '#/components/schemas/DeviceFields'
+        - type: object
+          required: [email, code, newPassword]
+          properties:
+            email: { type: string, format: email }
+            code: { type: string, pattern: '^[0-9]{6}$' }
+            newPassword: { type: string, minLength: 8, maxLength: 128 }
+
+    ChangePasswordRequest:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword: { type: string, maxLength: 128 }
+        newPassword: { type: string, minLength: 8, maxLength: 128 }
+
+    ChallengeOnly:
+      type: object
+      properties:
+        challengeToken: { type: string, description: Required when not signed in (MFA_SETUP_REQUIRED) }
+
+    CodeOnly:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string }
+
+    TotpConfirmRequest:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string, pattern: '^[0-9]{6}$' }
+        challengeToken: { type: string }
+
+    TotpSetup:
+      type: object
+      required: [secret, otpauthUri]
+      properties:
+        secret: { type: string, description: Base32, for manual entry }
+        otpauthUri: { type: string, example: 'otpauth://totp/Cinx:an%40example.com?secret=...&issuer=Cinx' }
+
+    TotpConfirmed:
+      type: object
+      required: [recoveryCodes]
+      properties:
+        recoveryCodes: { type: array, items: { type: string }, minItems: 10, maxItems: 10 }
+        tokens: { $ref: '#/components/schemas/TokenResponse' }
+
+    AuthUser:
+      type: object
+      required: [id, email, name, roles]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        name: { type: string }
+        roles: { type: array, items: { type: string } }
+
+    TokenResponse:
+      type: object
+      required: [status, accessToken, expiresIn, refreshToken, refreshExpiresIn, tokenType, sessionId, user]
+      properties:
+        status: { type: string, enum: [AUTHENTICATED] }
+        accessToken: { type: string }
+        expiresIn: { type: integer, description: Seconds, 900 }
+        refreshToken: { type: string, description: Opaque, single use }
+        refreshExpiresIn: { type: integer, description: Idle lifetime in seconds, 2592000 }
+        tokenType: { type: string, enum: [Bearer] }
+        sessionId: { type: string, format: uuid }
+        user: { $ref: '#/components/schemas/AuthUser' }
+
+    MfaChallenge:
+      type: object
+      required: [status, challengeToken, expiresIn]
+      properties:
+        status: { type: string, enum: [MFA_REQUIRED, MFA_SETUP_REQUIRED] }
+        challengeToken: { type: string, description: Opaque, single use, 5 minutes }
+        expiresIn: { type: integer }
+
+    LoginResponse:
+      oneOf:
+        - $ref: '#/components/schemas/TokenResponse'
+        - $ref: '#/components/schemas/MfaChallenge'
+      discriminator:
+        propertyName: status
+        mapping:
+          AUTHENTICATED: '#/components/schemas/TokenResponse'
+          MFA_REQUIRED: '#/components/schemas/MfaChallenge'
+          MFA_SETUP_REQUIRED: '#/components/schemas/MfaChallenge'
+
+    SecuritySummary:
+      type: object
+      required: [email, hasPassword, googleLinked, totpEnabled, totpRequired]
+      properties:
+        email: { type: string }
+        hasPassword: { type: boolean }
+        googleLinked: { type: boolean }
+        totpEnabled: { type: boolean }
+        totpRequired: { type: boolean, description: True for staff roles; the UI hides "disable" }
+        recoveryCodesLeft: { type: integer }
+
+    Session:
+      type: object
+      required: [id, client, createdAt, lastUsedAt, current]
+      properties:
+        id: { type: string, format: uuid }
+        client: { $ref: '#/components/schemas/Client' }
+        deviceName: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        lastUsedAt: { type: string, format: date-time }
+        current: { type: boolean }

@@ -2,6 +2,7 @@ package com.cinx.notification.dispatch.application;
 
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.util.HtmlUtils;
 
 import java.time.Instant;
 import java.util.List;
@@ -78,5 +79,53 @@ class NotificationFormatterTest {
                 .isEqualTo("Lan vừa trả lời bài \"Ôn SQL\" của bạn trên bảng tin Campus.");
         assertThat(formatter.campusThreadReply("t-1", "r-1", "club", "c-1", " ", " ", null).message())
                 .isEqualTo("Một bạn học vừa trả lời bài viết của bạn trên bảng tin Campus.");
+    }
+
+    @Test
+    void lessonBuildReadyAsksTheAuthorToReviewAndOpensTheAiWorkspace() {
+        NotificationMessage message = formatter.lessonBuildFinished("b-1", "c1", "l 1", "Vòng lặp", "VIDEO", "READY");
+
+        assertThat(message.type()).isEqualTo("AI_LESSON_BUILD_READY");
+        assertThat(message.title()).isEqualTo("Bài học AI đã sẵn sàng để duyệt");
+        assertThat(message.message()).contains("Video", "«Vòng lặp»");
+        assertThat(message.actionUrl()).isEqualTo("/instructor/courses/c1/edit?lesson=l+1&ai=open");
+        assertThat(message.metadata()).containsEntry("buildId", "b-1").containsEntry("kind", "VIDEO").containsEntry("outcome", "READY");
+    }
+
+    @Test
+    void lessonBuildFailureSaysSoAndNamesTheKind() {
+        NotificationMessage message = formatter.lessonBuildFinished("b-1", "c1", "l1", null, "READING_PDF", "FAILED");
+
+        assertThat(message.type()).isEqualTo("AI_LESSON_BUILD_FAILED");
+        assertThat(message.title()).isEqualTo("Tạo bài học bằng AI không thành công");
+        assertThat(message.message()).contains("Tài liệu PDF", "«bài học»");
+        assertThat(message.actionUrl()).isEqualTo("/instructor/courses/c1/edit?lesson=l1&ai=open");
+    }
+
+    @Test
+    void instructorMailsKeepTheOriginalSubjectsAndEscapeTheName() {
+        NotificationMessage verified = formatter.instructorVerified("u-1", "Lan <b>");
+        NotificationMessage rejected = formatter.instructorRejected("u-1", null);
+
+        assertThat(verified.subject()).isEqualTo("Chúc mừng bạn đã trở thành giảng viên!");
+        assertThat(verified.htmlBody()).contains("Lan &lt;b&gt;,").doesNotContain("<b>");
+        assertThat(plain(verified)).contains("Xin chào Lan <b>,").contains("Đội ngũ Cinx");
+        assertThat(rejected.subject()).isEqualTo("Thông báo về việc xác minh giảng viên");
+        assertThat(plain(rejected)).contains("Xin chào bạn,");
+    }
+
+    @Test
+    void partnershipTerminatedMailNamesTheReasonOnlyWhenOneWasGiven() {
+        NotificationMessage withReason = formatter.partnershipTerminated("u-1", "Lan", "POLICY_VIOLATION", "Spam");
+        NotificationMessage withoutReason = formatter.partnershipTerminated("u-1", "Lan", null, null);
+
+        assertThat(withReason.subject()).isEqualTo("Thông báo về việc chấm dứt hợp tác giảng dạy");
+        assertThat(plain(withReason)).contains("Ly do: POLICY_VIOLATION").contains("Chi tiet: Spam");
+        assertThat(plain(withoutReason)).doesNotContain("Ly do").contains("7 ngày làm việc");
+    }
+
+    /** The body with entities decoded, so the copy can be read as written. */
+    private String plain(NotificationMessage message) {
+        return HtmlUtils.htmlUnescape(message.htmlBody());
     }
 }

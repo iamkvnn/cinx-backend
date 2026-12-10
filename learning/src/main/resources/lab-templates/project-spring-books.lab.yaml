@@ -1,0 +1,136 @@
+format: cinx-lab-package
+version: 1
+kind: PROJECT
+template:
+  id: project-spring-books
+  title: "API REST phân trang với Spring Boot"
+  summary: "Viết GET /api/books có page và size; 2 test JUnit mẫu và 3 test ẩn."
+  stack: "Java 21 · Spring Boot 3.5 · JUnit"
+  tests: 5
+lab:
+  statement: |
+    ## Danh sách sách có phân trang
+
+    Hoàn thiện `BookController`: `GET /api/books?page=&size=` trả các cuốn của trang `page` (bắt đầu từ 0), mỗi trang `size` cuốn (mặc định 2). Trang quá cuối trả danh sách rỗng.
+  estimatedMinutes: 60
+  passScore: 8
+  hints:
+    - "subList(from, to) với from = page * size, nhớ chặn ở BOOKS.size()."
+  stackId: java-spring-boot
+  files:
+    - path: src/main/java/lab/LabApplication.java
+      role: READ_ONLY
+      solution: |
+        package lab;
+
+        import org.springframework.boot.SpringApplication;
+        import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+        @SpringBootApplication
+        public class LabApplication {
+            public static void main(String[] args) {
+                SpringApplication.run(LabApplication.class, args);
+            }
+        }
+    - path: src/main/java/lab/Book.java
+      role: READ_ONLY
+      solution: |
+        package lab;
+
+        public record Book(long id, String title, String author) {
+        }
+    - path: src/main/java/lab/BookController.java
+      role: EDITABLE
+      solution: |
+        package lab;
+
+        import java.util.List;
+        import org.springframework.web.bind.annotation.GetMapping;
+        import org.springframework.web.bind.annotation.RequestParam;
+        import org.springframework.web.bind.annotation.RestController;
+
+        @RestController
+        public class BookController {
+            static final List<Book> BOOKS = List.of(
+                    new Book(1, "Dế Mèn phiêu lưu ký", "Tô Hoài"),
+                    new Book(2, "Số đỏ", "Vũ Trọng Phụng"),
+                    new Book(3, "Tắt đèn", "Ngô Tất Tố"),
+                    new Book(4, "Chí Phèo", "Nam Cao"),
+                    new Book(5, "Vợ nhặt", "Kim Lân"));
+
+            @GetMapping("/api/books")
+            public List<Book> books(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "2") int size) {
+                // BEGIN SOLUTION
+                int from = Math.min(BOOKS.size(), Math.max(0, page) * Math.max(1, size));
+                return BOOKS.subList(from, Math.min(BOOKS.size(), from + Math.max(1, size)));
+                // END SOLUTION
+            }
+        }
+    - path: src/test/java/lab/BookControllerTest.java
+      role: VISIBLE_TEST
+      solution: |
+        package lab;
+
+        import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+        import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+        import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+        import org.junit.jupiter.api.DisplayName;
+        import org.junit.jupiter.api.Test;
+        import org.springframework.beans.factory.annotation.Autowired;
+        import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+        import org.springframework.test.web.servlet.MockMvc;
+
+        @WebMvcTest(BookController.class)
+        class BookControllerTest {
+            @Autowired MockMvc mvc;
+
+            @Test
+            @DisplayName("trang đầu có 2 cuốn")
+            void firstPage() throws Exception {
+                mvc.perform(get("/api/books")).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+                        .andExpect(jsonPath("$[0].title").value("Dế Mèn phiêu lưu ký"));
+            }
+
+            @Test
+            @DisplayName("trang 1 bắt đầu từ cuốn thứ ba")
+            void secondPage() throws Exception {
+                mvc.perform(get("/api/books?page=1")).andExpect(jsonPath("$[0].id").value(3));
+            }
+        }
+    - path: src/test/java/lab/BookControllerHiddenTest.java
+      role: HIDDEN_TEST
+      solution: |
+        package lab;
+
+        import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+        import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+
+        import org.junit.jupiter.api.DisplayName;
+        import org.junit.jupiter.api.Test;
+        import org.springframework.beans.factory.annotation.Autowired;
+        import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+        import org.springframework.test.web.servlet.MockMvc;
+
+        @WebMvcTest(BookController.class)
+        class BookControllerHiddenTest {
+            @Autowired MockMvc mvc;
+
+            @Test
+            @DisplayName("trang cuối chỉ còn 1 cuốn")
+            void lastPage() throws Exception {
+                mvc.perform(get("/api/books?page=2")).andExpect(jsonPath("$.length()").value(1));
+            }
+
+            @Test
+            @DisplayName("trang quá cuối là danh sách rỗng")
+            void pastTheEnd() throws Exception {
+                mvc.perform(get("/api/books?page=9")).andExpect(jsonPath("$.length()").value(0));
+            }
+
+            @Test
+            @DisplayName("size đổi số cuốn mỗi trang")
+            void size() throws Exception {
+                mvc.perform(get("/api/books?size=4")).andExpect(jsonPath("$.length()").value(4));
+            }
+        }

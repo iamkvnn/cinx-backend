@@ -1,0 +1,117 @@
+# The runtimes a LAB lesson (kind CODE) can offer, and how a FUNCTION-mode lab is written in each.
+# Read by learning (catalog API, limits, the learner's stub) and by the runner (images, commands, drivers).
+# A runtime is added here first; neither service accepts an id this file does not list.
+schemaVersion: "1.0"
+
+# The value types of a FUNCTION-mode signature. A test case's input is one literal per parameter, one per line;
+# its expected output is one literal of the return type. Literals are JSON; a tree is level order with null for a
+# missing child, a linked list is written as an array.
+valueTypes:
+  scalars: [int, long, double, bool, string, char]
+  arrays: ["int[]", "long[]", "double[]", "bool[]", "string[]", "char[]", "int[][]", "string[][]", "char[][]"]
+  structures: [ListNode, TreeNode]
+  limits:
+    int: 32-bit signed
+    long: 64-bit signed (JSON integers up to 2^53 are exact)
+    char: one Unicode code point, written as a one-character string
+
+# Comparators. VALUE is the FUNCTION-mode default: structural equality of the returned value; doubles within
+# floatTolerance. The others compare stdout in PROGRAM mode.
+comparators: [VALUE, EXACT, TOKENS, FLOAT]
+
+runtimes:
+  - id: python-3.12
+    label: Python 3.12
+    language: python
+    fileName: solution.py
+    timeFactor: 1.5
+    image: cinx-runner/python:3.12
+    compile: null
+    run: python3 -I solution.py
+    types: { int: int, long: int, double: float, bool: bool, string: str, char: str, ListNode: "Optional[ListNode]", TreeNode: "Optional[TreeNode]", list: "List[{t}]" }
+    # {fn} name, {params} "name: type" joined by ", ", {ret} return type
+    stub: |
+      class Solution:
+          def {fn}(self, {params}) -> {ret}:
+
+
+  - id: node-22-js
+    label: JavaScript (Node 22)
+    language: javascript
+    fileName: solution.js
+    timeFactor: 1.5
+    image: cinx-runner/node:22
+    compile: null
+    run: node solution.js
+    types: { int: number, long: number, double: number, bool: boolean, string: string, char: string, ListNode: ListNode, TreeNode: TreeNode, list: "{t}[]" }
+    # {paramDocs} one " * @param {type} name" line per parameter, {names} the names joined by ", "
+    stub: |
+      /**
+      {paramDocs}
+       * @return {{ret}}
+       */
+      var {fn} = function({names}) {
+
+      };
+
+  - id: node-22-ts
+    label: TypeScript 5
+    language: typescript
+    fileName: solution.ts
+    timeFactor: 1.5
+    image: cinx-runner/node:22
+    compile: tsc --strict --target es2022 --module commonjs solution.ts
+    run: node solution.js
+    types: { int: number, long: number, double: number, bool: boolean, string: string, char: string, ListNode: "ListNode | null", TreeNode: "TreeNode | null", list: "{t}[]" }
+    stub: |
+      function {fn}({params}): {ret} {
+
+      };
+
+  - id: java-21
+    label: Java 21
+    language: java
+    # PROGRAM: the learner writes Main.java; FUNCTION: the learner writes Solution.java and the driver is Main.java
+    fileName: Solution.java
+    programFileName: Main.java
+    timeFactor: 2.0
+    image: cinx-runner/java:21
+    compile: javac -encoding UTF-8 *.java
+    run: java -Xss64m -XX:+UseSerialGC Main
+    types: { int: int, long: long, double: double, bool: boolean, string: String, char: char, ListNode: ListNode, TreeNode: TreeNode, list: "{t}[]" }
+    stub: |
+      class Solution {
+          public {ret} {fn}({params}) {
+
+          }
+      }
+
+  - id: cpp-gcc14
+    label: C++20 (GCC 14)
+    language: cpp
+    fileName: solution.cpp
+    timeFactor: 1.0
+    image: cinx-runner/gcc:14
+    compile: g++ -std=c++20 -O2 -pipe -o solution solution.cpp
+    run: ./solution
+    # a vector or string parameter is passed by reference, as LeetCode does
+    types: { int: int, long: "long long", double: double, bool: bool, string: string, char: char, ListNode: "ListNode*", TreeNode: "TreeNode*", list: "vector<{t}>", byReference: [list, string] }
+    stub: |
+      class Solution {
+      public:
+          {ret} {fn}({params}) {
+
+          }
+      };
+
+  - id: postgres-16
+    label: PostgreSQL 16
+    language: sql
+    fileName: query.sql
+    timeFactor: 1.0
+    image: cinx-runner/postgres:16
+    compile: null
+    run: psql (read-only transaction, statement_timeout)
+    # SQL labs are PROGRAM mode only: the query's rows, as text, are the output
+    types: null
+    stub: null

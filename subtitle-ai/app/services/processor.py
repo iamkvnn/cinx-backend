@@ -43,10 +43,7 @@ CONTENT_TYPE_VTT = "text/vtt"
 CONTENT_TYPE_JSON = "application/json"
 COMPLETED_ROUTING_KEY = "ai.subtitle.job.completed"
 FAILED_ROUTING_KEY = "ai.subtitle.job.failed"
-MAX_ERROR_MESSAGE_CHARS = 4000
 ASR_ARTIFACT = "02_asr_result.json"
-PROGRESS_STEP = 5
-TRANSLATE_BATCH_MAX_CHARS = 3000
 
 
 class SubtitleJobProcessor:
@@ -199,14 +196,7 @@ class SubtitleJobProcessor:
             cue_count,
             expected_output_file_key,
         )
-        with stage("upload"):
-            uploaded = await asyncio.to_thread(
-                self.storage.upload_text,
-                expected_output_file_key,
-                vtt_content,
-                CONTENT_TYPE_VTT,
-            )
-        await publisher.publish_progress(job_id, 90)
+        uploaded = await self._upload_vtt(publisher, job_id, expected_output_file_key, vtt_content)
 
         confidence_key = word_confidence_key(expected_output_file_key)
         confidence_content = json.dumps(confidence_items, ensure_ascii=False)
@@ -226,14 +216,7 @@ class SubtitleJobProcessor:
             confidence["fileKey"],
         )
         return {
-            "jobId": job_id,
-            "outputFileKey": uploaded["fileKey"],
-            "outputFileUrl": uploaded["fileUrl"],
-            "fileName": f"{job_id}.vtt",
-            "fileType": CONTENT_TYPE_VTT,
-            "fileSize": uploaded["fileSize"],
-            "languageCode": output_language,
-            "displayName": event.get("displayName") or output_language,
+            **_job_result(job_id, uploaded, output_language, event),
             "wordConfidenceFileKey": confidence["fileKey"],
             "wordConfidenceFileUrl": confidence["fileUrl"],
             "quality": quality,
@@ -322,28 +305,20 @@ class SubtitleJobProcessor:
             cue_count,
             expected_output_file_key,
         )
-        with stage("upload"):
-            uploaded = await asyncio.to_thread(
-                self.storage.upload_text,
-                expected_output_file_key,
-                vtt_content,
-                CONTENT_TYPE_VTT,
-            )
-        await publisher.publish_progress(job_id, 90)
+        uploaded = await self._upload_vtt(publisher, job_id, expected_output_file_key, vtt_content)
         logger.info("Translate subtitle job completed job_id=%s output_key=%s", job_id, uploaded["fileKey"])
         return {
-            "jobId": job_id,
-            "outputFileKey": uploaded["fileKey"],
-            "outputFileUrl": uploaded["fileUrl"],
-            "fileName": f"{job_id}.vtt",
-            "fileType": CONTENT_TYPE_VTT,
-            "fileSize": uploaded["fileSize"],
-            "languageCode": target_language,
-            "displayName": event.get("displayName") or target_language,
+            **_job_result(job_id, uploaded, target_language, event),
             "wordConfidenceFileKey": None,
             "wordConfidenceFileUrl": None,
             "quality": quality,
         }
+
+    async def _upload_vtt(self, publisher, job_id: str, file_key: str, vtt_content: str) -> dict:
+        with stage("upload"):
+            uploaded = await asyncio.to_thread(self.storage.upload_text, file_key, vtt_content, CONTENT_TYPE_VTT)
+        await publisher.publish_progress(job_id, 90)
+        return uploaded
 
     def _generated_subtitles(self, segments, output_language: str, work_dir: Path) -> tuple[str, list[SubtitleItem]]:
         sentences = split_segments_to_sentences(segments)
@@ -369,7 +344,7 @@ class SubtitleJobProcessor:
 
 
 class ProgressReporter:
-    """Publishes progress from worker threads onto the event loop, one event per PROGRESS_STEP."""
+    """Publishes progress from worker threads onto the event loop, one event per PROGRESS_STEP_PERCENT."""
 
     def __init__(self, publisher, job_id: str, start: int, end: int):
         self.publisher = publisher
@@ -383,7 +358,7 @@ class ProgressReporter:
     def __call__(self, fraction: float) -> None:
         percent = int(self.start + (self.end - self.start) * max(0.0, min(1.0, fraction)))
         with self.lock:
-            if percent - self.last < PROGRESS_STEP:
+            if percent - self.last < settings.PROGRESS_STEP_PERCENT:
                 return
             self.last = percent
         # Best effort: publish_progress swallows broker errors, and nothing waits for the result.
@@ -460,7 +435,7 @@ def translation_batches(items: list[dict]) -> list[list[dict]]:
     for item in items:
         if current and (
             len(current) >= settings.TRANSLATE_BATCH_SIZE
-            or size + len(item["text"]) > TRANSLATE_BATCH_MAX_CHARS
+            or size + len(item["text"]) > settings.TRANSLATE_BATCH_MAX_CHARS
         ):
             batches.append(current)
             current, size = [], 0
@@ -488,11 +463,25 @@ def load_asr_checkpoint(work_dir: Path) -> dict | None:
         return None
 
 
+def _job_result(job_id: str, uploaded: dict, language: str, event: dict) -> dict:
+    """The fields every completed job reports about its uploaded VTT."""
+    return {
+        "jobId": job_id,
+        "outputFileKey": uploaded["fileKey"],
+        "outputFileUrl": uploaded["fileUrl"],
+        "fileName": f"{job_id}.vtt",
+        "fileType": CONTENT_TYPE_VTT,
+        "fileSize": uploaded["fileSize"],
+        "languageCode": language,
+        "displayName": event.get("displayName") or language,
+    }
+
+
 def failed_payload(job_id: str, error_code: str, error_message: str) -> dict:
     return {
         "jobId": job_id,
         "errorCode": error_code,
-        "errorMessage": error_message[:MAX_ERROR_MESSAGE_CHARS],
+        "errorMessage": error_message[:settings.MAX_ERROR_MESSAGE_CHARS],
     }
 
 

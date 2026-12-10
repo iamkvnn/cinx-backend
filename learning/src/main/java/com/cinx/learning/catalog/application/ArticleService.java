@@ -2,6 +2,7 @@ package com.cinx.learning.catalog.application;
 
 import com.cinx.common.exception.AlreadyExistException;
 import com.cinx.common.exception.BadRequestException;
+import com.cinx.common.exception.ConflictException;
 import com.cinx.common.exception.ErrorCode;
 import com.cinx.common.exception.NotFoundException;
 import com.cinx.learning.shared.domain.LessonType;
@@ -9,6 +10,7 @@ import com.cinx.learning.catalog.application.command.CreateArticleLessonCommand;
 import com.cinx.learning.catalog.application.command.UpdateArticleLessonCommand;
 import com.cinx.learning.catalog.application.query.ArticleLessonView;
 import com.cinx.learning.catalog.application.mapper.ArticleMapper;
+import com.cinx.learning.catalog.domain.ArticleLesson;
 import com.cinx.learning.catalog.domain.ArticleLessonRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -68,14 +70,39 @@ public class ArticleService implements IArticleService {
         lessonService.ensureLessonInstructor(currentUserId, courseId, lessonId, LessonType.ARTICLE);
         validatePdf(request.getFileType());
         articleLessonRepository.findByLessonId(lessonId).ifPresentOrElse(existing -> {
+            boolean newFile = request.getFileKey() != null && !request.getFileKey().equals(existing.getFileKey());
             articleLessonMapper.partialUpdate(existing, request);
             if (request.getFileKey() != null) {
                 existing.setArticleUrl(publicUrl(request.getFileKey()));
+            }
+            if (newFile) {
+                // the instructor's own upload replaces the AI file, so the label goes (BR-AIC-10)
+                existing.setAiAssisted(false);
             }
             articleLessonRepository.save(existing);
         },() -> {
             throw new NotFoundException("Article not found for lessonId: " + lessonId);
         });
+    }
+
+    @Override
+    @Transactional
+    public void attachAiFile(String lessonId, String fileKey, String fileName, String fileType, Long fileSize, boolean replace) {
+        validatePdf(fileType);
+        ArticleLesson article = articleLessonRepository.findByLessonId(lessonId).orElse(null);
+        if (article != null && article.getFileKey() != null && !article.getFileKey().isBlank() && !replace) {
+            throw new ConflictException(ErrorCode.RESOURCE_ALREADY_EXISTS, "LESSON_HAS_FILE");
+        }
+        if (article == null) {
+            article = ArticleLesson.builder().lessonId(lessonId).build();
+        }
+        article.setFileKey(fileKey);
+        article.setArticleUrl(publicUrl(fileKey));
+        article.setFileName(fileName);
+        article.setFileType(fileType);
+        article.setFileSize(fileSize);
+        article.setAiAssisted(true);
+        articleLessonRepository.save(article);
     }
 
     private void validatePdf(String fileType) {

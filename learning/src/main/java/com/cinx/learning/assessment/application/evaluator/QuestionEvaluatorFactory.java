@@ -1,6 +1,5 @@
 package com.cinx.learning.assessment.application.evaluator;
 
-import com.cinx.learning.shared.domain.QuizQuestionType;
 import com.cinx.learning.shared.domain.ScoringMethod;
 import com.cinx.learning.assessment.domain.QuizSessionQuestion;
 import org.springframework.stereotype.Component;
@@ -37,10 +36,10 @@ public class QuestionEvaluatorFactory {
     }
 
     public IQuestionEvaluator resolve(QuizSessionQuestion question) {
-        if (question.getQuestionType() == QuizQuestionType.ESSAY) {
+        if (question.isManuallyGraded()) {
             return ESSAY;
         }
-        if (question.getQuestionType() == QuizQuestionType.SHORT_TEXT) {
+        if (question.getQuestionType() != null && question.getQuestionType().matchesAcceptedTexts()) {
             return SHORT_TEXT;
         }
         if (question.getScoringMethod() == null) {

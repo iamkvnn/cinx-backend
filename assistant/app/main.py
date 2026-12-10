@@ -21,6 +21,7 @@ from app.agent.runtime import turn_deadline
 from app.api.chat import router as chat_router, turn_runner
 from app.api.governance import router as governance_router
 from app.api.instructor import router as instructor_router
+from app.api.lab_drafts import router as lab_drafts_router
 from app.api.lesson_drafts import internal_router as internal_lesson_drafts_router, router as lesson_drafts_router
 from app.api.memory import router as memory_router
 from app.api.models import router as models_router
@@ -139,6 +140,7 @@ app.include_router(actions_router)
 app.include_router(governance_router)
 app.include_router(memory_router)
 app.include_router(instructor_router)
+app.include_router(lab_drafts_router)
 app.include_router(lesson_drafts_router)
 app.include_router(internal_lesson_drafts_router)
 app.include_router(reports_router)

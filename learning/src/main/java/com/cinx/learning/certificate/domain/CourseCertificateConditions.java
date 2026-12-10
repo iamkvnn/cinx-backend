@@ -17,10 +17,12 @@ public class CourseCertificateConditions extends AuditedModel {
     public static final int DEFAULT_MIN_COMPLETION_PERCENT = 100;
     public static final double DEFAULT_MIN_QUIZ_SCORE = 5.0;
     public static final double DEFAULT_MIN_ASSIGNMENT_SCORE = 5.0;
+    public static final double DEFAULT_MIN_LAB_SCORE = 5.0;
     private String courseId;
     private Integer minCompletionPercent;
     private Double minQuizScore;
     private Double minAssignmentScore;
+    private Double minLabScore;
     private Boolean autoApprove;
 
     public static CourseCertificateConditions defaults(String courseId) {
@@ -29,6 +31,7 @@ public class CourseCertificateConditions extends AuditedModel {
                 .minCompletionPercent(DEFAULT_MIN_COMPLETION_PERCENT)
                 .minQuizScore(DEFAULT_MIN_QUIZ_SCORE)
                 .minAssignmentScore(DEFAULT_MIN_ASSIGNMENT_SCORE)
+                .minLabScore(DEFAULT_MIN_LAB_SCORE)
                 .autoApprove(false)
                 .build();
     }

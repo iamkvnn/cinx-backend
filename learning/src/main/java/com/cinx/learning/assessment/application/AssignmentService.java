@@ -1,5 +1,6 @@
 package com.cinx.learning.assessment.application;
 
+import com.cinx.learning.shared.application.Paging;
 import com.cinx.common.paging.PageQuery;
 import com.cinx.common.paging.PageResult;
 
@@ -8,7 +9,9 @@ import com.cinx.common.exception.ErrorCode;
 import com.cinx.common.exception.NotFoundException;
 import com.cinx.learning.shared.domain.DailyGoalType;
 import com.cinx.learning.assessment.application.command.CreateAssignmentSubmissionCommand;
-import com.cinx.learning.progress.application.command.UpdateLearningItemCommand;
+import com.cinx.learning.assessment.application.command.GradeSubmissionCommand;
+import com.cinx.learning.assessment.application.event.AssignmentSubmissionCreatedEvent;
+import com.cinx.learning.instructor.application.InstructorCourseLookup;
 import com.cinx.learning.assessment.application.query.AssignmentSubmissionView;
 import com.cinx.learning.assessment.application.mapper.AssignmentSubmissionMapper;
 import com.cinx.learning.assessment.domain.AssignmentSubmission;
@@ -16,14 +19,16 @@ import com.cinx.learning.assessment.domain.AssignmentSubmissionAttachment;
 import com.cinx.learning.assessment.domain.AssignmentSubmissionRepository;
 import com.cinx.learning.assessment.domain.AssignmentSubmissionAttachmentRepository;
 import com.cinx.learning.engagement.application.IDailyGoalService;
-import com.cinx.learning.progress.application.ILearningProgressService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -31,9 +36,11 @@ public class AssignmentService implements IAssignmentService {
     private final AssignmentSubmissionAttachmentRepository assignmentSubmissionAttachmentRepository;
     private final AssignmentSubmissionRepository assignmentSubmissionRepository;
     private final AssignmentSubmissionMapper assignmentSubmissionMapper;
-    private final ILearningProgressService learningProgressService;
+    private final IAssignmentGradingService gradingService;
     private final IDailyGoalService dailyGoalService;
     private final AssessmentAuthorization assessmentAuthorization;
+    private final InstructorCourseLookup courseLookup;
+    private final AssignmentEvents assignmentEvents;
     private final Clock clock;
 
     @Value("${aws.s3.cdn-url}")
@@ -41,7 +48,7 @@ public class AssignmentService implements IAssignmentService {
 
     @Override
     public PageResult<AssignmentSubmissionView> getAssignmentSubmissions(String assignmentId, int page, int size, String sort) {
-        validatePageRequest(page, size);
+        Paging.validate(page, size);
         return assignmentSubmissionRepository.findAllByAssignmentId(assignmentId, new PageQuery(page, size, sort))
                 .map(assignmentSubmissionMapper::toDto);
     }
@@ -82,38 +89,37 @@ public class AssignmentService implements IAssignmentService {
         }
 
         dailyGoalService.recordProgress(userId, DailyGoalType.ASSIGNMENTS_SUBMITTED, 1);
+
+        // the assignment id is its lesson's stable id; a lesson the catalog no longer knows has no course to charge
+        InstructorCourseLookup.LessonRef lesson = courseLookup.lessonsByStableId(List.of(assignmentId)).get(assignmentId);
+        if (lesson != null) {
+            assignmentEvents.publishSubmissionCreated(AssignmentSubmissionCreatedEvent.builder()
+                    .eventId(UUID.randomUUID().toString())
+                    .submissionId(assignmentSubmission.getId())
+                    .assignmentId(assignmentId)
+                    .lessonId(lesson.lessonId())
+                    .courseId(lesson.courseId())
+                    .occurredAt(Instant.now(clock))
+                    .build());
+        }
     }
 
+    /** A bare score is a grade with no criteria, adjustments or comment; {@code grade} owns every rule and the authorization. */
     @Transactional
     @Override
     public void scoreAssignmentSubmission(String currentUserId, String submissionId, Double score) {
-        AssignmentSubmission submission = assessmentAuthorization.requireAssignmentSubmissionInstructor(currentUserId, submissionId);
-        if (score == null || score < 0.0 || score > 10.0) {
+        if (score == null) {
             throw new BadRequestException(ErrorCode.BAD_REQUEST, "Score must be between 0 and 10");
         }
-        submission.setScore(score);
-        submission.setGradedAt(LocalDateTime.now(clock));
-        submission.setGradedBy(currentUserId);
-        assignmentSubmissionRepository.save(submission);
-        learningProgressService.updateLearningItemProgress(
-                submission.getUserId(),
-                submission.getAssignmentId(),
-                new UpdateLearningItemCommand(true, score >= 5.0, score)
-        );
+        AssignmentSubmission submission = assignmentSubmissionRepository.findById(submissionId)
+                .orElseThrow(() -> new NotFoundException("Submission not found"));
+        gradingService.grade(currentUserId, submissionId, new GradeSubmissionCommand(
+                List.of(), List.of(), score, submission.getFeedback(), submission.getVersion(), submission.getAiAssisted()));
     }
 
     @Override
     public void deleteAssignmentSubmission(String currentUserId, String submissionId) {
         assessmentAuthorization.requireAssignmentSubmissionDeleteAllowed(currentUserId, submissionId);
         assignmentSubmissionRepository.deleteById(submissionId);
-    }
-
-    private void validatePageRequest(int page, int size) {
-        if (page < 1) {
-            throw new BadRequestException(ErrorCode.INVALID_PAGINATION, "page must be greater than or equal to 1");
-        }
-        if (size < 1) {
-            throw new BadRequestException(ErrorCode.INVALID_PAGINATION, "size must be greater than or equal to 1");
-        }
     }
 }

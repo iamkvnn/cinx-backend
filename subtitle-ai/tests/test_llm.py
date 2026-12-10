@@ -4,8 +4,6 @@ from unittest.mock import patch
 
 
 os.environ.setdefault("AWS_S3_BUCKET", "test-bucket")
-os.environ.setdefault("AWS_S3_CDN_URL", "https://cdn.test")
-os.environ.setdefault("AWS_REGION", "test-region")
 os.environ.setdefault("RABBITMQ_USER", "guest")
 os.environ.setdefault("RABBITMQ_PASSWORD", "guest")
 os.environ.setdefault("DIGITALOCEAN_LLM_MODEL", "test-model")
@@ -21,6 +19,15 @@ class LlmTest(unittest.TestCase):
     def test_invalid_json_returns_empty_dict(self):
         self.assertEqual({}, parse_json_object("not json"))
 
+    def test_a_json_array_is_not_an_object(self):
+        self.assertEqual({}, parse_json_object("[1, 2]"))
+
+    def test_the_client_is_the_shared_one_with_sdk_retries_off(self):
+        llm = DigitalOceanLLM()
+        with patch("app.services.llm.shared_openai_client") as factory:
+            self.assertIs(factory.return_value, llm._get_client())
+        self.assertEqual(0, factory.call_args.args[3])
+
     def test_split_subtitle_timeout_retries_then_raises(self):
         llm = DigitalOceanLLM()
         llm.api_key = "test-key"
@@ -33,6 +40,21 @@ class LlmTest(unittest.TestCase):
                 llm.split_subtitle_batch([{"id": 1, "text": "hello world"}], "vi")
 
         self.assertEqual(4, chat.call_count)
+
+
+class LimitsTest(unittest.TestCase):
+    def test_translation_batches_follow_the_settings(self):
+        from app.services.processor import translation_batches
+
+        items = [{"id": i, "text": "x" * 10} for i in range(5)]
+        with patch("app.services.processor.settings.TRANSLATE_BATCH_MAX_CHARS", 25):
+            self.assertEqual([2, 2, 1], [len(batch) for batch in translation_batches(items)])
+
+    def test_a_failure_message_is_cut_to_the_setting(self):
+        from app.services.processor import failed_payload
+
+        with patch("app.services.processor.settings.MAX_ERROR_MESSAGE_CHARS", 5):
+            self.assertEqual("abcde", failed_payload("j", "E", "abcdefgh")["errorMessage"])
 
 
 if __name__ == "__main__":

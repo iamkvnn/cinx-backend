@@ -219,6 +219,33 @@ class SubscriptionProvisioningServiceTest {
         verify(snapshots, never()).publish(any(), any());
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void republishingAPlanVersionSendsEachCurrentSubscriberTheNewGrantsUnderANewVersion() {
+        CommerceSubscription current = subscription("sub-1", "free-v1");
+        when(plans.versionById("free-v1")).thenReturn(Optional.of(FREE));
+        when(subscriptions.findCurrentOnPlanVersion("free-v1")).thenReturn(List.of(current));
+        when(subjects.findById("s1")).thenReturn(Optional.of(subject()));
+        when(plans.grantsOf("free-v1")).thenReturn(List.of(new PlanFeatureGrant("learning.lab.runs", "QUOTA", null, 300L, false, "REQUEST", "CALENDAR_MONTH")));
+
+        assertThat(service.republish("free-v1")).isEqualTo(1);
+
+        assertThat(current.getAggregateVersion()).isEqualTo(2L);
+        ArgumentCaptor<Map<String, Object>> snapshot = ArgumentCaptor.forClass(Map.class);
+        verify(snapshots).publish(eq("s1"), snapshot.capture());
+        assertThat(snapshot.getValue()).containsEntry("userId", "user-1").containsEntry("entitlementVersion", 2L);
+        assertThat((List<Map<String, Object>>) snapshot.getValue().get("features"))
+                .singleElement().satisfies(f -> assertThat(f).containsEntry("key", "learning.lab.runs").containsEntry("limit", 300L));
+    }
+
+    @Test
+    void anUnknownPlanVersionRepublishesNothing() {
+        when(plans.versionById("gone")).thenReturn(Optional.empty());
+
+        assertThat(service.republish("gone")).isZero();
+        verify(snapshots, never()).publish(any(), any());
+    }
+
     private void givenSubject() {
         when(subjects.lockOrCreate(any(SubscriptionSubject.class))).thenReturn(subject());
     }

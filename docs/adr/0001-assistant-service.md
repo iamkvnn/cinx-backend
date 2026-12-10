@@ -2,7 +2,6 @@
 
 - **Status:** Accepted for phase 0
 - **Date:** 2026-10-08
-- **Builds on:** [research-agent-platform.md](../research/research-agent-platform.md)
 
 ## Context
 
@@ -11,7 +10,7 @@ The learning assistant lives inside `recommendation`. It has one persona (learne
 ## Decision
 
 1. **A new deployable, `assistant`**, owns agent sessions and turns, pending actions and their audit, capability switches and quotas, AI policy acceptance and (from phase 1) the knowledge index and learner memory. `recommendation` keeps ranking, search and its projections. The old agent endpoints stay until cinx-web has moved over.
-2. **Stack:** Python 3.12, FastAPI, Pydantic AI 2.54 for the agent loop, PostgreSQL 17 with pgvector, DBOS 3.2 for durable workflows, Alembic for schema.
+2. **Stack:** Python 3.12, FastAPI, Pydantic AI 2.76 for the agent loop, PostgreSQL 17 with pgvector, DBOS 3.2 for durable workflows, Alembic for schema.
    - Pydantic AI was chosen over LangGraph and a hand-written loop. It is model-agnostic. It validates structured output and retries on a bad schema, which matters with open-weight models. It passes typed dependencies to tools without putting them in the prompt.
    - LangGraph's checkpointed graphs are not needed while each capability is a single agent loop.
 3. **Model:** any OpenAI-compatible Chat Completions endpoint, self-hosted vLLM today. A capability asks for a tier (`default`, `fast`); configuration maps the tier to a model. Moving to a hosted provider is a configuration change.
@@ -25,20 +24,18 @@ The learning assistant lives inside `recommendation`. It has one persona (learne
    - Execution then runs in a DBOS workflow keyed by the action id, with the action's `Idempotency-Key`, and every transition is written to the append-only `action_audit`.
    - This is used instead of Pydantic AI's in-run approval pause, because an approver is often not the person whose run proposed the action.
 6. **Identity.**
-   - The user's token is never forwarded. Tools call services with a token obtained through Keycloak standard token exchange (V2) by the confidential client `cinx-assistant`. Its audience is `cinx-api` today.
+   - The user's token is never forwarded. Tools call services with a token obtained through token exchange (RFC 8693) at auth's internal `POST /oauth/token`, by the confidential client `cinx-assistant`. Its audience is `cinx-api` today, and auth refuses the exchange once the user's session has ended or the account is not `ACTIVE`.
    - Writes use the **approver's** token at approval time. No token is ever stored, not even in DBOS state. A workflow recovered after a crash finds none and ends the action as `REAPPROVAL_REQUIRED`.
-   - The service account `cinx-assistant-service` exists only for the auth authorization-state lookup. It is a separate client so the `token_kind=user` mapper of `cinx-assistant` can never apply to a service-account token.
-   - Keycloak 26.6.1 has no delegation (`act`) in V2, so "the agent acted for user X, approved by Y" is recorded in `action_audit`, not in the token.
+   - The service account `cinx-assistant-service` exists only for the auth authorization-state lookup. It is a separate client so a service token (`sub == client_id`, no `sid`) is never mistaken for an exchanged user token.
+   - Auth's exchanged token has no delegation (`act`) claim, so "the agent acted for user X, approved by Y" is recorded in `action_audit`, not in the token.
 7. **Events** go through a transactional outbox in the assistant's Postgres. `assistant.action.decided` is announced when an action reaches a final state.
 
 ## Consequences
 
 - Postgres becomes a second database engine in a MySQL estate. It needs its own backup and monitoring.
 - `cinx-web` tokens now carry the audience `cinx-assistant` in addition to `cinx-api`.
-- Token exchange must be verified against a running Keycloak 26.6.1 before phase 0 exits:
-  - the exchanged token's claims (`uid`, `permissions`, `token_kind`, `authz_ver`);
-  - its audience;
-  - whether services that check `azp` accept it.
+- The exchanged token keeps the user's `sub` and `sid` and carries the `cinx-assistant` client as `client_id`. Services that
+  check `client_id` against an allowlist must accept it; `assistant/scripts/verify_token_exchange.py` checks the exchange.
 - Actions that require MFA cannot be approved without a step-up token from the approver. This is also why the agent never runs MFA-protected admin operations itself.
 - Per-capability daily quotas are counted locally (`capability_usage`). Wiring them to the commerce entitlement catalog is phase 0 backlog.
 

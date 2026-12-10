@@ -42,28 +42,31 @@ eureka:
     service-url:
       defaultZone: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE}
 security:
-  keycloak:
-    issuer-uri: ${KEYCLOAK_ISSUER_URI}
-    jwk-set-uri: ${KEYCLOAK_JWK_SET_URI}
-    audience: ${KEYCLOAK_AUDIENCE}
+  jwt:
+    issuer-uri: ${AUTH_ISSUER_URI}
+    jwk-set-uri: ${AUTH_JWK_SET_URI}
+    audience: ${AUTH_AUDIENCE}
 gateway.url: ${GATEWAY_URL}
 aws:
   s3:
     endpoint: ${AWS_S3_ENDPOINT}
     cdn-url: ${AWS_S3_CDN_URL}
     bucket: ${AWS_S3_BUCKET}
+    path-style: ${AWS_S3_PATH_STYLE:false}
   region: ${AWS_REGION}
   credentials:
     access-key: ${AWS_ACCESS_KEY}
     secret-key: ${AWS_SECRET_KEY}
 server:
   port: 8089
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
 cinx:
   security:
     authorization-freshness:
-      enabled: true
-      auth-base-url: ${AUTH_INTERNAL_BASE_URL:http://auth:8888}
-      token-uri: ${KEYCLOAK_SERVICE_TOKEN_URI:http://keycloak:8080/realms/cinx/protocol/openid-connect/token}
+      token-uri: ${AUTH_TOKEN_URI:http://auth:8888/oauth/token}
       client-id: ${SERVICE_CLIENT_ID:cinx-user-service}
       client-secret: ${CINX_USER_SERVICE_CLIENT_SECRET:}
-      maximum-age: PT5S

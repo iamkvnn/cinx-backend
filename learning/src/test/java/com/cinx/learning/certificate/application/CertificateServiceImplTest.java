@@ -57,8 +57,45 @@ class CertificateServiceImplTest {
     @Mock
     private IInstructorActivityService activityService;
 
+    @org.mockito.Spy
+    private org.springframework.transaction.support.TransactionOperations transactions =
+            org.springframework.transaction.support.TransactionOperations.withoutTransaction();
+
     @InjectMocks
     private CertificateServiceImpl certificateService;
+
+    @Test
+    void aBatchApprovalIssuesEachRequestOnItsOwnAndARenderFailureStopsOnlyThatOne() {
+        com.cinx.learning.certificate.domain.CertificateRequest first = pending("r1", "user-1");
+        com.cinx.learning.certificate.domain.CertificateRequest second = pending("r2", "user-2");
+        when(certificateRequestRepository.findById("r1")).thenReturn(java.util.Optional.of(first));
+        when(certificateRequestRepository.findById("r2")).thenReturn(java.util.Optional.of(second));
+        when(certificateRequestRepository.save(any())).thenAnswer(call -> call.getArgument(0));
+        com.cinx.learning.courseview.application.query.CourseView course = org.mockito.Mockito.mock(com.cinx.learning.courseview.application.query.CourseView.class);
+        when(course.title()).thenReturn("Course");
+        when(courseService.getCourseById("course-1")).thenReturn(new com.cinx.common.dto.ApiResponse<>(true, "ok", course));
+        com.cinx.learning.courseview.application.query.UserView learner = org.mockito.Mockito.mock(com.cinx.learning.courseview.application.query.UserView.class);
+        when(learner.name()).thenReturn("Learner");
+        when(userService.getUserById(any())).thenReturn(new com.cinx.common.dto.ApiResponse<>(true, "ok", learner));
+        when(certificateGeneratorService.generateCertificate(any(), any(), any()))
+                .thenReturn(new byte[]{1}).thenThrow(new IllegalStateException("renderer down"));
+        when(s3Service.uploadFile(any(), any(), eq("image/png"))).thenReturn("https://files/cert.png");
+
+        var result = certificateService.approveCertificates("instructor-1", java.util.List.of("r1", "r2"));
+
+        assertThat(result.results()).extracting(r -> r.ok()).containsExactly(true, false);
+        assertThat(first.getStatus()).isEqualTo(CertificateStatus.APPROVED);
+        assertThat(first.getCertificateUrl()).isEqualTo("https://files/cert.png");
+        assertThat(second.getStatus()).isEqualTo(CertificateStatus.PENDING);
+        verify(notificationPublisher, org.mockito.Mockito.times(1)).publishCertificateApproved(any());
+    }
+
+    private static com.cinx.learning.certificate.domain.CertificateRequest pending(String id, String userId) {
+        com.cinx.learning.certificate.domain.CertificateRequest request = com.cinx.learning.certificate.domain.CertificateRequest.builder()
+                .userId(userId).courseId("course-1").status(CertificateStatus.PENDING).build();
+        request.setId(id);
+        return request;
+    }
 
     @Test
     void getRequestsByCoursePassesQueryStatusAndSortToRepository() {

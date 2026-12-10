@@ -1,0 +1,10 @@
+*
+!runner/package.json
+!runner/pnpm-lock.yaml
+!runner/pnpm-workspace.yaml
+!runner/tsconfig.json
+!runner/src
+!contracts/labs/cinx-lab-runtimes.yaml
+!contracts/labs/cinx-lab-stacks.yaml
+!contracts/labs/cinx-lab-environments.yaml
+!libs/node

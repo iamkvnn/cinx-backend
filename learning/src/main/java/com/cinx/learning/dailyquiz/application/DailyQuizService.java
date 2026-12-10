@@ -1,5 +1,6 @@
 package com.cinx.learning.dailyquiz.application;
 
+import com.cinx.learning.shared.application.Text;
 import com.cinx.common.exception.BadRequestException;
 import com.cinx.common.exception.ErrorCode;
 import com.cinx.common.exception.NotFoundException;
@@ -59,7 +60,7 @@ public class DailyQuizService implements IDailyQuizService {
         DailyQuizQuestion saved = repository.save(DailyQuizQuestion.builder()
                 .topic(request.topic().trim())
                 .prompt(request.prompt().trim())
-                .codeSnippet(blankToNull(request.codeSnippet()))
+                .codeSnippet(Text.blankToNull(request.codeSnippet()))
                 .explanation(request.explanation().trim())
                 .answerKey(request.answerKey())
                 .active(request.active() == null || request.active())
@@ -77,7 +78,7 @@ public class DailyQuizService implements IDailyQuizService {
         List<DailyQuizOption> options = validatedOptions(request);
         question.setTopic(request.topic().trim());
         question.setPrompt(request.prompt().trim());
-        question.setCodeSnippet(blankToNull(request.codeSnippet()));
+        question.setCodeSnippet(Text.blankToNull(request.codeSnippet()));
         question.setExplanation(request.explanation().trim());
         question.setAnswerKey(request.answerKey());
         if (request.active() != null) {
@@ -125,10 +126,6 @@ public class DailyQuizService implements IDailyQuizService {
                 .sorted((a, b) -> a.key().compareTo(b.key()))
                 .map(option -> new DailyQuizOption(option.key(), option.text().trim()))
                 .collect(Collectors.toList());
-    }
-
-    private static String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value;
     }
 
     private static DailyQuizView toResponse(DailyQuizQuestion question, boolean admin, LocalDate day) {

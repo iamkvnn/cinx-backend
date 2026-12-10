@@ -7,7 +7,7 @@ import java.util.List;
 
 /** Port: tells the rest of the platform what happened to a profile. Delivery is the outbox's job. */
 public interface UserEvents {
-    void publishProfileOnboarded(User user, String keycloakSubject);
+    void publishProfileOnboarded(User user, String subject);
 
     void publishInstructorApplicationSubmitted(User user);
 
@@ -17,9 +17,9 @@ public interface UserEvents {
     void publishLearningProfileUpdated(LearnerProfile profile);
 
     /** The instructor application was approved. */
-    void sendInstructorVerifiedEmail(User user);
+    void publishInstructorVerified(User user);
 
-    void sendInstructorRejectedEmail(User user);
+    void publishInstructorRejected(User user);
 
-    void sendPartnershipTerminatedEmail(User user);
+    void publishPartnershipTerminated(User user);
 }

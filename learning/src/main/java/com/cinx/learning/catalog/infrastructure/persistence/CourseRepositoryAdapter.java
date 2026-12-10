@@ -16,6 +16,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.JpaSort;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,7 +39,21 @@ class CourseRepositoryAdapter implements CourseRepository {
     @Override
     @Transactional(readOnly = true)
     public PageResult<Course> searchPublished(String query, String categoryId, String instructorId, Integer rating, BigDecimal priceFrom, BigDecimal priceTo, Boolean hasCertificate, Boolean onSale, Long durationFrom, Long durationTo, PageQuery pageable) {
-        return Pages.result(jpa.searchPublished(query, categoryId, instructorId, rating, priceFrom, priceTo, hasCertificate, onSale, durationFrom, durationTo, Pages.pageable(pageable, "rating")), pageable, mapper::toDomain);
+        return Pages.result(jpa.searchPublished(query, categoryId, instructorId, rating, priceFrom, priceTo, hasCertificate, onSale, durationFrom, durationTo, byEffectivePrice(Pages.pageable(pageable, "rating"))), pageable, mapper::toDomain);
+    }
+
+    /** The price a learner pays is the discounted price when there is one; sorting the raw column puts NULLs first. */
+    private static Pageable byEffectivePrice(Pageable pageable) {
+        if (pageable.isUnpaged()) {
+            return pageable;
+        }
+        Sort sort = Sort.unsorted();
+        for (Sort.Order order : pageable.getSort()) {
+            sort = sort.and(order.getProperty().equals("discountedPrice")
+                    ? JpaSort.unsafe(order.getDirection(), "COALESCE(c.discountedPrice, c.price)")
+                    : Sort.by(order));
+        }
+        return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort);
     }
 
     @Override

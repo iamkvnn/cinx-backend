@@ -85,8 +85,8 @@ public class StripeOrderPayments implements OrderPaymentProvider {
         form.add("line_items[0][price_data][product_data][name]", "Cinx course order");
         form.add("line_items[0][price_data][unit_amount]", request.amount().setScale(0, RoundingMode.UNNECESSARY).toPlainString());
         form.add("line_items[0][quantity]", "1");
-        form.add("success_url", frontendBaseUrl + "/orders/" + request.orderId());
-        form.add("cancel_url", frontendBaseUrl + "/payment/cancel?orderId=" + request.orderId());
+        form.add("success_url", request.client().returnUrl(frontendBaseUrl, request.orderId(), "/orders/" + request.orderId()));
+        form.add("cancel_url", request.client().returnUrl(frontendBaseUrl, request.orderId(), "/payment/cancel?orderId=" + request.orderId()));
         form.add("client_reference_id", request.reference());
         form.add("metadata[order_id]", request.orderId());
         form.add("expires_at", String.valueOf(request.expiresAt().atZone(clock.getZone()).toEpochSecond()));

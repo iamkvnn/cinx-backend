@@ -34,6 +34,7 @@ import java.util.List;
 public class InternalCourseController {
 
     private final ICourseService courseService;
+    private final com.cinx.learning.catalog.application.ICourseCounterService courseCounters;
     private final ICurriculumService curriculumService;
     private final ILessonService lessonService;
     private final IQuizService quizService;
@@ -61,7 +62,8 @@ public class InternalCourseController {
 
     @GetMapping("/courses/{courseId}/lessons/{lessonId}")
     @PreAuthorize("hasAuthority('PERM_learning.internal.course.read') "
-            + "and @cinxServiceClient.is(authentication, 'cinx-commerce-service', 'cinx-notification-service', 'cinx-recommendation-service')")
+            + "and @cinxServiceClient.is(authentication, 'cinx-commerce-service', 'cinx-notification-service', 'cinx-recommendation-service', "
+            + "'cinx-campus-service')")
     public ApiResponse<LessonResponse> getEnrolledLessonById(
             @PathVariable String courseId,
             @PathVariable String lessonId
@@ -116,7 +118,7 @@ public class InternalCourseController {
 
     @GetMapping("/courses/{id}/instructor-ids")
     @PreAuthorize("hasAuthority('PERM_learning.internal.course.read') "
-            + "and @cinxServiceClient.is(authentication, 'cinx-notification-service')")
+            + "and @cinxServiceClient.is(authentication, 'cinx-notification-service', 'cinx-campus-service')")
     public ApiResponse<List<String>> getActiveInstructorIds(@PathVariable String id) {
         return new ApiResponse<>(true, "Course instructor ids fetched successfully",
                 collaborationService.activeInstructorIds(id));
@@ -126,7 +128,7 @@ public class InternalCourseController {
     @PreAuthorize("hasAuthority('PERM_learning.internal.course.read') "
             + "and @cinxServiceClient.is(authentication, 'cinx-commerce-service', 'cinx-notification-service', 'cinx-recommendation-service')")
     public ApiResponse<Void> updateCourseRating(@PathVariable String id, @RequestParam(required = false) Double rating) {
-        courseService.updateCourseRating(id, rating);
+        courseCounters.updateCourseRating(id, rating);
         return new ApiResponse<>(true, "Rating updated successfully", null);
     }
 
@@ -134,7 +136,7 @@ public class InternalCourseController {
     @PreAuthorize("hasAuthority('PERM_learning.internal.course.read') "
             + "and @cinxServiceClient.is(authentication, 'cinx-commerce-service', 'cinx-notification-service', 'cinx-recommendation-service')")
     public ApiResponse<Void> increaseEnrollmentCount(@PathVariable String id) {
-        courseService.increaseEnrollmentCount(id);
+        courseCounters.increaseEnrollmentCount(id);
         return new ApiResponse<>(true, "Enrollment count increased successfully", null);
     }
 
@@ -150,7 +152,8 @@ public class InternalCourseController {
 
     @GetMapping("/courses/{courseId}/lessons/{lessonId}/videos")
     @PreAuthorize("hasAuthority('PERM_learning.internal.course.read') "
-            + "and @cinxServiceClient.is(authentication, 'cinx-commerce-service', 'cinx-notification-service', 'cinx-recommendation-service')")
+            + "and @cinxServiceClient.is(authentication, 'cinx-commerce-service', 'cinx-notification-service', 'cinx-recommendation-service', "
+            + "'cinx-campus-service')")
     public ApiResponse<VideoLessonResponse> getVideoLessonById(
             @PathVariable String courseId,
             @PathVariable String lessonId

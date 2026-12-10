@@ -17,6 +17,9 @@ public interface LessonRepository {
 
     List<Lesson> findPublishedByCourse(String courseId);
 
+    /** The published lessons of each course, by course id and in curriculum order, in one query. */
+    java.util.Map<String, List<Lesson>> findPublishedByCourseIn(java.util.Collection<String> courseIds);
+
     /** Ids of the PUBLISHED courses whose published curriculum holds this lesson (draft-only copies are left out). */
     List<String> findPublishedCourseIdsByStableId(String stableId);
 
@@ -32,11 +35,17 @@ public interface LessonRepository {
 
     List<Lesson> findBySectionIdsForUpdate(List<String> sectionIds);
 
+    /** The highest order index in the section, 0 when it has no lesson; reads without locking. */
+    int maxOrderIndexOfSection(String sectionId);
+
     Optional<Lesson> findDraftLessonForUpdate(String draftId, String stableId);
 
     boolean isAccessibleByInstructor(String lessonId, String userId);
 
     List<Lesson> findDraftByDraft(String draftId);
+
+    /** The lessons of each draft, by draft id and in curriculum order, in one query. */
+    java.util.Map<String, List<Lesson>> findDraftByDraftIn(java.util.Collection<String> draftIds);
 
     void delete(Lesson entity);
 

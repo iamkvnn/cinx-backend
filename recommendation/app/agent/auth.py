@@ -5,7 +5,7 @@ from fastapi import Header
 
 from app.core.config import settings
 from app.core.problem import ProblemDetailException
-from app.agent.auth_claims import AuthorizationClaimError, validate_authorization_claims
+from cinx_auth import tokens
 
 
 @dataclass(frozen=True)
@@ -15,24 +15,11 @@ class RequestUser:
     permissions: frozenset[str]
 
 
-_jwks = jwt.PyJWKClient(settings.KEYCLOAK_JWK_SET_URI, cache_jwk_set=True, lifespan=300)
+_jwks = jwt.PyJWKClient(settings.AUTH_JWK_SET_URI, cache_jwk_set=True, lifespan=300)
 
 
-def _decode_keycloak_jwt(token: str) -> dict:
-    signing_key = _jwks.get_signing_key_from_jwt(token)
-    payload = jwt.decode(
-        token,
-        signing_key.key,
-        algorithms=["RS256"],
-        issuer=settings.KEYCLOAK_ISSUER_URI,
-        audience=settings.KEYCLOAK_AUDIENCE,
-        options={"require": ["exp", "iat", "iss", "aud", "token_kind"]},
-    )
-    try:
-        validate_authorization_claims(payload)
-    except AuthorizationClaimError as exc:
-        raise jwt.InvalidTokenError(str(exc)) from exc
-    return payload
+def _decode_access_token(token: str) -> dict:
+    return tokens.decode_user_token(token, _jwks, settings.AUTH_ISSUER_URI, settings.AUTH_AUDIENCE)
 
 
 def current_user(authorization: str | None = Header(default=None)) -> RequestUser:
@@ -43,13 +30,13 @@ def current_user(authorization: str | None = Header(default=None)) -> RequestUse
     if not token:
         raise ProblemDetailException(401, "UNAUTHORIZED", "A bearer token is required")
     try:
-        payload = _decode_keycloak_jwt(token)
+        payload = _decode_access_token(token)
         user_id = payload.get("sub")
         if not user_id:
             raise jwt.InvalidTokenError("Missing subject")
-        raw_permissions = payload.get("permissions") or []
+        raw_permissions = payload.get("entitlements") or []
         if not isinstance(raw_permissions, (list, tuple, set)):
-            raise jwt.InvalidTokenError("Invalid permissions claim")
+            raise jwt.InvalidTokenError("Invalid entitlements claim")
         permissions = frozenset(
             value.strip() for value in raw_permissions
             if isinstance(value, str) and value.strip()

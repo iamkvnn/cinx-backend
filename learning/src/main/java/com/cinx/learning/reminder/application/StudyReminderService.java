@@ -81,14 +81,28 @@ public class StudyReminderService {
             List<String> page = all.subList(from, Math.min(all.size(), from + PAGE));
             Map<String, StudyReminderPreference> stored = preferences.findByUserIds(page).stream()
                     .collect(Collectors.toMap(StudyReminderPreference::getUserId, Function.identity()));
-            for (String userId : page) {
-                StudyReminderPreference preference = stored.getOrDefault(userId, StudyReminderPreference.defaultFor(userId));
-                if (!preference.isEnabled() || preference.getHour() != hour) {
-                    continue;
-                }
+            List<String> due = page.stream()
+                    .filter(userId -> {
+                        StudyReminderPreference preference = stored.getOrDefault(userId, StudyReminderPreference.defaultFor(userId));
+                        return preference.isEnabled() && preference.getHour() == hour;
+                    })
+                    .toList();
+            // the three "already sent, studied, or enough this week" reads, once per page
+            Set<String> remindedToday;
+            Set<String> activeToday;
+            Map<String, Long> remindersThisWeek;
+            try {
+                remindedToday = logs.userIdsRemindedOn(due, today);
+                activeToday = engagement.userIdsActiveOn(due, today);
+                remindersThisWeek = logs.countsByUserIdBetween(due, today.minusDays(6), today.minusDays(1));
+            } catch (RuntimeException e) {
+                log.warn("Study reminders skipped a page of {} learners: {}", due.size(), e.getMessage());
+                continue;
+            }
+            for (String userId : due) {
                 try {
-                    if (logs.existsByUserIdAndReminderDate(userId, today) || engagement.activeOn(userId, today)
-                            || logs.countByUserIdAndReminderDateBetween(userId, today.minusDays(6), today.minusDays(1)) >= MAX_PER_WEEK) {
+                    if (remindedToday.contains(userId) || activeToday.contains(userId)
+                            || remindersThisWeek.getOrDefault(userId, 0L) >= MAX_PER_WEEK) {
                         continue;
                     }
                     Optional<ReminderMessage> message = choose(userId, today);

@@ -46,13 +46,90 @@ features:
     saleable: false
     operationBindings: []
 
+  # Minutes of every subtitle job, automatic or manual; charged on the length subtitle-ai measures.
   - key: learning.instructor.subtitle.minutes
     owner: learning
     valueType: QUOTA
     unit: MINUTE
     resetPolicies: [CALENDAR_MONTH]
-    public: false
-    saleable: false
+    public: true
+    saleable: true
+    operationBindings: []
+
+  # Runs of LAB code a learner starts in a month: each "Chạy thử" and each "Nộp bài" counts one; the lesson
+  # instructor's own checks do not. A run the runner fails on its own is released, not charged.
+  - key: learning.lab.runs
+    owner: learning
+    valueType: QUOTA
+    unit: REQUEST
+    resetPolicies: [CALENDAR_MONTH]
+    public: true
+    saleable: true
+    operationBindings: []
+
+  # An instructor may give an ENVIRONMENT lab the ROOT machine profile (root setup script, learner sudo, gVisor only,
+  # every release reviewed by an admin).
+  - key: studio.lab.environment.root
+    owner: learning
+    valueType: BOOLEAN
+    public: true
+    saleable: true
+    operationBindings: []
+
+  # Minutes of an instructor's test machines on their own ENVIRONMENT drafts in a month; one test machine at a time.
+  - key: studio.lab.test-machine-minutes
+    owner: learning
+    valueType: QUOTA
+    unit: MINUTE
+    resetPolicies: [CALENDAR_MONTH]
+    public: true
+    saleable: true
+    operationBindings: []
+
+  # Minutes of ENVIRONMENT lab machines a learner uses in a month: the session's length is held when it starts and the
+  # minutes actually used are charged when it ends. An instructor's test machine is not metered.
+  - key: learning.lab.environment-minutes
+    owner: learning
+    valueType: QUOTA
+    unit: MINUTE
+    resetPolicies: [CALENDAR_MONTH]
+    public: true
+    saleable: true
+    operationBindings: []
+
+  # Minutes of narrated AI lesson video an instructor's plan grants per month: an export holds its estimated length and
+  # is charged the rendered length; a failed render is not charged, a cancelled one only for what was rendered.
+  - key: learning.instructor.ai-video.minutes
+    owner: learning
+    valueType: QUOTA
+    unit: MINUTE
+    resetPolicies: [CALENDAR_MONTH]
+    public: true
+    saleable: true
+    operationBindings: []
+
+  # Longest AI lesson video, in minutes, an export may make.
+  - key: learning.instructor.ai-video.max-minutes
+    owner: learning
+    valueType: LIMIT
+    public: true
+    saleable: true
+    operationBindings: []
+
+  # Exporting an AI lesson draft as slides (PDF and PPTX).
+  - key: learning.instructor.ai-slides
+    owner: learning
+    valueType: BOOLEAN
+    public: true
+    saleable: true
+    operationBindings: []
+
+  # Longest video, in minutes, that gets an automatic subtitle job.
+  - key: learning.instructor.subtitle.max-video-minutes
+    owner: learning
+    valueType: LIMIT
+    public: true
+    saleable: true
     operationBindings: []
 
   # The learner agent moved from recommendation to the assistant; the keys stay because plans and snapshots carry them.
@@ -64,7 +141,8 @@ features:
     operationBindings:
       - assistant.agent-chat
 
-  - key: recommendation.agent.requests
+  # The one CozX credit pool: every assistant use spends it, as a learner or in the Studio.
+  - key: assistant.credits
     owner: assistant
     valueType: QUOTA
     # 1 credit = 1,000 tokens weighted per model; the assistant meters real model usage.
@@ -75,16 +153,33 @@ features:
     operationBindings:
       - assistant.agent-chat
 
-  # Credits of the instructor persona (studio copilot, practice item jobs); learners never spend these.
-  - key: assistant.instructor.credits
+  # Background suggestions, one unit per suggestion, charged to the course owner; none runs once a quota is spent.
+  - key: assistant.course-checks
     owner: assistant
     valueType: QUOTA
-    unit: CREDIT
+    unit: REQUEST
     resetPolicies: [CALENDAR_MONTH]
-    public: false
+    public: true
     saleable: true
-    operationBindings:
-      - assistant.agent-chat
+    operationBindings: []
+
+  - key: assistant.qna-drafts
+    owner: assistant
+    valueType: QUOTA
+    unit: REQUEST
+    resetPolicies: [CALENDAR_MONTH]
+    public: true
+    saleable: true
+    operationBindings: []
+
+  - key: assistant.grading-suggestions
+    owner: assistant
+    valueType: QUOTA
+    unit: REQUEST
+    resetPolicies: [CALENDAR_MONTH]
+    public: true
+    saleable: true
+    operationBindings: []
 
   - key: recommendation.instructor.authoring.requests
     owner: recommendation
@@ -94,3 +189,99 @@ features:
     public: false
     saleable: false
     operationBindings: []
+
+  # The campus (realtime 3D campus). LIMIT: a cap that is not metered, so no unit and no reset.
+  - key: campus.zone.host
+    owner: campus
+    valueType: BOOLEAN
+    public: true
+    saleable: true
+    operationBindings:
+      - campus.zone-create
+
+  - key: campus.zone.capacity
+    owner: campus
+    valueType: LIMIT
+    public: true
+    saleable: true
+    operationBindings:
+      - campus.zone-join
+
+  - key: campus.quiz.sessions
+    owner: campus
+    valueType: QUOTA
+    unit: REQUEST
+    resetPolicies: [CALENDAR_MONTH]
+    public: true
+    saleable: true
+    operationBindings:
+      - campus.quiz-start
+
+  - key: campus.events.scheduled
+    owner: campus
+    valueType: QUOTA
+    unit: REQUEST
+    resetPolicies: [CALENDAR_MONTH]
+    public: true
+    saleable: true
+    operationBindings:
+      - campus.event-schedule
+
+  - key: campus.lecture-hall
+    owner: campus
+    valueType: BOOLEAN
+    public: true
+    saleable: true
+    operationBindings:
+      - campus.lecture-start
+
+  - key: campus.leaderboard
+    owner: campus
+    valueType: BOOLEAN
+    public: true
+    saleable: true
+    operationBindings:
+      - campus.leaderboard-show
+
+  # Learner clubs. campus.club.quiz resets each UTC day (CALENDAR_DAY), counted by the campus service.
+  - key: campus.club.create
+    owner: campus
+    valueType: LIMIT
+    public: true
+    saleable: true
+    operationBindings:
+      - campus.club-create
+
+  - key: campus.club.capacity
+    owner: campus
+    valueType: LIMIT
+    public: true
+    saleable: true
+    operationBindings:
+      - campus.club-join
+
+  - key: campus.club.quiz
+    owner: campus
+    valueType: QUOTA
+    unit: REQUEST
+    resetPolicies: [CALENDAR_DAY]
+    public: true
+    saleable: true
+    operationBindings:
+      - campus.club-quiz-start
+
+  - key: campus.club.lecture
+    owner: campus
+    valueType: BOOLEAN
+    public: true
+    saleable: true
+    operationBindings:
+      - campus.club-lecture-start
+
+  - key: campus.club.private
+    owner: campus
+    valueType: BOOLEAN
+    public: true
+    saleable: true
+    operationBindings:
+      - campus.club-private

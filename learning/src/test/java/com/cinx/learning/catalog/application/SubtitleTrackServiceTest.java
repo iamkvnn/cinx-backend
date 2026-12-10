@@ -19,6 +19,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -75,7 +77,8 @@ class SubtitleTrackServiceTest {
     void setUp() {
         service = new SubtitleTrackService(tracks, videos, new SubtitleTrackMapperImpl(), new SubtitleFileProcessor(), storage,
                 lessonService, new ObjectMapper(), transcriptChanges, courseAccess,
-                Clock.fixed(Instant.parse("2026-10-13T09:30:00Z"), ZoneOffset.UTC));
+                Clock.fixed(Instant.parse("2026-10-13T09:30:00Z"), ZoneOffset.UTC),
+                org.springframework.transaction.support.TransactionOperations.withoutTransaction());
     }
 
     @Test
@@ -199,6 +202,46 @@ class SubtitleTrackServiceTest {
         assertThatThrownBy(() -> service.approveSubtitle("instructor-1", "c1", "l1", "ready")).isInstanceOf(BadRequestException.class);
         verify(tracks, never()).save(any());
         verify(transcriptChanges, never()).trackChanged(anyString());
+    }
+
+    @Test
+    void theObjectStoreIsTouchedWithNoTransactionOpen() {
+        boolean[] open = {false};
+        TransactionOperations tracking = new TransactionOperations() {
+            @Override
+            public <T> T execute(TransactionCallback<T> action) {
+                open[0] = true;
+                try {
+                    return action.doInTransaction(null);
+                } finally {
+                    open[0] = false;
+                }
+            }
+        };
+        SubtitleTrackService tracked = new SubtitleTrackService(tracks, videos, new SubtitleTrackMapperImpl(), new SubtitleFileProcessor(), storage,
+                lessonService, new ObjectMapper(), transcriptChanges, courseAccess,
+                Clock.fixed(Instant.parse("2026-10-13T09:30:00Z"), ZoneOffset.UTC), tracking);
+        videoExists();
+        SubtitleTrack waiting = track("waiting", SubtitleSource.AI_EDITED, SubtitleStatus.REVIEW_REQUIRED);
+        waiting.setAiOriginalFileKey("courses/subtitles/ai/l1/default.vtt");
+        waiting.setFileKey("courses/subtitles/l1/vi/edited.vtt");
+        doReturn(Optional.of(waiting)).when(tracks).findByIdAndVideoLessonLessonId("waiting", "l1");
+        doAnswer(invocation -> {
+            assertThat(open[0]).as("read while a transaction is open").isFalse();
+            return AI_VTT;
+        }).when(storage).readTextObject(anyString());
+        doAnswer(invocation -> {
+            assertThat(open[0]).as("upload while a transaction is open").isFalse();
+            return null;
+        }).when(storage).uploadTextFile(anyString(), anyString(), anyString());
+        doAnswer(invocation -> invocation.getArgument(0)).when(tracks).save(any());
+
+        tracked.updateSubtitleContent("instructor-1", "c1", "l1", "waiting", new UpdateSubtitleContentCommand(AI_VTT, null));
+        waiting.setStatus(SubtitleStatus.REVIEW_REQUIRED);
+        tracked.approveSubtitle("instructor-1", "c1", "l1", "waiting");
+
+        verify(storage).uploadTextFile(anyString(), anyString(), anyString());
+        verify(storage, org.mockito.Mockito.atLeastOnce()).readTextObject(anyString());
     }
 
     private void videoExists() {

@@ -29,5 +29,11 @@ public interface ISubtitleTrackService {
     SubtitleTrackView approveSubtitle(String currentUserId, String courseId, String lessonId, String subtitleId);
 
     void deleteSubtitle(String currentUserId, String courseId, String lessonId, String subtitleId);
-}
 
+    /**
+     * Gives the lesson the subtitle of an AI build: READY and the default at once, made from the approved script, so no
+     * review step and no subtitle minutes (BR-AIC-17). A track of the same language is replaced. The caller has checked
+     * the user may edit the lesson, and the video lesson exists.
+     */
+    void attachAiTrack(String lessonId, String languageCode, String fileKey, Long fileSize);
+}

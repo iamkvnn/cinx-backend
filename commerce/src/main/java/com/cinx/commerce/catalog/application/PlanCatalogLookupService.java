@@ -85,4 +85,11 @@ public class PlanCatalogLookupService implements PlanCatalogLookup {
     public List<PlanFeatureGrant> grantsOf(String planVersionId) {
         return catalog.findEntitlements(planVersionId).stream().map(PlanFeatureGrant::of).toList();
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<PlanVersionRef> versionById(String planVersionId) {
+        return catalog.findVersionById(planVersionId).flatMap(version -> catalog.findPlanById(version.getPlanId())
+                .map(plan -> new PlanVersionRef(version.getId(), plan.getId(), plan.getCode(), version.getVersionNumber())));
+    }
 }

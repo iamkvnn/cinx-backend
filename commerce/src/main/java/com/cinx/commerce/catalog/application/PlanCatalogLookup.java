@@ -27,4 +27,6 @@ public interface PlanCatalogLookup {
 
     /** What the plan version grants, in feature-key order. */
     List<PlanFeatureGrant> grantsOf(String planVersionId);
+
+    Optional<PlanVersionRef> versionById(String planVersionId);
 }

@@ -74,6 +74,12 @@ class LearningActivityDailyRepositoryAdapter implements LearningActivityDailyRep
 
     @Override
     @Transactional(readOnly = true)
+    public List<String> findUserIdsActiveOn(Collection<String> userIds, LocalDate activityDate) {
+        return jpa.findUserIdsActiveOn(userIds, activityDate);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<Object[]> aggregateUserActivityByMonth(String userId, LocalDate startDate, LocalDate endDate) {
         return jpa.aggregateUserActivityByMonth(userId, startDate, endDate);
     }

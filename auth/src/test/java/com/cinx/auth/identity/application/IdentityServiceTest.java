@@ -1,5 +1,6 @@
 package com.cinx.auth.identity.application;
 
+import com.cinx.auth.account.application.IAccountRoles;
 import com.cinx.auth.identity.application.command.BanUserCommand;
 import com.cinx.auth.identity.application.command.UpdateStaffRolesCommand;
 import com.cinx.auth.identity.application.event.AuthorizationChanged;
@@ -8,6 +9,7 @@ import com.cinx.auth.identity.domain.BanReasonType;
 import com.cinx.auth.identity.domain.IdentityAccount;
 import com.cinx.auth.identity.domain.IdentityAccountRepository;
 import com.cinx.auth.identity.domain.IdentityStatus;
+import com.cinx.auth.session.application.ISessionService;
 import com.cinx.common.exception.BadRequestException;
 import com.cinx.common.exception.NotFoundException;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -42,10 +44,10 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class IdentityServiceTest {
     static final LocalDateTime NOW = LocalDateTime.of(2026, 8, 1, 0, 0);
-    static final KeycloakAdminClient.KeycloakUser USER = new KeycloakAdminClient.KeycloakUser("user-1", "u@example.com", true);
 
     @Mock IdentityAccountRepository accounts;
-    @Mock KeycloakAdminClient keycloak;
+    @Mock IAccountRoles roles;
+    @Mock ISessionService sessions;
     @Mock AuthorizationAuditLog audits;
     @Mock IdentityEvents events;
     @Mock AuthorizationCatalog catalog;
@@ -54,47 +56,31 @@ class IdentityServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new IdentityService(accounts, keycloak, audits, events, catalog,
+        service = new IdentityService(accounts, roles, sessions, audits, events, catalog,
                 Clock.fixed(Instant.parse("2026-08-01T00:00:00Z"), ZoneOffset.UTC), publisher);
-        lenient().when(keycloak.findUser("user-1")).thenReturn(Optional.of(USER));
-        lenient().when(keycloak.effectiveRoles("user-1")).thenReturn(EnumSet.of(AuthorizationRole.LEARNER));
+        lenient().when(roles.emailOf("user-1")).thenReturn(Optional.of("u@example.com"));
+        lenient().when(roles.effectiveRoles("user-1")).thenReturn(Set.of("LEARNER"));
     }
 
     @Test
-    void theFirstChangeCreatesTheAccountRow() {
-        when(accounts.lockById("user-1")).thenReturn(Optional.empty());
-        when(keycloak.directRoles("user-1")).thenReturn(EnumSet.noneOf(AuthorizationRole.class));
-
-        service.promoteInstructor("user-1");
-
-        ArgumentCaptor<IdentityAccount> saved = ArgumentCaptor.forClass(IdentityAccount.class);
-        verify(accounts).save(saved.capture());
-        assertThat(saved.getValue().getUserId()).isEqualTo("user-1");
-        assertThat(saved.getValue().getStatus()).isEqualTo(IdentityStatus.ACTIVE);
-        assertThat(saved.getValue().getChangedAt()).isEqualTo(NOW);
-        assertThat(saved.getValue().getCreatedAt()).isEqualTo(NOW);
-    }
-
-    @Test
-    void aChangeForAUserKeycloakDoesNotKnowIsNotFoundAndStoresNothing() {
+    void anAccountThatDoesNotExistIsNotFoundAndNothingIsStored() {
         when(accounts.lockById("ghost")).thenReturn(Optional.empty());
-        when(keycloak.findUser("ghost")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.promoteInstructor("ghost")).isInstanceOf(NotFoundException.class);
 
         verify(accounts, never()).save(any());
-        verify(keycloak, never()).addRoles(anyString(), any());
+        verify(roles, never()).addRoles(anyString(), any());
     }
 
     @Test
-    void instructorGrantAddsTheRoleInKeycloakThenAuditsAndAnnouncesIt() {
+    void instructorGrantAddsTheRoleThenAuditsAndAnnouncesIt() {
         when(accounts.lockById("user-1")).thenReturn(Optional.of(account(IdentityStatus.ACTIVE, null)));
-        when(keycloak.directRoles("user-1")).thenReturn(EnumSet.of(AuthorizationRole.LEARNER));
-        when(keycloak.effectiveRoles("user-1")).thenReturn(EnumSet.of(AuthorizationRole.LEARNER, AuthorizationRole.INSTRUCTOR));
+        when(roles.directRoles("user-1")).thenReturn(Set.of("LEARNER"));
+        when(roles.effectiveRoles("user-1")).thenReturn(Set.of("LEARNER", "INSTRUCTOR"));
 
         var view = service.promoteInstructor("user-1");
 
-        verify(keycloak).addRoles("user-1", Set.of(AuthorizationRole.INSTRUCTOR));
+        verify(roles).addRoles("user-1", Set.of("INSTRUCTOR"));
         ArgumentCaptor<AuthorizationAuditEntry> audit = ArgumentCaptor.forClass(AuthorizationAuditEntry.class);
         verify(audits).append(audit.capture());
         assertThat(audit.getValue().action()).isEqualTo("ROLE_GRANTED");
@@ -106,13 +92,13 @@ class IdentityServiceTest {
     }
 
     @Test
-    void instructorGrantIsIdempotentWhenKeycloakAlreadyHasTheRole() {
+    void instructorGrantIsIdempotentWhenTheRoleIsAlreadyHeld() {
         when(accounts.lockById("user-1")).thenReturn(Optional.of(account(IdentityStatus.ACTIVE, null)));
-        when(keycloak.directRoles("user-1")).thenReturn(EnumSet.of(AuthorizationRole.INSTRUCTOR));
+        when(roles.directRoles("user-1")).thenReturn(Set.of("INSTRUCTOR"));
 
         service.promoteInstructor("user-1");
 
-        verify(keycloak, never()).addRoles(anyString(), any());
+        verify(roles, never()).addRoles(anyString(), any());
         verify(accounts, never()).save(any());
         verifyNoInteractions(audits, events, publisher);
     }
@@ -120,32 +106,32 @@ class IdentityServiceTest {
     @Test
     void terminatingSomeoneWhoIsNotAnInstructorChangesNothing() {
         when(accounts.lockById("user-1")).thenReturn(Optional.of(account(IdentityStatus.ACTIVE, null)));
-        when(keycloak.directRoles("user-1")).thenReturn(EnumSet.of(AuthorizationRole.LEARNER));
+        when(roles.directRoles("user-1")).thenReturn(Set.of("LEARNER"));
 
         service.terminateInstructor("user-1");
 
-        verify(keycloak, never()).removeRoles(anyString(), any());
+        verify(roles, never()).removeRoles(anyString(), any());
         verify(accounts, never()).save(any());
     }
 
     @Test
     void terminatingAnInstructorRemovesTheRoleAndMarksTheChange() {
         when(accounts.lockById("user-1")).thenReturn(Optional.of(account(IdentityStatus.ACTIVE, null)));
-        when(keycloak.directRoles("user-1")).thenReturn(EnumSet.of(AuthorizationRole.INSTRUCTOR));
+        when(roles.directRoles("user-1")).thenReturn(Set.of("INSTRUCTOR"));
 
         var view = service.terminateInstructor("user-1");
 
-        verify(keycloak).removeRoles("user-1", Set.of(AuthorizationRole.INSTRUCTOR));
+        verify(roles).removeRoles("user-1", Set.of("INSTRUCTOR"));
         assertThat(view.changedAt()).isEqualTo(NOW);
     }
 
     @Test
-    void suspensionDisablesTheKeycloakUserAndRecordsTheBan() {
+    void suspensionRecordsTheBanAndEndsEverySession() {
         when(accounts.lockById("user-1")).thenReturn(Optional.of(account(IdentityStatus.ACTIVE, null)));
 
         var view = service.ban("user-1", new BanUserCommand(BanReasonType.SPAM, "links", 7));
 
-        verify(keycloak).setEnabled("user-1", false);
+        verify(sessions).revokeOthers("user-1", null);
         ArgumentCaptor<IdentityAccount> saved = ArgumentCaptor.forClass(IdentityAccount.class);
         verify(accounts).save(saved.capture());
         assertThat(saved.getValue().getStatus()).isEqualTo(IdentityStatus.BANNED);
@@ -158,9 +144,9 @@ class IdentityServiceTest {
     }
 
     @Test
-    void aKeycloakFailureStoresNothingAndAnnouncesNothing() {
+    void aFailureWhileEndingSessionsStoresNothingAndAnnouncesNothing() {
         when(accounts.lockById("user-1")).thenReturn(Optional.of(account(IdentityStatus.ACTIVE, null)));
-        doThrow(new IllegalStateException("keycloak down")).when(keycloak).setEnabled("user-1", false);
+        org.mockito.Mockito.doThrow(new IllegalStateException("database down")).when(sessions).revokeOthers("user-1", null);
 
         assertThatThrownBy(() -> service.ban("user-1", new BanUserCommand(BanReasonType.POLICY_ABUSE, "links", null)))
                 .isInstanceOf(IllegalStateException.class);
@@ -176,7 +162,7 @@ class IdentityServiceTest {
                     .as("SPAM for %s days", days)
                     .isInstanceOf(BadRequestException.class);
         }
-        verifyNoInteractions(keycloak, publisher);
+        verifyNoInteractions(sessions, publisher);
         verify(accounts, never()).lockById(anyString());
     }
 
@@ -200,7 +186,6 @@ class IdentityServiceTest {
 
         service.liftExpiredBan("user-1");
 
-        verify(keycloak).setEnabled("user-1", true);
         assertThat(banned.getStatus()).isEqualTo(IdentityStatus.ACTIVE);
         assertThat(banned.getBanExpiresAt()).isNull();
         ArgumentCaptor<AuthorizationAuditEntry> audit = ArgumentCaptor.forClass(AuthorizationAuditEntry.class);
@@ -224,7 +209,6 @@ class IdentityServiceTest {
         service.liftExpiredBan("user-3");
         service.liftExpiredBan("ghost");
 
-        verify(keycloak, never()).setEnabled(anyString(), eq(true));
         verify(accounts, never()).save(any());
         verifyNoInteractions(audits, events, publisher);
     }
@@ -237,7 +221,7 @@ class IdentityServiceTest {
     }
 
     @Test
-    void reactivationEnablesTheKeycloakUserAndClearsTheBan() {
+    void reactivationClearsTheBan() {
         IdentityAccount banned = account(IdentityStatus.BANNED, NOW.minusDays(1));
         banned.setBanReason("SPAM");
         banned.setBanExpiresAt(NOW.plusDays(3));
@@ -245,7 +229,6 @@ class IdentityServiceTest {
 
         service.unban("user-1");
 
-        verify(keycloak).setEnabled("user-1", true);
         assertThat(banned.getStatus()).isEqualTo(IdentityStatus.ACTIVE);
         assertThat(banned.getBanReason()).isNull();
         assertThat(banned.getBanExpiresAt()).isNull();
@@ -253,26 +236,38 @@ class IdentityServiceTest {
     }
 
     @Test
+    void reactivatingAnUnverifiedAccountDoesNotSkipItsEmailCode() {
+        IdentityAccount pending = account(IdentityStatus.PENDING_VERIFICATION, null);
+        when(accounts.lockById("user-1")).thenReturn(Optional.of(pending));
+
+        service.unban("user-1");
+
+        assertThat(pending.getStatus()).isEqualTo(IdentityStatus.PENDING_VERIFICATION);
+        verify(accounts, never()).save(any());
+        verifyNoInteractions(audits, events, publisher);
+    }
+
+    @Test
     void staffRolesAreAddedAndTheUnlistedOnesRemovedLeavingWorkflowRolesAlone() {
         when(accounts.lockById("user-1")).thenReturn(Optional.of(account(IdentityStatus.ACTIVE, null)));
-        when(keycloak.directRoles("user-1")).thenReturn(EnumSet.of(AuthorizationRole.INSTRUCTOR, AuthorizationRole.REPORT_ANALYST));
+        when(roles.directRoles("user-1")).thenReturn(Set.of("INSTRUCTOR", "REPORT_ANALYST"));
 
         service.updateStaffRoles("admin", "user-1", new UpdateStaffRolesCommand(Set.of(AuthorizationRole.SUPPORT_AGENT)));
 
-        verify(keycloak).addRoles("user-1", EnumSet.of(AuthorizationRole.SUPPORT_AGENT));
-        verify(keycloak).removeRoles("user-1", EnumSet.of(AuthorizationRole.REPORT_ANALYST));
+        verify(roles).addRoles("user-1", Set.of("SUPPORT_AGENT"));
+        verify(roles).removeRoles("user-1", Set.of("REPORT_ANALYST"));
         verify(accounts).save(any());
     }
 
     @Test
     void staffRolesThatAreAlreadyAsRequestedChangeNothing() {
         when(accounts.lockById("user-1")).thenReturn(Optional.of(account(IdentityStatus.ACTIVE, null)));
-        when(keycloak.directRoles("user-1")).thenReturn(EnumSet.of(AuthorizationRole.SUPPORT_AGENT));
+        when(roles.directRoles("user-1")).thenReturn(Set.of("SUPPORT_AGENT"));
 
         service.updateStaffRoles("admin", "user-1", new UpdateStaffRolesCommand(Set.of(AuthorizationRole.SUPPORT_AGENT)));
 
-        verify(keycloak, never()).addRoles(anyString(), any());
-        verify(keycloak, never()).removeRoles(anyString(), any());
+        verify(roles, never()).addRoles(anyString(), any());
+        verify(roles, never()).removeRoles(anyString(), any());
         verify(accounts, never()).save(any());
     }
 
@@ -281,7 +276,7 @@ class IdentityServiceTest {
         assertThatThrownBy(() -> service.updateStaffRoles("user-1", "user-1",
                 new UpdateStaffRolesCommand(Set.of(AuthorizationRole.SUPPORT_AGENT))))
                 .isInstanceOf(BadRequestException.class);
-        verifyNoInteractions(keycloak);
+        verifyNoInteractions(roles);
     }
 
     @Test
@@ -289,12 +284,12 @@ class IdentityServiceTest {
         assertThatThrownBy(() -> service.updateStaffRoles("admin", "user-1",
                 new UpdateStaffRolesCommand(Set.of(AuthorizationRole.PLATFORM_ADMIN))))
                 .isInstanceOf(BadRequestException.class);
-        verifyNoInteractions(keycloak);
+        verifyNoInteractions(roles);
     }
 
     @Test
-    void findAccountOfAUserWithoutARowReadsKeycloakAndShowsThemActive() {
-        when(accounts.findById("user-1")).thenReturn(Optional.empty());
+    void findAccountShowsStatusEmailAndEffectiveRoles() {
+        when(accounts.findById("user-1")).thenReturn(Optional.of(account(IdentityStatus.ACTIVE, null)));
 
         var view = service.findAccount("user-1");
 
@@ -305,26 +300,26 @@ class IdentityServiceTest {
     }
 
     @Test
-    void findAccountOfAUserKeycloakDoesNotKnowIsNotFound() {
-        when(keycloak.findUser("ghost")).thenReturn(Optional.empty());
+    void findAccountOfAnUnknownUserIsNotFound() {
+        when(accounts.findById("ghost")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.findAccount("ghost")).isInstanceOf(NotFoundException.class);
     }
 
     @Test
-    void permissionMembersAreTheEnabledHoldersOfEveryRoleThatGrantsIt() {
+    void permissionMembersAreTheActiveHoldersOfEveryRoleThatGrantsIt() {
         when(catalog.roles()).thenReturn(Set.of(AuthorizationRole.CONTENT_REVIEWER, AuthorizationRole.PLATFORM_ADMIN,
                 AuthorizationRole.LEARNER));
         when(catalog.effectivePermissions(any())).thenAnswer(call -> {
-            Set<AuthorizationRole> roles = call.getArgument(0);
-            return roles.contains(AuthorizationRole.LEARNER) ? Set.of() : Set.of("learning.course.review.any");
+            Set<AuthorizationRole> held = call.getArgument(0);
+            return held.contains(AuthorizationRole.LEARNER) ? Set.of() : Set.of("learning.course.review.any");
         });
-        when(keycloak.enabledUsersWithRole(AuthorizationRole.CONTENT_REVIEWER)).thenReturn(List.of("r1", "both"));
-        when(keycloak.enabledUsersWithRole(AuthorizationRole.PLATFORM_ADMIN)).thenReturn(List.of("both", "a1"));
+        when(roles.findActiveAccountIdsWithRole("CONTENT_REVIEWER")).thenReturn(List.of("r1", "both"));
+        when(roles.findActiveAccountIdsWithRole("PLATFORM_ADMIN")).thenReturn(List.of("both", "a1"));
 
         assertThat(service.findUserIdsByPermission("learning.course.review.any"))
                 .containsExactlyInAnyOrder("r1", "both", "a1");
-        verify(keycloak, never()).enabledUsersWithRole(AuthorizationRole.LEARNER);
+        verify(roles, never()).findActiveAccountIdsWithRole("LEARNER");
     }
 
     @Test

@@ -157,7 +157,7 @@ class UserServiceTest {
     // ---- instructor workflow
 
     @Test
-    void verifyInstructorApprovesTheApplicationAndSendsTheEmail() {
+    void verifyInstructorApprovesTheApplicationAndPublishesTheEvent() {
         User user = User.builder().userId("user-1").email("instructor@example.com").name("Instructor")
                 .instructorApplicationStatus(InstructorApplicationStatus.PENDING).build();
         when(userRepository.findByUserId("user-1")).thenReturn(Optional.of(user));
@@ -169,11 +169,11 @@ class UserServiceTest {
         assertThat(user.getInstructorApplicationStatus()).isEqualTo(InstructorApplicationStatus.APPROVED);
         assertThat(user.getInstructorApplicationReviewedAt()).isEqualTo(NOW);
         verify(userRepository).save(user);
-        verify(userEvents).sendInstructorVerifiedEmail(user);
+        verify(userEvents).publishInstructorVerified(user);
     }
 
     @Test
-    void rejectInstructorRecordsTheTrimmedReasonAndSendsTheEmail() {
+    void rejectInstructorRecordsTheTrimmedReasonAndPublishesTheEvent() {
         User user = User.builder().userId("user-1").isInstructorVerified(true)
                 .instructorApplicationStatus(InstructorApplicationStatus.PENDING).build();
         when(userRepository.findByUserId("user-1")).thenReturn(Optional.of(user));
@@ -184,7 +184,7 @@ class UserServiceTest {
         assertThat(user.getInstructorApplicationStatus()).isEqualTo(InstructorApplicationStatus.REJECTED);
         assertThat(user.getInstructorApplicationRejectionReason()).isEqualTo("Incomplete CV");
         verify(userRepository).save(user);
-        verify(userEvents).sendInstructorRejectedEmail(user);
+        verify(userEvents).publishInstructorRejected(user);
     }
 
     @Test
@@ -201,7 +201,7 @@ class UserServiceTest {
         assertThat(user.getPartnershipTerminationReasonType()).isEqualTo(PartnershipTerminationReasonType.POLICY_VIOLATION);
         assertThat(user.getPartnershipTerminationReasonDetail()).isEqualTo("Repeated violations");
         verify(userRepository).save(user);
-        verify(userEvents).sendPartnershipTerminatedEmail(user);
+        verify(userEvents).publishPartnershipTerminated(user);
     }
 
     @Test
@@ -223,16 +223,36 @@ class UserServiceTest {
     }
 
     @Test
-    void applyingAsInstructorWithANewCvReplacesTheCvAndBuildsItsAddress() {
-        User user = User.builder().userId("user-1").cvFileKey("old.pdf").cvUrl("https://cdn/old.pdf").build();
+    void applyingAsInstructorWithANewPrivateCvKeepsItPrivateAndSavesTheIntroduction() {
+        User user = User.builder().userId("user-1").cvFileKey("cvs/user-1/old.pdf").build();
         when(userRepository.findByUserId("user-1")).thenReturn(Optional.of(user));
-        when(objectStorage.publicUrl("new.pdf")).thenReturn("https://cdn/new.pdf");
         when(userRepository.save(user)).thenReturn(user);
 
-        userService.applyInstructor("user-1", new InstructorApplicationCommand("  new.pdf  "));
+        userService.applyInstructor("user-1", new InstructorApplicationCommand("  cvs/user-1/new.pdf  ", "  Five years of frontend work.  "));
 
-        assertThat(user.getCvFileKey()).isEqualTo("new.pdf");
-        assertThat(user.getCvUrl()).isEqualTo("https://cdn/new.pdf");
+        assertThat(user.getCvFileKey()).isEqualTo("cvs/user-1/new.pdf");
+        assertThat(user.getCvUrl()).isNull();
+        assertThat(user.getBio()).isEqualTo("Five years of frontend work.");
+        verify(objectStorage).deleteObject("cvs/user-1/old.pdf");
+    }
+
+    @Test
+    void applyingAsInstructorWithSomeoneElsesCvIsRefused() {
+        User user = User.builder().userId("user-1").build();
+        when(userRepository.findByUserId("user-1")).thenReturn(Optional.of(user));
+
+        assertThatThrownBy(() -> userService.applyInstructor("user-1", new InstructorApplicationCommand("cvs/user-2/cv.pdf", null)))
+                .isInstanceOf(BadRequestException.class);
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void aCvLinkIsSignedForTenMinutes() {
+        User user = User.builder().userId("user-1").cvFileKey("cvs/user-1/cv.pdf").build();
+        when(userRepository.findByUserId("user-1")).thenReturn(Optional.of(user));
+        when(objectStorage.presignedDownloadUrl("cvs/user-1/cv.pdf", java.time.Duration.ofMinutes(10))).thenReturn("https://signed");
+
+        assertThat(userService.cvLink("user-1").url()).isEqualTo("https://signed");
     }
 
     @Test
@@ -240,7 +260,7 @@ class UserServiceTest {
         User user = User.builder().userId("user-1").build();
         when(userRepository.findByUserId("user-1")).thenReturn(Optional.of(user));
 
-        assertThatThrownBy(() -> userService.applyInstructor("user-1", new InstructorApplicationCommand("  ")))
+        assertThatThrownBy(() -> userService.applyInstructor("user-1", new InstructorApplicationCommand("  ", null)))
                 .isInstanceOf(BadRequestException.class).hasMessageContaining("CV is required");
         verify(userRepository, never()).save(any());
         verify(userEvents, never()).publishInstructorApplicationSubmitted(any());

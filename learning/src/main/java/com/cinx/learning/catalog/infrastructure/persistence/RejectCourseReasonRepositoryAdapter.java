@@ -2,6 +2,9 @@ package com.cinx.learning.catalog.infrastructure.persistence;
 
 import com.cinx.learning.catalog.domain.RejectCourseReason;
 import com.cinx.learning.catalog.domain.RejectCourseReasonRepository;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -17,6 +20,12 @@ class RejectCourseReasonRepositoryAdapter implements RejectCourseReasonRepositor
     @Transactional(readOnly = true)
     public Optional<RejectCourseReason> findByCourse(String courseId) {
         return jpa.findByCourse(courseId).map(mapper::toDomain);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<RejectCourseReason> findByCourses(Collection<String> courseIds) {
+        return courseIds.isEmpty() ? new ArrayList<>() : jpa.findByCourses(courseIds).stream().map(mapper::toDomain).collect(java.util.stream.Collectors.toCollection(ArrayList::new));
     }
 
     @Override

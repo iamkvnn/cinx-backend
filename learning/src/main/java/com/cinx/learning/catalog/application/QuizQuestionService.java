@@ -1,10 +1,10 @@
 package com.cinx.learning.catalog.application;
 
+import com.cinx.learning.shared.application.Text;
 import com.cinx.common.exception.BadRequestException;
 import com.cinx.common.exception.ErrorCode;
 import com.cinx.common.exception.NotFoundException;
 import com.cinx.learning.shared.domain.LessonType;
-import com.cinx.learning.catalog.domain.QuizQuestionType;
 import com.cinx.learning.catalog.application.command.CreateQuizQuestionCommand;
 import com.cinx.learning.catalog.application.command.UpdateQuizOptionCommand;
 import com.cinx.learning.catalog.application.command.UpdateQuizQuestionCommand;
@@ -66,7 +66,7 @@ public class QuizQuestionService implements IQuizQuestionService {
     }
 
     private QuizQuestion createQuestionEntity(QuizLesson lesson, CreateQuizQuestionCommand request) {
-        boolean essay = request.questionType() == QuizQuestionType.ESSAY;
+        boolean essay = request.questionType().isManuallyGraded();
         if (!essay && (request.options() == null || request.options().isEmpty())) {
             throw new BadRequestException("A " + request.questionType() + " question needs at least one option");
         }
@@ -74,8 +74,8 @@ public class QuizQuestionService implements IQuizQuestionService {
                 .questionText(request.questionText())
                 .questionType(request.questionType())
                 .scoringMethod(request.scoringMethod())
-                .referenceAnswer(essay ? blankToNull(request.referenceAnswer()) : null)
-                .explanation(blankToNull(request.explanation()))
+                .referenceAnswer(essay ? Text.blankToNull(request.referenceAnswer()) : null)
+                .explanation(Text.blankToNull(request.explanation()))
                 .aiAssisted(Boolean.TRUE.equals(request.aiAssisted()))
                 .quizLessonId(lesson.getLessonId())
                 // an essay is graded by hand and stores no options
@@ -128,15 +128,15 @@ public class QuizQuestionService implements IQuizQuestionService {
         QuizQuestion question = quizQuestionRepository.findByIdAndQuizLessonId(questionId, lessonId)
                 .orElseThrow(() -> new NotFoundException("Question not found: " + questionId));
 
-        boolean essay = question.getQuestionType() == QuizQuestionType.ESSAY;
+        boolean essay = question.getQuestionType().isManuallyGraded();
         if (!essay && (request.options() == null || request.options().isEmpty())) {
             throw new BadRequestException("A " + question.getQuestionType() + " question needs at least one option");
         }
 
         question.setQuestionText(request.questionText());
         question.setScoringMethod(request.scoringMethod());
-        question.setReferenceAnswer(essay ? blankToNull(request.referenceAnswer()) : null);
-        question.setExplanation(blankToNull(request.explanation()));
+        question.setReferenceAnswer(essay ? Text.blankToNull(request.referenceAnswer()) : null);
+        question.setExplanation(Text.blankToNull(request.explanation()));
         question.setNeedSync(true);
 
         quizQuestionRepository.save(question);
@@ -165,10 +165,6 @@ public class QuizQuestionService implements IQuizQuestionService {
 
         quizOptionRepository.deleteAllByQuizQuestionId(questionId);
         quizQuestionRepository.delete(question);
-    }
-
-    private static String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value;
     }
 
     private void mergeOptions(QuizQuestion question, List<UpdateQuizOptionCommand> incomingOptions) {

@@ -14,6 +14,7 @@ import com.cinx.user.profile.application.command.LearnerProfileAnswers;
 import com.cinx.user.profile.application.command.OnboardProfileCommand;
 import com.cinx.user.profile.application.command.TerminatePartnershipCommand;
 import com.cinx.user.profile.application.command.UpdateProfileCommand;
+import com.cinx.user.profile.application.query.CvLink;
 import com.cinx.user.profile.application.query.InstructorLookup;
 import com.cinx.user.profile.application.query.UserQueries;
 import com.cinx.user.profile.application.query.UserView;
@@ -21,6 +22,7 @@ import com.cinx.user.profile.domain.AccountType;
 import com.cinx.user.profile.domain.InstructorApplicationStatus;
 import com.cinx.user.profile.domain.User;
 import com.cinx.user.profile.domain.UserRepository;
+import com.cinx.user.shared.application.CvFiles;
 import com.cinx.user.shared.application.ObjectStorage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -30,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
@@ -47,6 +50,8 @@ public class UserService implements IUserService {
     private final Clock clock;
     private final ILearnerProfileService learnerProfiles;
 
+    private static final Duration CV_LINK_TTL = Duration.ofMinutes(10);
+
     private User getOrThrowByEmail(String email) {
         return userRepository.findByEmail(email)
                 .orElseThrow(() -> new NotFoundException("User not found with email: " + email));
@@ -61,19 +66,19 @@ public class UserService implements IUserService {
     @Transactional
     public UserView onboardProfile(
             String userId,
-            String keycloakSubject,
+            String subject,
             String email,
             AccountType accountType,
             OnboardProfileCommand command
     ) {
-        return onboardProfile(userId, keycloakSubject, email, accountType, command, "legacy-" + userId);
+        return onboardProfile(userId, subject, email, accountType, command, "legacy-" + userId);
     }
 
     @Override
     @Transactional
     public UserView onboardProfile(
             String userId,
-            String keycloakSubject,
+            String subject,
             String email,
             AccountType accountType,
             OnboardProfileCommand command,
@@ -113,7 +118,7 @@ public class UserService implements IUserService {
                 .build());
         userEvents.publishProfileOnboarded(
                 user,
-                keycloakSubject);
+                subject);
         if (accountType == AccountType.INSTRUCTOR) {
             userEvents.publishInstructorApplicationSubmitted(user);
         }
@@ -257,7 +262,7 @@ public class UserService implements IUserService {
         User user = getOrThrowByUserId(id);
         user.approveAsInstructor(now());
         userRepository.save(user);
-        userEvents.sendInstructorVerifiedEmail(user);
+        userEvents.publishInstructorVerified(user);
     }
 
     @Override
@@ -266,7 +271,7 @@ public class UserService implements IUserService {
         User user = getOrThrowByUserId(id);
         user.rejectInstructorApplication(reason, now());
         userRepository.save(user);
-        userEvents.sendInstructorRejectedEmail(user);
+        userEvents.publishInstructorRejected(user);
     }
 
     @Override
@@ -277,13 +282,24 @@ public class UserService implements IUserService {
             throw new BadRequestException(ErrorCode.BAD_REQUEST, "An instructor application is already active");
         }
         if (command != null && command.cvFileKey() != null && !command.cvFileKey().isBlank()
-                && !command.cvFileKey().equals(user.getCvFileKey())) {
+                && !command.cvFileKey().trim().equals(user.getCvFileKey())) {
             String cvFileKey = command.cvFileKey().trim();
+            if (!CvFiles.belongsTo(cvFileKey, userId)) {
+                throw new BadRequestException(ErrorCode.BAD_REQUEST, "Upload the CV through the CV upload link first");
+            }
+            String previous = user.getCvFileKey();
             user.setCvFileKey(cvFileKey);
-            user.setCvUrl(objectStorage.publicUrl(cvFileKey));
+            // a private CV has no public address; it is opened through cvLink
+            user.setCvUrl(null);
+            if (CvFiles.isPrivate(previous)) {
+                objectStorage.deleteObject(previous);
+            }
         }
         if (user.getCvFileKey() == null || user.getCvFileKey().isBlank()) {
             throw new BadRequestException(ErrorCode.BAD_REQUEST, "A CV is required for instructor application");
+        }
+        if (command != null && command.bio() != null && !command.bio().isBlank()) {
+            user.setBio(command.bio().trim());
         }
         user.resubmitInstructorApplication(now());
         userRepository.save(user);
@@ -292,12 +308,22 @@ public class UserService implements IUserService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public CvLink cvLink(String userId) {
+        User user = getOrThrowByUserId(userId);
+        if (user.getCvFileKey() == null || user.getCvFileKey().isBlank()) {
+            throw new NotFoundException("No CV on file");
+        }
+        return new CvLink(objectStorage.presignedDownloadUrl(user.getCvFileKey(), CV_LINK_TTL), now().plus(CV_LINK_TTL));
+    }
+
+    @Override
     @Transactional
     public void terminatePartnership(String id, TerminatePartnershipCommand command) {
         User user = getOrThrowByUserId(id);
         user.terminatePartnership(command.reasonType(), command.reasonDetail(), now());
         userRepository.save(user);
-        userEvents.sendPartnershipTerminatedEmail(user);
+        userEvents.publishPartnershipTerminated(user);
     }
 
     @Override

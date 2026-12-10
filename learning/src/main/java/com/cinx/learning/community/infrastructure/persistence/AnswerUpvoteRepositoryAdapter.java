@@ -1,5 +1,6 @@
 package com.cinx.learning.community.infrastructure.persistence;
 
+import java.util.List;
 import com.cinx.learning.community.domain.AnswerUpvote;
 import com.cinx.learning.community.domain.AnswerUpvoteRepository;
 import java.util.Collection;
@@ -24,6 +25,12 @@ class AnswerUpvoteRepositoryAdapter implements AnswerUpvoteRepository {
     @Transactional(readOnly = true)
     public boolean existsByAnswerIdAndUserId(String answerId, String userId) {
         return jpa.existsByAnswerIdAndUserId(answerId, userId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<String> findAnswerIdsByUserIdAndAnswerIdIn(String userId, Collection<String> answerIds) {
+        return answerIds.isEmpty() ? List.of() : jpa.findAnswerIdsByUserIdAndAnswerIdIn(userId, answerIds);
     }
 
     @Override

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="1" failures="2" skipped="1" tests="7" time="0.014" timestamp="2026-11-15T07:36:09.706264+00:00" hostname="sandbox"><testcase classname="tests.test_mix" name="test_ok" time="0.000" /><testcase classname="tests.test_mix" name="test_bad" time="0.001"><failure message="AssertionError: assert 'Số đỏ' == 'Lão Hạc'&#10;  &#10;  - Lão Hạc&#10;  + Số đỏ">def test_bad():
+&gt;       assert "Số đỏ" == "Lão Hạc"
+E       AssertionError: assert 'Số đỏ' == 'Lão Hạc'
+E         
+E         - Lão Hạc
+E         + Số đỏ
+
+tests/test_mix.py:7: AssertionError</failure></testcase><testcase classname="tests.test_mix" name="test_later" time="0.000"><skipped type="pytest.skip" message="not yet">/work/tests/test_mix.py:9: not yet</skipped></testcase><testcase classname="tests.test_mix" name="test_error" time="0.000"><error message="failed on setup with &quot;RuntimeError: fixture exploded&quot;">@pytest.fixture
+    def broken():
+&gt;       raise RuntimeError("fixture exploded")
+E       RuntimeError: fixture exploded
+
+tests/test_mix.py:15: RuntimeError</error></testcase><testcase classname="tests.test_mix" name="test_param[1]" time="0.000" /><testcase classname="tests.test_mix" name="test_param[2]" time="0.000"><failure message="assert 2 &lt; 2">n = 2
+
+    @pytest.mark.parametrize("n", [1, 2])
+    def test_param(n):
+&gt;       assert n &lt; 2
+E       assert 2 &lt; 2
+
+tests/test_mix.py:22: AssertionError</failure></testcase><testcase classname="tests.test_mix.TestGroup" name="test_inner" time="0.000" /></testsuite></testsuites>

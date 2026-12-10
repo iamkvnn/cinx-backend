@@ -15,3 +15,8 @@ sentence-transformers
 faiss-cpu
 rank_bm25
 prometheus_client
+# CINX token rules shared with the other Python service; the path is read from this directory
+../libs/python/cinx_auth
+# retry and dead-letter handling, and the OpenAI client and JSON helpers, shared with the other Python services
+../libs/python/cinx_messaging
+../libs/python/cinx_llm

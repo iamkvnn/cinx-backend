@@ -65,10 +65,11 @@ spring:
             uri: lb://user
             predicates:
             - Path=/api/v1/profiles/**,/api/v1/admin/profiles/**,/api/v1/policies/**,/api/v1/instructor-applications/**,/api/v1/instructor-partnerships/**,/api/v1/users/**
-          - id: keycloak
-            uri: ${keycloak.base-url}
+          # sign-in, sessions and discovery; /oauth/token is deliberately not routed
+          - id: auth-public-api
+            uri: lb://auth
             predicates:
-            - Path=/realms/**,/resources/**
+            - Path=/api/v1/auth/**,/.well-known/jwks.json,/.well-known/openid-configuration
           - id: learning-service
             uri: lb://learning
             predicates:
@@ -124,12 +125,10 @@ eureka:
     service-url:
       defaultZone: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE}
 security:
-  keycloak:
-    issuer-uri: ${KEYCLOAK_ISSUER_URI}
-    jwk-set-uri: ${KEYCLOAK_JWK_SET_URI}
-    audience: ${KEYCLOAK_AUDIENCE}
-keycloak:
-  base-url: ${KEYCLOAK_BASE_URL}
+  jwt:
+    issuer-uri: ${AUTH_ISSUER_URI}
+    jwk-set-uri: ${AUTH_JWK_SET_URI}
+    audience: ${AUTH_AUDIENCE}
 recommendation:
   base-url: http://${RECOMMENDATION_HOST}:${RECOMMENDATION_PORT}
 assistant:
@@ -161,6 +160,9 @@ cinx:
     search:
       guest-per-minute: 30
       user-per-minute: 120
+    auth:
+      max-requests: 20
+      window-seconds: 600
 springdoc:
   api-docs:
     path: /v3/api-docs

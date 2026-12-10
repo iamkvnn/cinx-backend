@@ -1,8 +1,9 @@
 import json
 import logging
-import re
 import time
 from typing import Any
+
+from cinx_llm import parse_json_object as parse_shared_json_object, shared_openai_client
 
 from app.core.config import settings
 from app.core.metrics import LLM_CALL_SECONDS, LLM_CALLS, LLM_TOKENS
@@ -16,7 +17,6 @@ class DigitalOceanLLM:
         self.api_key = settings.DIGITALOCEAN_MODEL_ACCESS_KEY
         self.base_url = settings.DIGITALOCEAN_INFERENCE_BASE_URL.rstrip("/")
         self.model = settings.DIGITALOCEAN_LLM_MODEL
-        self._client = None
 
     def summarize_and_extract_terms(
         self,
@@ -40,7 +40,7 @@ The suggested_translation must be in the target language: {target_language}.
 Return JSON only.
 
 Transcript:
-{transcript_text[:12000]}
+{transcript_text[:settings.LLM_ANALYSIS_INPUT_CHARS]}
 
 Output format:
 {{
@@ -59,7 +59,7 @@ Output format:
             "summarize_and_extract_terms",
             "You analyze transcripts and return valid JSON only.",
             prompt,
-            max_tokens=2500,
+            max_tokens=settings.LLM_ANALYSIS_MAX_TOKENS,
             temperature=0.2,
         )
         if "summary" not in payload or "terminology" not in payload:
@@ -133,7 +133,7 @@ Output format:
             "translate_items",
             "You are a professional subtitle translator. Return valid JSON only.",
             prompt,
-            max_tokens=4096,
+            max_tokens=settings.LLM_TRANSLATE_MAX_TOKENS,
             temperature=0.2,
         )
         translated = payload.get("items")
@@ -192,7 +192,7 @@ Output format:
             "split_subtitle_batch",
             "You split translated text into readable subtitle chunks and return JSON only.",
             prompt,
-            max_tokens=3500,
+            max_tokens=settings.LLM_SPLIT_MAX_TOKENS,
             temperature=0.1,
         )
         output_items = payload.get("items")
@@ -301,21 +301,8 @@ Output format:
         return parsed
 
     def _get_client(self):
-        if self._client is not None:
-            return self._client
-        try:
-            from openai import OpenAI
-        except ImportError as exc:
-            raise RuntimeError("openai is not installed") from exc
-
         # The service's own retry loop owns every attempt; SDK retries would multiply them.
-        self._client = OpenAI(
-            base_url=self.base_url,
-            api_key=self.api_key,
-            timeout=settings.DIGITALOCEAN_LLM_TIMEOUT_SECONDS,
-            max_retries=0,
-        )
-        return self._client
+        return shared_openai_client(self.base_url, self.api_key, settings.DIGITALOCEAN_LLM_TIMEOUT_SECONDS, 0)
 
 
 class OpenAIProviderError(Exception):
@@ -330,16 +317,4 @@ def _observe_tokens(task: str, usage) -> None:
 
 
 def parse_json_object(content: str) -> dict[str, Any]:
-    try:
-        parsed = json.loads(content)
-        return parsed if isinstance(parsed, dict) else {}
-    except json.JSONDecodeError:
-        match = re.search(r"\{.*\}", content, re.DOTALL)
-        if not match:
-            return {}
-        try:
-            parsed = json.loads(match.group(0))
-            return parsed if isinstance(parsed, dict) else {}
-        except json.JSONDecodeError:
-            logger.warning("LLM returned invalid JSON")
-            return {}
+    return parse_shared_json_object(content) or {}

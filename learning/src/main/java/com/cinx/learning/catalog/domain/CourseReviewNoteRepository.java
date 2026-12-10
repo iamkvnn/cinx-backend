@@ -11,6 +11,9 @@ public interface CourseReviewNoteRepository {
 
     List<CourseReviewNote> findAllByCourseId(String courseId);
 
+    /** Notes in this status per course, for the courses that have any. */
+    java.util.Map<String, Integer> countByCourseIdInAndStatus(java.util.Collection<String> courseIds, ReviewNoteStatus status);
+
     void delete(CourseReviewNote entity);
 
     void deleteAll(Iterable<CourseReviewNote> entities);

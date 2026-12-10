@@ -39,6 +39,9 @@ public interface EngagementLookup {
 
     boolean activeOn(String userId, LocalDate day);
 
+    /** Of these learners, the ones with study activity on this day, in one query. */
+    java.util.Set<String> userIdsActiveOn(Collection<String> userIds, LocalDate day);
+
     @Value
     class PendingGoal {
         String goalType;

@@ -1,6 +1,6 @@
 package com.cinx.learning.catalog.application.query;
 
-import com.cinx.learning.catalog.domain.QuizQuestionType;
+import com.cinx.learning.shared.domain.QuizQuestionType;
 import com.cinx.learning.catalog.domain.ScoringMethod;
 import org.junit.jupiter.api.Test;
 

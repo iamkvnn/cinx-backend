@@ -3,11 +3,6 @@ import unittest
 
 
 os.environ.setdefault("AWS_S3_BUCKET", "test-bucket")
-os.environ.setdefault("AWS_S3_CDN_URL", "https://cdn.test")
-os.environ.setdefault("AWS_REGION", "test-region")
-os.environ.setdefault("RABBITMQ_USER", "guest")
-os.environ.setdefault("RABBITMQ_PASSWORD", "guest")
-os.environ.setdefault("DIGITALOCEAN_LLM_MODEL", "test-model")
 
 from app.models import ASRSegment, SentenceItem, WordTimestamp
 from app.services.alignment import align_sentence_items_to_words

@@ -51,6 +51,9 @@ interface LearningActivityDailyJpaRepository extends JpaRepository<LearningActiv
 
     boolean existsByUserIdAndActivityDate(String userId, LocalDate activityDate);
 
+    @Query("SELECT DISTINCT a.userId FROM LearningActivityDaily a WHERE a.userId IN :userIds AND a.activityDate = :activityDate")
+    List<String> findUserIdsActiveOn(java.util.Collection<String> userIds, LocalDate activityDate);
+
     @Query("SELECT FUNCTION('DATE_FORMAT', a.activityDate, '%Y-%m'), COALESCE(SUM(a.activeSeconds), 0) " +
            "FROM LearningActivityDaily a " +
            "WHERE a.userId = :userId AND a.activityDate BETWEEN :startDate AND :endDate " +

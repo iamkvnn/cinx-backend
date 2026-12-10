@@ -4,6 +4,7 @@ public record CertificateConditionsCommand(
            Integer minCompletionPercent,
            Double minQuizScore,
            Double minAssignmentScore,
+           Double minLabScore,
          Boolean autoApprove
 ) {
 }

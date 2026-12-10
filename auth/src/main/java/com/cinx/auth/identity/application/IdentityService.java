@@ -1,5 +1,6 @@
 package com.cinx.auth.identity.application;
 
+import com.cinx.auth.account.application.IAccountRoles;
 import com.cinx.auth.identity.application.command.BanUserCommand;
 import com.cinx.auth.identity.application.command.UpdateStaffRolesCommand;
 import com.cinx.auth.identity.application.event.AuthorizationChanged;
@@ -8,6 +9,7 @@ import com.cinx.auth.identity.domain.AuthorizationRole;
 import com.cinx.auth.identity.domain.IdentityAccount;
 import com.cinx.auth.identity.domain.IdentityAccountRepository;
 import com.cinx.auth.identity.domain.IdentityStatus;
+import com.cinx.auth.session.application.ISessionService;
 import com.cinx.common.exception.BadRequestException;
 import com.cinx.common.exception.ErrorCode;
 import com.cinx.common.exception.NotFoundException;
@@ -30,9 +32,9 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Keycloak owns roles; this service changes them there synchronously, then records the change (status, audit, event)
- * in the same transaction. A Keycloak failure throws before anything is stored. Once the transaction commits, the
- * gateway learns of the change through {@link AuthorizationChanged}.
+ * Roles live in account_role and status and ban on the account. A status change that blocks sign-in also ends every
+ * session. Each change records its audit entry and event in the same transaction; once it commits, the gateway
+ * learns of it through {@link AuthorizationChanged}.
  */
 @Service
 @RequiredArgsConstructor
@@ -42,7 +44,8 @@ public class IdentityService implements IIdentityService {
             AuthorizationRole.INSTRUCTOR, AuthorizationRole.PLATFORM_ADMIN, AuthorizationRole.BREAK_GLASS_ADMIN);
 
     private final IdentityAccountRepository accounts;
-    private final KeycloakAdminClient keycloak;
+    private final IAccountRoles roles;
+    private final ISessionService sessions;
     private final AuthorizationAuditLog audits;
     private final IdentityEvents events;
     private final AuthorizationCatalog catalog;
@@ -52,30 +55,30 @@ public class IdentityService implements IIdentityService {
     @Override
     @Transactional(readOnly = true)
     public IdentityAccountView findAccount(String userId) {
-        KeycloakAdminClient.KeycloakUser user = keycloak.findUser(userId)
+        IdentityAccount account = accounts.findById(userId)
                 .orElseThrow(() -> new NotFoundException("Identity account not found"));
-        IdentityAccount account = accounts.findById(userId).orElseGet(() -> IdentityAccount.create(userId, now()));
-        return toView(account, user.email(), keycloak.effectiveRoles(userId));
+        return currentView(account);
     }
 
     @Override
     @Transactional
     public IdentityAccountView ban(String userId, BanUserCommand command) {
         requireAllowedDuration(command);
-        IdentityAccount account = lockOrCreate(userId);
-        keycloak.setEnabled(userId, false);
+        IdentityAccount account = lock(userId);
         account.setStatus(IdentityStatus.BANNED);
         account.setBanReason(command.reasonType().name());
         account.setBanDetails(command.details());
         account.setBanExpiresAt(command.durationDays() == null ? null : now().plusDays(command.durationDays()));
+        sessions.revokeOthers(userId, null);
         return persistChange(account, "ACCOUNT_SUSPENDED", null);
     }
 
     @Override
     @Transactional
     public IdentityAccountView unban(String userId) {
-        IdentityAccount account = lockOrCreate(userId);
-        keycloak.setEnabled(userId, true);
+        IdentityAccount account = lock(userId);
+        // an unverified account stays unverified: lifting a ban must not skip the email code
+        if (account.getStatus() == IdentityStatus.PENDING_VERIFICATION) return currentView(account);
         clearBan(account);
         return persistChange(account, "ACCOUNT_REACTIVATED", null);
     }
@@ -93,7 +96,6 @@ public class IdentityService implements IIdentityService {
         IdentityAccount account = accounts.lockById(userId).orElse(null);
         if (account == null || account.getStatus() != IdentityStatus.BANNED
                 || account.getBanExpiresAt() == null || account.getBanExpiresAt().isAfter(now())) return;
-        keycloak.setEnabled(userId, true);
         clearBan(account);
         persistChange(account, "BAN_EXPIRED", null);
     }
@@ -101,18 +103,18 @@ public class IdentityService implements IIdentityService {
     @Override
     @Transactional
     public IdentityAccountView promoteInstructor(String userId) {
-        IdentityAccount account = lockOrCreate(userId);
-        if (keycloak.directRoles(userId).contains(AuthorizationRole.INSTRUCTOR)) return currentView(account);
-        keycloak.addRoles(userId, Set.of(AuthorizationRole.INSTRUCTOR));
+        IdentityAccount account = lock(userId);
+        if (roles.directRoles(userId).contains(AuthorizationRole.INSTRUCTOR.name())) return currentView(account);
+        roles.addRoles(userId, Set.of(AuthorizationRole.INSTRUCTOR.name()));
         return persistChange(account, "ROLE_GRANTED", AuthorizationRole.INSTRUCTOR);
     }
 
     @Override
     @Transactional
     public IdentityAccountView terminateInstructor(String userId) {
-        IdentityAccount account = lockOrCreate(userId);
-        if (!keycloak.directRoles(userId).contains(AuthorizationRole.INSTRUCTOR)) return currentView(account);
-        keycloak.removeRoles(userId, Set.of(AuthorizationRole.INSTRUCTOR));
+        IdentityAccount account = lock(userId);
+        if (!roles.directRoles(userId).contains(AuthorizationRole.INSTRUCTOR.name())) return currentView(account);
+        roles.removeRoles(userId, Set.of(AuthorizationRole.INSTRUCTOR.name()));
         return persistChange(account, "ROLE_REVOKED", AuthorizationRole.INSTRUCTOR);
     }
 
@@ -125,7 +127,7 @@ public class IdentityService implements IIdentityService {
         Set<String> userIds = new LinkedHashSet<>();
         catalog.roles().stream()
                 .filter(role -> catalog.effectivePermissions(Set.of(role)).contains(permission))
-                .forEach(role -> userIds.addAll(keycloak.enabledUsersWithRole(role)));
+                .forEach(role -> userIds.addAll(roles.findActiveAccountIdsWithRole(role.name())));
         return List.copyOf(userIds);
     }
 
@@ -136,8 +138,8 @@ public class IdentityService implements IIdentityService {
         if (command.roles().stream().anyMatch(WORKFLOW_ROLES::contains)) {
             throw new BadRequestException(ErrorCode.BAD_REQUEST, "Requested role requires a dedicated approval workflow");
         }
-        IdentityAccount account = lockOrCreate(userId);
-        Set<AuthorizationRole> held = keycloak.directRoles(userId);
+        IdentityAccount account = lock(userId);
+        Set<AuthorizationRole> held = known(roles.directRoles(userId));
         Set<AuthorizationRole> toAdd = EnumSet.noneOf(AuthorizationRole.class);
         Set<AuthorizationRole> toRemove = EnumSet.noneOf(AuthorizationRole.class);
         for (AuthorizationRole role : AuthorizationRole.values()) {
@@ -147,22 +149,22 @@ public class IdentityService implements IIdentityService {
             if (!wanted && held.contains(role)) toRemove.add(role);
         }
         if (toAdd.isEmpty() && toRemove.isEmpty()) return currentView(account);
-        keycloak.addRoles(userId, toAdd);
-        keycloak.removeRoles(userId, toRemove);
+        roles.addRoles(userId, names(toAdd));
+        roles.removeRoles(userId, names(toRemove));
         return persistChange(account, "STAFF_ROLE_SET_UPDATED", null);
     }
 
     private IdentityAccountView persistChange(IdentityAccount account, String action, AuthorizationRole role) {
         account.markChanged(now());
         accounts.save(account);
-        Set<AuthorizationRole> effective = keycloak.effectiveRoles(account.getUserId());
+        Set<AuthorizationRole> effective = known(roles.effectiveRoles(account.getUserId()));
         audits.append(new AuthorizationAuditEntry(UUID.randomUUID().toString(), "SYSTEM", "auth", account.getUserId(), action,
                 role == null ? null : role.name(), snapshot(account, effective), catalog.policyVersion(),
                 CorrelationContext.currentRequestId(), now()));
         events.authorizationChanged(account, effective);
         publisher.publishEvent(new AuthorizationChanged(account.getUserId(), account.getStatus(),
                 account.getChangedAt().toInstant(ZoneOffset.UTC)));
-        return toView(account, emailOf(account.getUserId()), effective);
+        return toView(account, roles.emailOf(account.getUserId()).orElse(null), effective);
     }
 
     private String snapshot(IdentityAccount account, Set<AuthorizationRole> effective) {
@@ -196,20 +198,31 @@ public class IdentityService implements IIdentityService {
 
     private LocalDateTime now() { return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC); }
 
-    /** The account row, created on first use; the user must exist in Keycloak. */
-    private IdentityAccount lockOrCreate(String userId) {
-        return accounts.lockById(userId).orElseGet(() -> {
-            keycloak.findUser(userId).orElseThrow(() -> new NotFoundException("Identity account not found"));
-            return IdentityAccount.create(userId, now());
-        });
+    private IdentityAccount lock(String userId) {
+        return accounts.lockById(userId).orElseThrow(() -> new NotFoundException("Identity account not found"));
     }
 
     private IdentityAccountView currentView(IdentityAccount account) {
-        return toView(account, emailOf(account.getUserId()), keycloak.effectiveRoles(account.getUserId()));
+        return toView(account, roles.emailOf(account.getUserId()).orElse(null),
+                known(roles.effectiveRoles(account.getUserId())));
     }
 
-    private String emailOf(String userId) {
-        return keycloak.findUser(userId).map(KeycloakAdminClient.KeycloakUser::email).orElse(null);
+    private static Set<AuthorizationRole> known(Set<String> names) {
+        Set<AuthorizationRole> result = EnumSet.noneOf(AuthorizationRole.class);
+        for (String name : names) {
+            try {
+                result.add(AuthorizationRole.valueOf(name));
+            } catch (IllegalArgumentException unknown) {
+                // a role outside the authorization catalog carries no permission here
+            }
+        }
+        return result;
+    }
+
+    private static Set<String> names(Set<AuthorizationRole> values) {
+        Set<String> result = new LinkedHashSet<>();
+        values.forEach(role -> result.add(role.name()));
+        return result;
     }
 
     private IdentityAccountView toView(IdentityAccount account, String email, Set<AuthorizationRole> roles) {

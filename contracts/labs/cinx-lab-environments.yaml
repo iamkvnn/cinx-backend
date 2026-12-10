@@ -1,0 +1,308 @@
+# The base machines a LAB lesson of kind ENVIRONMENT can start from, the machine size, the session rules and the hosts
+# a machine may reach through the egress proxy. Read by learning (catalog API, session lengths, minutes) and by the
+# runner (images, limits, proxy allow-list). An image is added here first; neither service accepts an id this file does
+# not list. A machine has no route out except through the proxy, which allows only the hosts below.
+schemaVersion: "1.2"
+
+# Machine profiles. STANDARD: nobody is root while the machine runs; the machine is prepared from a recipe (below) that
+# the runner applies with its own trusted script and caches as an image per recipe hash; the learner has no sudo, the
+# container runs with no-new-privileges and no capabilities except what a recipe service needs inside its supervisor.
+# ROOT: the instructor's setup script runs as root and the learner has sudo; only on the gVisor runtime, only for
+# instructors whose plan grants the feature, and every release waits for an admin's approval of its scripts.
+profiles:
+  STANDARD:
+    learnerSudo: false
+    setupScript: false
+    checkUser: checker
+    solveUser: learner
+  ROOT:
+    learnerSudo: true
+    setupScript: true
+    checkUser: root
+    solveUser: root
+    feature: studio.lab.environment.root
+    runtime: runsc
+    review: true
+
+# What a STANDARD recipe may contain. Paths in `files` are relative to the work dir; the learner script runs as `learner`
+# in the work dir after the files are written, with the proxy, while the recipe image is built.
+recipe:
+  maxPackages: 30
+  maxFiles: 50
+  maxFileBytes: 262144
+  maxLearnerScriptBytes: 32768
+  # apt packages a recipe may add (the services below bring their own). `category` groups them in Studio's picker
+  # (network, database, build, cli, web, monitor); `preinstalled` names the images that already carry the package.
+  packages:
+    - { name: curl, category: network, description: "Gửi yêu cầu HTTP từ dòng lệnh, kiểm tra API", preinstalled: [ubuntu-base, ubuntu-node, ubuntu-python, ubuntu-java, ubuntu-postgres] }
+    - { name: wget, category: network, description: "Tải tệp qua HTTP/HTTPS", preinstalled: [ubuntu-base, ubuntu-node, ubuntu-python, ubuntu-java, ubuntu-postgres] }
+    - { name: httpie, category: network, description: "Gọi API với cú pháp dễ đọc, có màu" }
+    - { name: netcat-openbsd, category: network, description: "Mở kết nối TCP/UDP, thử cổng có đang nghe" }
+    - { name: dnsutils, category: network, description: "dig, nslookup để tra DNS" }
+    - { name: iproute2, category: network, description: "ip, ss: xem địa chỉ, tuyến và socket" }
+    - { name: iputils-ping, category: network, description: "ping một máy để kiểm tra kết nối" }
+    - { name: traceroute, category: network, description: "Lần đường gói tin đi qua các chặng" }
+    - { name: socat, category: network, description: "Nối hai luồng dữ liệu, chuyển tiếp cổng" }
+    - { name: openssl, category: network, description: "Tạo khoá, chứng chỉ TLS, kiểm tra HTTPS" }
+    - { name: sqlite3, category: database, description: "Cơ sở dữ liệu trong một tệp, có trình dòng lệnh" }
+    - { name: postgresql-client, category: database, description: "psql, pg_dump, pg_restore để làm việc với PostgreSQL" }
+    - { name: mariadb-client, category: database, description: "mysql, mysqldump cho MariaDB và MySQL" }
+    - { name: redis-tools, category: database, description: "redis-cli để đọc ghi Redis" }
+    - { name: make, category: build, description: "Chạy các bước build trong Makefile" }
+    - { name: gcc, category: build, description: "Trình biên dịch C" }
+    - { name: g++, category: build, description: "Trình biên dịch C++" }
+    - { name: cmake, category: build, description: "Sinh tệp build cho dự án C/C++" }
+    - { name: python3-venv, category: build, description: "Tạo môi trường ảo Python riêng cho dự án" }
+    - { name: python3-pip, category: build, description: "Cài thư viện Python từ PyPI" }
+    - { name: golang-go, category: build, description: "Ngôn ngữ Go 1.22 và công cụ go" }
+    - { name: ruby, category: build, description: "Ngôn ngữ Ruby và irb" }
+    - { name: php-cli, category: build, description: "Chạy PHP từ dòng lệnh" }
+    - { name: shellcheck, category: build, description: "Tìm lỗi trong script bash" }
+    - { name: jq, category: cli, description: "Lọc và biến đổi JSON" }
+    - { name: yq, category: cli, description: "Lọc và biến đổi YAML" }
+    - { name: tree, category: cli, description: "Xem thư mục dạng cây" }
+    - { name: ripgrep, category: cli, description: "Tìm chữ trong tệp rất nhanh (rg)" }
+    - { name: fd-find, category: cli, description: "Tìm tệp theo tên (fdfind)" }
+    - { name: bat, category: cli, description: "cat có tô màu cú pháp và số dòng" }
+    - { name: tmux, category: cli, description: "Nhiều cửa sổ terminal trong một phiên" }
+    - { name: rsync, category: cli, description: "Chép và đồng bộ thư mục" }
+    - { name: unzip, category: cli, description: "Giải nén tệp .zip" }
+    - { name: zip, category: cli, description: "Nén thành tệp .zip" }
+    - { name: git-lfs, category: cli, description: "Git cho tệp lớn" }
+    - { name: vim, category: cli, description: "Trình soạn vim", preinstalled: [ubuntu-base, ubuntu-node, ubuntu-python, ubuntu-java, ubuntu-postgres] }
+    - { name: nano, category: cli, description: "Trình soạn nano, dễ cho người mới", preinstalled: [ubuntu-base, ubuntu-node, ubuntu-python, ubuntu-java, ubuntu-postgres] }
+    - { name: apache2-utils, category: web, description: "ab để đo tải, htpasswd để tạo mật khẩu" }
+    - { name: nodejs, category: web, description: "Node.js 22 và npm", preinstalled: [ubuntu-node] }
+    - { name: htop, category: monitor, description: "Xem tiến trình, CPU và RAM theo thời gian thực" }
+    - { name: lsof, category: monitor, description: "Xem tiến trình nào đang mở tệp hay cổng" }
+    - { name: sysstat, category: monitor, description: "iostat, mpstat, pidstat để đo hiệu năng" }
+    - { name: procps, category: monitor, description: "ps, top, free, watch", preinstalled: [ubuntu-base, ubuntu-node, ubuntu-python, ubuntu-java, ubuntu-postgres] }
+    - { name: logrotate, category: monitor, description: "Xoay vòng và nén tệp log" }
+  # Services a recipe may run. The supervisor (root, inside the machine) starts each as its own `user` and is the only
+  # way to control them: `labctl reload|restart|status <id>`. `editable` paths are made writable by the learner; `test`
+  # runs before a reload or restart and its failure is shown instead. `dirs` and `files` are made the user's at build
+  # time, after `prepare` (run as root, at build time only). `capabilities` are what the service keeps (ambient), never
+  # the learner's. A lab sets per service whether it starts at boot (`boot`) and whether the learner may reload or
+  # restart it (`learnerRestarts`); `status` is always allowed.
+  services:
+    - id: nginx
+      label: nginx
+      description: "Máy chủ web và reverse proxy"
+      packages: [nginx]
+      user: www-data
+      dirs: [/var/log/nginx, /var/lib/nginx]
+      files: [/run/nginx.pid]
+      # `user` in nginx.conf only makes sense to a root master and would warn on every test
+      prepare: "sed -i '/^user /d' /etc/nginx/nginx.conf"
+      start: nginx
+      reload: nginx -s reload
+      stop: nginx -s quit
+      test: nginx -t
+      editable: [/etc/nginx/sites-available, /etc/nginx/sites-enabled, /etc/nginx/conf.d, /var/www/html]
+      ports: [80, 443]
+      capabilities: [NET_BIND_SERVICE]
+    - id: apache2
+      label: Apache HTTP Server
+      description: "Máy chủ web với .htaccess và module"
+      packages: [apache2]
+      user: www-data
+      dirs: [/var/log/apache2, /var/run/apache2, /var/lock/apache2, /var/cache/apache2]
+      files: []
+      # no TLS listener: the machine has no certificate, and a learner adds one as part of a lab
+      prepare: "sed -i 's/^\\s*Listen 443/# Listen 443/' /etc/apache2/ports.conf"
+      start: apache2ctl start
+      reload: apache2ctl graceful
+      stop: apache2ctl stop
+      test: apache2ctl configtest
+      editable: [/etc/apache2/sites-available, /etc/apache2/sites-enabled, /etc/apache2/conf-available, /var/www/html]
+      ports: [80]
+      capabilities: [NET_BIND_SERVICE]
+    - id: redis
+      label: Redis
+      description: "Bộ nhớ đệm khoá-giá trị"
+      packages: [redis-server]
+      user: redis
+      dirs: [/var/lib/redis, /var/log/redis, /run/redis]
+      files: []
+      start: redis-server /etc/redis/redis.conf --daemonize yes
+      reload: redis-cli shutdown nosave; redis-server /etc/redis/redis.conf --daemonize yes
+      stop: redis-cli shutdown nosave
+      test: "true"
+      editable: [/etc/redis/redis.conf]
+      ports: [6379]
+      capabilities: []
+    - id: postgresql
+      label: PostgreSQL 16
+      description: "Cơ sở dữ liệu quan hệ"
+      images: [ubuntu-postgres]
+      packages: []
+      user: postgres
+      dirs: [/run/postgresql, /var/log/postgresql]
+      files: []
+      start: service postgresql start
+      reload: service postgresql reload
+      stop: service postgresql stop
+      test: "true"
+      editable: [/etc/postgresql/16/main/postgresql.conf, /etc/postgresql/16/main/pg_hba.conf]
+      ports: [5432]
+      capabilities: []
+    - id: mariadb
+      label: MariaDB
+      description: "Cơ sở dữ liệu tương thích MySQL; learner là quản trị qua socket"
+      packages: [mariadb-server]
+      user: mysql
+      dirs: [/var/lib/mysql, /run/mysqld, /var/log/mysql]
+      files: []
+      # a fresh data dir with the learner as an administrator over the local socket (unix_socket auth)
+      # the package's own install may leave a server running and a data dir made: stop it, and make one only when missing
+      prepare: >-
+        (pkill -x mariadbd || true) && sleep 1 &&
+        install -d -o mysql -g mysql /run/mysqld &&
+        ([ -d /var/lib/mysql/mysql ] || mariadb-install-db --user=mysql --datadir=/var/lib/mysql >/dev/null) &&
+        (mariadbd --user=mysql --datadir=/var/lib/mysql --skip-networking --socket=/run/mysqld/boot.sock &) &&
+        for i in $(seq 1 100); do [ -S /run/mysqld/boot.sock ] && break; sleep 0.2; done &&
+        mariadb --socket=/run/mysqld/boot.sock -e "CREATE USER IF NOT EXISTS learner@localhost IDENTIFIED VIA unix_socket; GRANT ALL ON *.* TO learner@localhost WITH GRANT OPTION" &&
+        mariadb-admin --socket=/run/mysqld/boot.sock shutdown
+      start: >-
+        (mariadbd --datadir=/var/lib/mysql --socket=/run/mysqld/mysqld.sock --pid-file=/run/mysqld/mysqld.pid --bind-address=127.0.0.1
+        </dev/null >>/var/log/mysql/error.log 2>&1 &);
+        for i in $(seq 1 100); do [ -S /run/mysqld/mysqld.sock ] && exit 0; sleep 0.2; done; exit 1
+      reload: kill -HUP "$(cat /run/mysqld/mysqld.pid)"
+      stop: kill "$(cat /run/mysqld/mysqld.pid)"; for i in $(seq 1 100); do [ -S /run/mysqld/mysqld.sock ] || exit 0; sleep 0.2; done
+      test: mariadbd --validate-config --datadir=/var/lib/mysql
+      editable: [/etc/mysql/mariadb.conf.d]
+      ports: [3306]
+      capabilities: []
+    - id: memcached
+      label: Memcached
+      description: "Bộ nhớ đệm phân tán đơn giản"
+      packages: [memcached]
+      user: memcache
+      dirs: [/run/memcached]
+      files: []
+      # the options in /etc/memcached.conf, one per line, as the Debian wrapper reads them; -u is a root's option
+      start: memcached -d -P /run/memcached/memcached.pid $(grep -E '^-' /etc/memcached.conf | grep -v '^-u' | tr '\n' ' ')
+      reload: kill "$(cat /run/memcached/memcached.pid)"; sleep 0.3; memcached -d -P /run/memcached/memcached.pid $(grep -E '^-' /etc/memcached.conf | grep -v '^-u' | tr '\n' ' ')
+      stop: kill "$(cat /run/memcached/memcached.pid)"
+      test: "true"
+      editable: [/etc/memcached.conf]
+      ports: [11211]
+      capabilities: []
+    - id: rabbitmq
+      label: RabbitMQ
+      description: "Hàng đợi tin nhắn AMQP, có trang quản lý ở cổng 15672"
+      packages: [rabbitmq-server]
+      user: rabbitmq
+      dirs: [/var/lib/rabbitmq, /var/log/rabbitmq]
+      files: []
+      prepare: rabbitmq-plugins enable --offline rabbitmq_management >/dev/null
+      start: HOME=/var/lib/rabbitmq rabbitmq-server -detached; for i in $(seq 1 150); do HOME=/var/lib/rabbitmq rabbitmqctl -q status >/dev/null 2>&1 && exit 0; sleep 0.2; done; exit 1
+      reload: "true"
+      stop: HOME=/var/lib/rabbitmq rabbitmqctl stop
+      test: "true"
+      editable: [/etc/rabbitmq]
+      ports: [5672, 15672]
+      capabilities: []
+    - id: mosquitto
+      label: Mosquitto (MQTT)
+      description: "Broker MQTT cho bài IoT"
+      packages: [mosquitto]
+      user: mosquitto
+      dirs: [/var/lib/mosquitto, /var/log/mosquitto, /run/mosquitto]
+      files: []
+      start: mosquitto -c /etc/mosquitto/mosquitto.conf -d
+      reload: kill -HUP "$(cat /run/mosquitto/mosquitto.pid)"
+      stop: kill "$(cat /run/mosquitto/mosquitto.pid)"
+      test: "true"
+      editable: [/etc/mosquitto/conf.d]
+      ports: [1883]
+      capabilities: []
+  # The lab's own program (recipe `app`: command, dir, port): run by the supervisor as `learner`, with no capability, at
+  # boot; `labctl restart|status app`. Its command is the instructor's text, run with exactly the learner's rights.
+  app:
+    user: learner
+    maxCommandChars: 500
+
+machine:
+  cpus: 1
+  memoryMb: 1024
+  # Enforced only where the Docker storage driver supports a size limit (overlay2 on xfs with pquota); not on Docker Desktop.
+  diskMb: 2048
+  pidsLimit: 512
+  user: learner
+  # The file editor's tree starts here unless the lab sets another directory under /home/learner.
+  workDir: /home/learner/lab
+  # Shells one learner may keep open on one machine, each its own bash.
+  maxTerminals: 3
+  # "Tải thư mục về": the work dir as .tar.gz, refused above this size.
+  archiveMaxMb: 50
+
+session:
+  defaultMinutes: 60
+  minMinutes: 15
+  maxMinutes: 120
+  # No keystroke, no file save and no open socket for this long ends the session.
+  idleMinutes: 15
+  # An instructor's test machine (Studio) waits longer before it is ended.
+  authorIdleMinutes: 30
+  # A queued learner whose page stops polling for this long leaves the queue.
+  queueLeaveSeconds: 120
+  # Fewer minutes left this month than this refuses a new session.
+  minStartMinutes: 5
+
+scripts:
+  setupTimeoutSec: 300
+  checkTimeoutSec: 30
+  solveTimeoutSec: 300
+  # The check script's stdout a learner sees, after this many characters it is cut.
+  messageChars: 500
+  maxScriptBytes: 32768
+  maxSteps: 20
+
+preview:
+  # Ports a lab may name for its web preview; each gets a tab in the learner's workspace, named by its label.
+  maxPorts: 3
+  maxLabelChars: 24
+  minPort: 80
+  maxPort: 65535
+  forbiddenPorts: [22]
+
+# Hosts the proxy allows, as Squid dstdomain entries (a leading dot covers subdomains). Everything else is refused,
+# and so are private, link-local and cloud metadata addresses whatever name resolves to them.
+egress:
+  - .archive.ubuntu.com
+  - .security.ubuntu.com
+  - .ports.ubuntu.com
+  - registry.npmjs.org
+  - pypi.org
+  - files.pythonhosted.org
+  - repo.maven.apache.org
+  - repo1.maven.org
+  - github.com
+  - codeload.github.com
+  - objects.githubusercontent.com
+  - raw.githubusercontent.com
+
+images:
+  - id: ubuntu-base
+    label: Ubuntu 24.04
+    image: cinx-lab-env-ubuntu-base:1
+    tools: [bash, git, curl, wget, vim, nano, build-essential, sudo]
+  - id: ubuntu-node
+    label: Ubuntu 24.04 · Node 22
+    image: cinx-lab-env-ubuntu-node:1
+    tools: [bash, git, curl, vim, nano, build-essential, sudo, Node 22, pnpm]
+  - id: ubuntu-python
+    label: Ubuntu 24.04 · Python 3.12
+    image: cinx-lab-env-ubuntu-python:1
+    tools: [bash, git, curl, vim, nano, build-essential, sudo, Python 3.12, pip, venv]
+  - id: ubuntu-java
+    label: Ubuntu 24.04 · Java 21
+    image: cinx-lab-env-ubuntu-java:1
+    tools: [bash, git, curl, vim, nano, build-essential, sudo, JDK 21, Maven]
+  - id: ubuntu-postgres
+    label: Ubuntu 24.04 · PostgreSQL 16
+    image: cinx-lab-env-ubuntu-postgres:1
+    tools: [bash, git, curl, vim, nano, build-essential, sudo, PostgreSQL 16, psql]
+    # Started as the machine boots, before the setup script runs.
+    services: [postgresql]

@@ -1,11 +1,14 @@
+# Build from the repository root: docker build -f recommendation/Dockerfile .
 FROM python:3.11-slim
 
 WORKDIR /app
 
-COPY requirements.txt .
+# the shared CINX libraries sit beside /app, where requirements.txt names them
+COPY libs/python /libs/python
+COPY recommendation/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY . .
+COPY recommendation/ .
 
 RUN mkdir -p /app/models_store
 

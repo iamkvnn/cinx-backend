@@ -28,11 +28,13 @@ public class CommerceEventPublisher implements DomainEvents {
         try {
             var body = new java.util.LinkedHashMap<>(payload);
             body.put("eventId", eventId);
+            LocalDateTime now = LocalDateTime.now(clock);
             repository.save(CommerceOutbox.builder().eventId(eventId).eventType(eventType)
-                    .aggregateId(aggregateId).payload(objectMapper.writeValueAsString(body))
+                    .aggregateType(aggregateType(eventType)).aggregateId(aggregateId)
+                    .payloadJson(objectMapper.writeValueAsString(body))
                     .exchangeName(exchange).routingKey(routingKey).eventVersion(eventVersion)
                     .headersJson(objectMapper.writeValueAsString(headers))
-                    .createdAt(LocalDateTime.now(clock)).build());
+                    .createdAt(now).nextAttemptAt(now).build());
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("Cannot serialize commerce event", exception);
         }
@@ -44,6 +46,15 @@ public class CommerceEventPublisher implements DomainEvents {
             case "CommerceWishlistAdded" -> "commerce.wishlist.added";
             case "CommerceWishlistRemoved" -> "commerce.wishlist.removed";
             default -> "commerce.event";
+        };
+    }
+
+    private String aggregateType(String eventType) {
+        return switch (eventType) {
+            case "CommerceOrderPaid" -> "CommerceOrder";
+            case "CommerceWishlistAdded", "CommerceWishlistRemoved" -> "WishlistItem";
+            case "commerce.subscription.entitlements.changed" -> "SubjectEntitlement";
+            default -> "Commerce";
         };
     }
 }

@@ -22,6 +22,43 @@ tags:
     description: Internal AI wording owned by the assistant; called by Learning.
 
 paths:
+  /internal/lesson-drafts/{draftId}:
+    get:
+      tags: [assistant-internal]
+      operationId: getLessonDraftForBuild
+      summary: An open AI lesson draft's scenes, for learning to snapshot into a build when an author exports it
+      description: |
+        Learning checks the author's role on the course before it asks; the assistant answers 404 for an unknown draft
+        or one whose first draft is not written yet.
+      security: [{ serviceBearer: [] }]
+      x-cinx-audience: cinx-assistant-internal
+      x-cinx-token-kind: service
+      x-cinx-permission: assistant.internal.lesson-draft.read
+      x-cinx-allowed-clients: [cinx-learning-service]
+      x-cinx-owner: assistant
+      x-cinx-consumers: [learning]
+      x-cinx-provider: assistant/app/api/lesson_drafts.py
+      parameters:
+        - { name: draftId, in: path, required: true, schema: { type: string, maxLength: 36 } }
+      responses:
+        '200':
+          description: The draft as the web reads it (`app/lesson_drafts/service.py` view)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, courseId, lessonId, lessonType, version, scenes]
+                properties:
+                  id: { type: string }
+                  courseId: { type: string }
+                  lessonId: { type: string }
+                  lessonType: { type: string, enum: [VIDEO, ARTICLE] }
+                  language: { type: string }
+                  voice: { type: string, nullable: true }
+                  version: { type: integer }
+                  scenes: { type: array, items: { type: object } }
+        '404':
+          description: No open draft with this id
   /internal/reminders/text:
     post:
       tags: [assistant-internal]
@@ -89,9 +126,9 @@ paths:
       x-cinx-audience: cinx-commerce-internal
       x-cinx-token-kind: service
       x-cinx-permission: commerce.internal.entitlement.read
-      x-cinx-allowed-clients: [cinx-learning-service, cinx-recommendation-service, cinx-assistant-service]
+      x-cinx-allowed-clients: [cinx-learning-service, cinx-recommendation-service, cinx-assistant-service, cinx-campus-service]
       x-cinx-owner: commerce
-      x-cinx-consumers: [learning, recommendation, assistant]
+      x-cinx-consumers: [learning, recommendation, assistant, campus]
       x-cinx-provider: commerce/src/main/java/com/cinx/commerce/subscription/api/InternalEntitlementController.java
       x-cinx-client: assistant/app/billing/rehydration.py
       parameters:
@@ -134,31 +171,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiResponseStringList'
-
-  /internal/identity/accounts/{userId}/authorization-state:
-    get:
-      tags: [auth-internal]
-      operationId: getAuthorizationState
-      summary: Get the account status and last authorization change time of one user
-      security: [{ serviceBearer: [] }]
-      x-cinx-audience: cinx-auth-internal
-      x-cinx-token-kind: service
-      x-cinx-permission: auth.internal.authorization-state.read
-      x-cinx-allowed-clients: [cinx-gateway-service, cinx-user-service, cinx-commerce-service, cinx-learning-service, cinx-notification-service, cinx-reporting-service, cinx-recommendation-service, cinx-assistant-service]
-      x-cinx-owner: auth
-      x-cinx-consumers: [gateway, user, commerce, learning, notification, reporting, recommendation, assistant]
-      parameters:
-        - name: userId
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200':
-          description: Authorization state fetched successfully.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiResponseAuthorizationState'
 
   /internal/users/{id}:
     get:
@@ -224,6 +236,50 @@ paths:
                 $ref: '#/components/schemas/ApiResponseInstructorLookup'
         '404':
           description: No single verified instructor uses this email (INSTRUCTOR_NOT_FOUND).
+
+  /internal/users/{userId}/friends:
+    get:
+      tags: [user-internal]
+      operationId: getInternalUserFriendIds
+      summary: The ids of every friend of a user (at most 500), for the campus friends-online list
+      description: |
+        Friendships are mutual and stored once per pair; an unknown user has no friends and answers an empty list.
+      security: [{ serviceBearer: [] }]
+      x-cinx-audience: cinx-user-internal
+      x-cinx-token-kind: service
+      x-cinx-permission: user.internal.friends.read
+      x-cinx-allowed-clients: [cinx-campus-service]
+      x-cinx-owner: user
+      x-cinx-consumers: [campus]
+      x-cinx-provider: user/src/main/java/com/cinx/user/friend/api/internal/InternalFriendController.java
+      x-cinx-client: campus/src/internal.ts
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Friend ids fetched successfully.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  message: { type: string }
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required: [userIds]
+                    properties:
+                      userIds:
+                        type: array
+                        maxItems: 500
+                        uniqueItems: true
+                        items: { type: string }
+        '401': { $ref: '#/components/responses/ProblemDetail' }
+        '403': { $ref: '#/components/responses/ProblemDetail' }
 
   /internal/user-ids:
     get:
@@ -319,6 +375,347 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiResponseStringList'
 
+  /internal/instructors/{instructorId}/learners/{userId}/access:
+    get:
+      tags: [learning-internal]
+      operationId: getInstructorLearnerAccess
+      summary: Whether a learner holds any course of the instructor
+      security: [{ serviceBearer: [] }]
+      x-cinx-audience: cinx-learning-internal
+      x-cinx-token-kind: service
+      x-cinx-permission: learning.internal.enrollment.read
+      x-cinx-allowed-clients: [cinx-campus-service]
+      x-cinx-owner: learning
+      x-cinx-consumers: [campus]
+      x-cinx-provider: learning/src/main/java/com/cinx/learning/enrollment/api/internal/InternalInstructorLearnerController.java
+      x-cinx-client: campus/src/internal.ts
+      parameters:
+        - name: instructorId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Access fetched successfully.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  message: { type: string }
+                  data:
+                    type: object
+                    required: [hasAccess]
+                    properties:
+                      hasAccess: { type: boolean }
+        '401': { $ref: '#/components/responses/ProblemDetail' }
+        '403': { $ref: '#/components/responses/ProblemDetail' }
+
+  /internal/instructors/{instructorId}/learners/count:
+    get:
+      tags: [learning-internal]
+      operationId: getInstructorLearnerCount
+      summary: How many distinct learners hold at least one course of the instructor
+      security: [{ serviceBearer: [] }]
+      x-cinx-audience: cinx-learning-internal
+      x-cinx-token-kind: service
+      x-cinx-permission: learning.internal.enrollment.read
+      x-cinx-allowed-clients: [cinx-campus-service]
+      x-cinx-owner: learning
+      x-cinx-consumers: [campus]
+      x-cinx-provider: learning/src/main/java/com/cinx/learning/enrollment/api/internal/InternalInstructorLearnerController.java
+      x-cinx-client: campus/src/internal.ts
+      parameters:
+        - name: instructorId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Count fetched successfully.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  message: { type: string }
+                  data:
+                    type: object
+                    required: [learners]
+                    properties:
+                      learners: { type: integer, format: int64, minimum: 0 }
+        '401': { $ref: '#/components/responses/ProblemDetail' }
+        '403': { $ref: '#/components/responses/ProblemDetail' }
+
+  /internal/instructors/{instructorId}/learners:
+    get:
+      tags: [learning-internal]
+      operationId: getInstructorLearnerIds
+      summary: The distinct learners holding at least one course of the instructor, told about the zone's new campus events
+      security: [{ serviceBearer: [] }]
+      x-cinx-audience: cinx-learning-internal
+      x-cinx-token-kind: service
+      x-cinx-permission: learning.internal.enrollment.read
+      x-cinx-allowed-clients: [cinx-campus-service]
+      x-cinx-owner: learning
+      x-cinx-consumers: [campus]
+      x-cinx-provider: learning/src/main/java/com/cinx/learning/enrollment/api/internal/InternalInstructorLearnerController.java
+      x-cinx-client: campus/src/internal.ts
+      parameters:
+        - name: instructorId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Learner ids fetched successfully; empty when the instructor has no course or no learner.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  message: { type: string }
+                  data:
+                    type: object
+                    required: [userIds]
+                    properties:
+                      userIds:
+                        type: array
+                        uniqueItems: true
+                        items: { type: string }
+        '401': { $ref: '#/components/responses/ProblemDetail' }
+        '403': { $ref: '#/components/responses/ProblemDetail' }
+
+  /internal/instructors/{instructorId}/courses:
+    get:
+      tags: [learning-internal]
+      operationId: getInstructorCourses
+      summary: The published courses an instructor owns or teaches, with whether a user holds each, for a campus zone
+      security: [{ serviceBearer: [] }]
+      x-cinx-audience: cinx-learning-internal
+      x-cinx-token-kind: service
+      x-cinx-permission: learning.internal.course.read
+      x-cinx-allowed-clients: [cinx-campus-service]
+      x-cinx-owner: learning
+      x-cinx-consumers: [campus]
+      x-cinx-provider: learning/src/main/java/com/cinx/learning/enrollment/api/internal/InternalInstructorLearnerController.java
+      x-cinx-client: campus/src/internal.ts
+      parameters:
+        - name: instructorId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: userId
+          in: query
+          required: true
+          description: The user whose entitlements set each course's enrolled flag.
+          schema: { type: string }
+      responses:
+        '200':
+          description: Courses fetched successfully, by title; empty when the instructor has no published course.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  message: { type: string }
+                  data:
+                    type: object
+                    required: [courses]
+                    properties:
+                      courses:
+                        type: array
+                        items:
+                          type: object
+                          required: [courseId, title, thumbnailUrl, enrolled]
+                          properties:
+                            courseId: { type: string }
+                            title: { type: string }
+                            thumbnailUrl: { type: string, nullable: true }
+                            enrolled: { type: boolean }
+        '400': { $ref: '#/components/responses/ProblemDetail' }
+        '401': { $ref: '#/components/responses/ProblemDetail' }
+        '403': { $ref: '#/components/responses/ProblemDetail' }
+
+  /internal/courses/{courseId}/learners:
+    get:
+      tags: [learning-internal]
+      operationId: getCourseLearnerIds
+      summary: The distinct learners entitled to a course, without its owner and instructors, told about events on it
+      security: [{ serviceBearer: [] }]
+      x-cinx-audience: cinx-learning-internal
+      x-cinx-token-kind: service
+      x-cinx-permission: learning.internal.enrollment.read
+      x-cinx-allowed-clients: [cinx-campus-service]
+      x-cinx-owner: learning
+      x-cinx-consumers: [campus]
+      x-cinx-provider: learning/src/main/java/com/cinx/learning/enrollment/api/internal/InternalInstructorLearnerController.java
+      x-cinx-client: campus/src/internal.ts
+      parameters:
+        - name: courseId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Learner ids fetched successfully; empty for an unknown course or one without learners.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  message: { type: string }
+                  data:
+                    type: object
+                    required: [userIds]
+                    properties:
+                      userIds:
+                        type: array
+                        uniqueItems: true
+                        items: { type: string }
+        '401': { $ref: '#/components/responses/ProblemDetail' }
+        '403': { $ref: '#/components/responses/ProblemDetail' }
+
+  /internal/enrollments/users/{userId}/video-lessons:
+    get:
+      tags: [learning-internal]
+      operationId: getEnrolledVideoLessons
+      summary: The video lessons of the courses a learner holds, for a campus club lecture
+      security: [{ serviceBearer: [] }]
+      x-cinx-audience: cinx-learning-internal
+      x-cinx-token-kind: service
+      x-cinx-permission: learning.internal.enrollment.read
+      x-cinx-allowed-clients: [cinx-campus-service]
+      x-cinx-owner: learning
+      x-cinx-consumers: [campus]
+      x-cinx-provider: learning/src/main/java/com/cinx/learning/enrollment/api/internal/InternalEnrolledVideoLessonController.java
+      x-cinx-client: campus/src/internal.ts
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Video lessons fetched successfully; courses without a playable video lesson are left out.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  message: { type: string }
+                  data: { $ref: '#/components/schemas/VideoLessonsByCourse' }
+        '401': { $ref: '#/components/responses/ProblemDetail' }
+        '403': { $ref: '#/components/responses/ProblemDetail' }
+
+  /internal/instructors/{instructorId}/video-lessons:
+    get:
+      tags: [learning-internal]
+      operationId: getTaughtVideoLessons
+      summary: The video lessons of the courses an instructor teaches, for a campus zone lecture
+      security: [{ serviceBearer: [] }]
+      x-cinx-audience: cinx-learning-internal
+      x-cinx-token-kind: service
+      x-cinx-permission: learning.internal.enrollment.read
+      x-cinx-allowed-clients: [cinx-campus-service]
+      x-cinx-owner: learning
+      x-cinx-consumers: [campus]
+      x-cinx-provider: learning/src/main/java/com/cinx/learning/enrollment/api/internal/InternalEnrolledVideoLessonController.java
+      x-cinx-client: campus/src/internal.ts
+      parameters:
+        - name: instructorId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Video lessons fetched successfully.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  message: { type: string }
+                  data: { $ref: '#/components/schemas/VideoLessonsByCourse' }
+        '401': { $ref: '#/components/responses/ProblemDetail' }
+        '403': { $ref: '#/components/responses/ProblemDetail' }
+
+  /internal/courses/{courseId}/lessons/{lessonId}:
+    get:
+      tags: [learning-internal]
+      operationId: getLessonInternal
+      summary: A published lesson's title and type, for a lesson pinned to a campus session
+      security: [{ serviceBearer: [] }]
+      x-cinx-audience: cinx-learning-internal
+      x-cinx-token-kind: service
+      x-cinx-permission: learning.internal.course.read
+      x-cinx-allowed-clients: [cinx-commerce-service, cinx-notification-service, cinx-recommendation-service, cinx-campus-service]
+      x-cinx-owner: learning
+      x-cinx-consumers: [campus]
+      x-cinx-provider: learning/src/main/java/com/cinx/learning/catalog/api/InternalCourseController.java
+      x-cinx-client: campus/src/internal.ts
+      parameters:
+        - name: courseId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: lessonId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Lesson fetched successfully (`id`, `title`, `lessonType` among its fields).
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        '401': { $ref: '#/components/responses/ProblemDetail' }
+        '403': { $ref: '#/components/responses/ProblemDetail' }
+        '404': { $ref: '#/components/responses/ProblemDetail' }
+
+  /internal/courses/{courseId}/lessons/{lessonId}/videos:
+    get:
+      tags: [learning-internal]
+      operationId: getVideoLessonInternal
+      summary: A video lesson's playable media
+      security: [{ serviceBearer: [] }]
+      x-cinx-audience: cinx-learning-internal
+      x-cinx-token-kind: service
+      x-cinx-permission: learning.internal.course.read
+      x-cinx-allowed-clients: [cinx-commerce-service, cinx-notification-service, cinx-recommendation-service, cinx-campus-service]
+      x-cinx-owner: learning
+      x-cinx-consumers: [campus]
+      x-cinx-provider: learning/src/main/java/com/cinx/learning/catalog/api/InternalCourseController.java
+      x-cinx-client: campus/src/internal.ts
+      parameters:
+        - name: courseId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: lessonId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Video lesson fetched successfully.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        '401': { $ref: '#/components/responses/ProblemDetail' }
+        '403': { $ref: '#/components/responses/ProblemDetail' }
+
   /internal/courses/{id}/instructor-ids:
     get:
       tags: [learning-internal]
@@ -328,9 +725,9 @@ paths:
       x-cinx-audience: cinx-learning-internal
       x-cinx-token-kind: service
       x-cinx-permission: learning.internal.course.read
-      x-cinx-allowed-clients: [cinx-notification-service]
+      x-cinx-allowed-clients: [cinx-notification-service, cinx-campus-service]
       x-cinx-owner: learning
-      x-cinx-consumers: [notification]
+      x-cinx-consumers: [notification, campus]
       x-cinx-provider: learning/src/main/java/com/cinx/learning/catalog/api/InternalCourseController.java
       x-cinx-client: notification/src/main/java/com/cinx/notification/notification/infrastructure/client/CourseClient.java
       parameters:
@@ -372,6 +769,87 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiResponseCourseTranscripts'
+
+  /internal/courses/{id}/review-snapshot:
+    get:
+      tags: [learning-internal]
+      operationId: getCourseReviewSnapshot
+      summary: A submitted course as an admin reviewer reads it, for the assistant's background course check
+      security: [{ serviceBearer: [] }]
+      x-cinx-audience: cinx-learning-internal
+      x-cinx-token-kind: service
+      x-cinx-permission: learning.internal.course-review.read
+      x-cinx-allowed-clients: [cinx-assistant-service]
+      x-cinx-owner: learning
+      x-cinx-consumers: [assistant]
+      x-cinx-provider: learning/src/main/java/com/cinx/learning/catalog/api/internal/InternalCourseReviewController.java
+      x-cinx-client: assistant/app/suggestions/catalog/course_check.py
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Snapshot fetched; draft, curriculum, changes and readiness keep the admin endpoints' shapes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseCourseReviewSnapshot'
+
+  /internal/qna/questions/{id}:
+    get:
+      tags: [learning-internal]
+      operationId: getQuestionSnapshot
+      summary: A learner's question for the assistant's background Q&A draft; the asker is left out
+      security: [{ serviceBearer: [] }]
+      x-cinx-audience: cinx-learning-internal
+      x-cinx-token-kind: service
+      x-cinx-permission: learning.internal.qna.read
+      x-cinx-allowed-clients: [cinx-assistant-service]
+      x-cinx-owner: learning
+      x-cinx-consumers: [assistant]
+      x-cinx-provider: learning/src/main/java/com/cinx/learning/community/api/internal/InternalQuestionController.java
+      x-cinx-client: assistant/app/suggestions/catalog/qna_draft.py
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Question fetched.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseQuestionSnapshot'
+
+  /internal/assessments/submissions/{id}/grading-snapshot:
+    get:
+      tags: [learning-internal]
+      operationId: getGradingSnapshot
+      summary: One submission, its assignment and rubric, for the assistant's background grading suggestion; no learner identity
+      security: [{ serviceBearer: [] }]
+      x-cinx-audience: cinx-learning-internal
+      x-cinx-token-kind: service
+      x-cinx-permission: learning.internal.grading.read
+      x-cinx-allowed-clients: [cinx-assistant-service]
+      x-cinx-owner: learning
+      x-cinx-consumers: [assistant]
+      x-cinx-provider: learning/src/main/java/com/cinx/learning/assessment/api/internal/InternalGradingController.java
+      x-cinx-client: assistant/app/suggestions/catalog/grading.py
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Snapshot fetched.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseGradingSnapshot'
 
   /internal/courses/materials/content:
     get:
@@ -471,6 +949,38 @@ paths:
             application/json:
               schema: { type: object }
 
+  /internal/labs/releases/{releaseId}/bundle:
+    get:
+      tags: [learning-internal]
+      operationId: getLabReleaseBundle
+      summary: Everything the runner needs to grade attempts on one LAB release or check snapshot, hidden cases included
+      description: |
+        Immutable under one contentHash: the runner caches it by that hash (lab.run.requested carries both ids). It
+        holds the expected outputs of hidden cases, so only the runner may read it; learners never see this shape.
+      security: [{ serviceBearer: [] }]
+      x-cinx-audience: cinx-learning-internal
+      x-cinx-token-kind: service
+      x-cinx-permission: learning.internal.lab.read
+      x-cinx-allowed-clients: [cinx-runner-service]
+      x-cinx-owner: learning
+      x-cinx-consumers: [runner]
+      x-cinx-provider: learning/src/main/java/com/cinx/learning/lab/api/internal/InternalLabController.java
+      x-cinx-client: runner/src/internal.ts
+      parameters:
+        - name: releaseId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: The bundle.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseLabBundle'
+        '404':
+          $ref: '#/components/responses/ProblemDetail'
+
 components:
   securitySchemes:
     serviceBearer:
@@ -484,6 +994,151 @@ components:
         application/problem+json:
           schema: { $ref: '#/components/schemas/ProblemDetail' }
   schemas:
+    ApiResponseLabBundle:
+      type: object
+      required: [success, message, data]
+      properties:
+        success: { type: boolean, example: true }
+        message: { type: string, example: Lab bundle fetched }
+        data: { $ref: '#/components/schemas/LabBundle' }
+
+    LabBundle:
+      type: object
+      required: [releaseId, lessonId, contentHash, timeLimitMs, memoryLimitMb]
+      description: CODE bundles carry mode, comparator, languages and cases; PROJECT bundles carry stackId, files, editablePaths and testIds; ENVIRONMENT bundles carry environment and steps.
+      properties:
+        releaseId: { type: string }
+        lessonId: { type: string }
+        contentHash: { type: string }
+        kind: { type: string, enum: [CODE, PROJECT, ENVIRONMENT], default: CODE }
+        environment:
+          type: object
+          nullable: true
+          description: ENVIRONMENT only, the machine the runner builds.
+          required: [imageId, setupScript, workDir]
+          properties:
+            imageId: { type: string, description: An image id of contracts/labs/cinx-lab-environments.yaml., example: ubuntu-node }
+            profile: { type: string, enum: [STANDARD, ROOT], default: STANDARD, description: "STANDARD: recipe, no root at runtime. ROOT: setup script as root, learner sudo, gVisor only." }
+            recipe:
+              type: object
+              nullable: true
+              description: The STANDARD preparation (ROOT may also carry one, applied before its setup script); validated against the catalog's `recipe` section.
+              properties:
+                packages: { type: array, items: { type: string } }
+                services:
+                  type: array
+                  items:
+                    type: object
+                    required: [id]
+                    properties:
+                      id: { type: string, example: nginx }
+                      learnerEditable: { type: boolean, default: true, description: The learner may edit the service's catalog `editable` paths. }
+                      boot: { type: boolean, default: true, description: The supervisor starts it with the machine. }
+                      learnerRestarts: { type: boolean, default: true, description: "The learner may `labctl reload|restart` it; `status` is always allowed." }
+                files:
+                  type: array
+                  items:
+                    type: object
+                    required: [path, content]
+                    properties:
+                      path: { type: string, description: Relative to the work dir., example: app/server.js }
+                      content: { type: string }
+                      executable: { type: boolean, default: false }
+                learnerScript: { type: string, description: "Bash run as `learner` in the work dir after the files, with the proxy." }
+                app:
+                  type: object
+                  nullable: true
+                  description: "The lab's own program: run by the supervisor as `learner` with no capability, at boot; `labctl restart|status app`."
+                  required: [command]
+                  properties:
+                    command: { type: string, maxLength: 500, description: One line. }
+                    dir: { type: string, description: "Relative to the work dir; empty is the work dir.", example: app }
+                    port: { type: integer, nullable: true, example: 3000 }
+            recipeHash: { type: string, nullable: true, description: Cache key of the recipe image (sha-256 of image id and the canonical recipe JSON). }
+            setupScript: { type: string, description: "ROOT only: runs once as root before the learner enters; always empty on STANDARD." }
+            workDir: { type: string, example: /home/learner/lab }
+            previewPort: { type: integer, nullable: true, example: 80, description: "The first of previewPorts, for a runner from before phase E." }
+            previewPorts: { type: array, items: { type: integer }, example: [80, 3000], description: "The lab's preview ports in tab order; a preview ticket names one of them." }
+        steps:
+          type: array
+          maxItems: 20
+          description: ENVIRONMENT only, in order. The scripts travel only to the runner; a learner never receives them.
+          items:
+            type: object
+            required: [id, checkScript, solveScript]
+            properties:
+              id: { type: string }
+              checkScript: { type: string, description: Runs as root; exit 0 means the step is done; stdout is the learner's message. }
+              solveScript: { type: string, description: Runs as root on the instructor's check only. }
+        stackId: { type: string, nullable: true, description: PROJECT only; an id of contracts/labs/cinx-lab-stacks.yaml. }
+        files:
+          type: array
+          maxItems: 120
+          description: PROJECT only, the fixed files the runner lays over the attempt's files. Editable files never travel here.
+          items:
+            type: object
+            required: [path, role, content]
+            properties:
+              path: { type: string, example: tests/books.hidden.test.js }
+              role: { type: string, enum: [READ_ONLY, VISIBLE_TEST, HIDDEN_TEST, STACK] }
+              content: { type: string }
+        editablePaths:
+          type: array
+          items: { type: string }
+          description: PROJECT only, the paths an attempt may supply besides the learner's own new files.
+        testIds:
+          type: array
+          nullable: true
+          items: { type: string }
+          description: PROJECT only, the tests the solution reported in the check; null on the check's own runs.
+        mode: { type: string, enum: [FUNCTION, PROGRAM] }
+        signature:
+          type: object
+          nullable: true
+          description: FUNCTION mode only; the runner builds its driver from it (contracts/labs/cinx-lab-runtimes.yaml).
+          allOf: [{ $ref: '#/components/schemas/LabSignature' }]
+        comparator: { type: string, enum: [VALUE, EXACT, TOKENS, FLOAT] }
+        floatTolerance: { type: number, example: 0.000001 }
+        timeLimitMs: { type: integer, description: "CODE: base limit per case; each runtime multiplies it by its timeFactor. PROJECT: the whole run." }
+        memoryLimitMb: { type: integer }
+        sqlSetup: { type: string, nullable: true, description: postgres-16 only; run before the learner's query. }
+        languages:
+          type: array
+          items:
+            type: object
+            required: [runtimeId, starterCode]
+            properties:
+              runtimeId: { type: string }
+              starterCode: { type: string }
+              solutionCode: { type: string, nullable: true, description: Never sent; the code to run travels in the job message. }
+        cases:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required: [id, input, expected, visible, weight]
+            properties:
+              id: { type: string }
+              input: { type: string, description: "FUNCTION: one JSON literal per parameter, one per line." }
+              expected: { type: string, nullable: true, description: "FUNCTION: one JSON literal of the return type. Null on a check's EXPECTED run, which fills it." }
+              visible: { type: boolean }
+              weight: { type: integer, minimum: 1, maximum: 10 }
+
+    LabSignature:
+      type: object
+      required: [functionName, params, returnType]
+      properties:
+        functionName: { type: string, example: topBooks }
+        params:
+          type: array
+          items:
+            type: object
+            required: [name, type]
+            properties:
+              name: { type: string, example: codes }
+              type: { type: string, example: "string[]", description: A value type of contracts/labs/cinx-lab-runtimes.yaml. }
+        returnType: { type: string, example: "string[]" }
+
     ProblemDetail:
       type: object
       properties:
@@ -492,6 +1147,29 @@ components:
         status: { type: integer }
         detail: { type: string }
         code: { type: string }
+
+    VideoLessonsByCourse:
+      description: Video lessons grouped by course; courses without a playable video lesson are left out.
+      type: object
+      required: [courses]
+      properties:
+        courses:
+          type: array
+          items:
+            type: object
+            required: [courseId, title, lessons]
+            properties:
+              courseId: { type: string }
+              title: { type: string }
+              lessons:
+                type: array
+                items:
+                  type: object
+                  required: [lessonId, title, durationSec]
+                  properties:
+                    lessonId: { type: string }
+                    title: { type: string }
+                    durationSec: { type: integer, format: int64, minimum: 0 }
 
     Gender:
       type: string
@@ -519,6 +1197,99 @@ components:
           type: array
           items:
             type: string
+    ApiResponseGradingSnapshot:
+      type: object
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+        data:
+          type: object
+          required: [submissionId, assignmentId, courseId, title, criteria, attachments, graded]
+          properties:
+            submissionId: { type: string }
+            assignmentId: { type: string, description: The assignment lesson's stable id. }
+            courseId: { type: string }
+            ownerId: { type: string, nullable: true, description: The course owner whose plan pays for the suggestion. }
+            title: { type: string }
+            description: { type: string, nullable: true }
+            criteria:
+              type: array
+              items:
+                type: object
+                required: [id, title]
+                properties:
+                  id: { type: string }
+                  title: { type: string }
+                  description: { type: string, nullable: true }
+                  maxPoints: { type: number, nullable: true }
+            content: { type: string, nullable: true }
+            attachments:
+              type: array
+              items:
+                type: object
+                required: [fileName]
+                properties:
+                  fileName: { type: string }
+                  text: { type: string, nullable: true, description: Null for a file that is not text or is over 512 KB. }
+            graded: { type: boolean }
+
+    ApiResponseQuestionSnapshot:
+      type: object
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+        data:
+          type: object
+          required: [questionId, courseId, title, content, answersCount, instructorAnswered]
+          properties:
+            questionId: { type: string }
+            courseId: { type: string }
+            lessonId: { type: string, nullable: true }
+            title: { type: string }
+            content: { type: string }
+            answersCount: { type: integer }
+            instructorAnswered: { type: boolean }
+            ownerId: { type: string, nullable: true, description: The course owner whose plan pays for the draft. }
+
+    ApiResponseCourseReviewSnapshot:
+      type: object
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+        data:
+          type: object
+          required: [courseId, draft, curriculum, changes, readiness]
+          properties:
+            courseId: { type: string }
+            ownerId:
+              type: string
+              nullable: true
+              description: The instructor whose plan pays for the check.
+            draft:
+              type: object
+              description: GET /api/v1/admin/courses/{id}/draft, with the instructor's email left out.
+            curriculum:
+              type: object
+              description: GET /api/v1/admin/courses/{id}/draft/curriculum.
+            changes:
+              type: object
+              description: GET /api/v1/admin/courses/{id}/draft/changes.
+            readiness:
+              type: object
+              description: GET /api/v1/admin/courses/{id}/readiness.
+
     ApiResponseCourseTranscripts:
       type: object
       required: [success, message, data]
@@ -556,28 +1327,6 @@ components:
                         content: { type: string, description: WebVTT text. }
                         sha256: { type: string, description: Hex SHA-256 of content. }
                         updatedAt: { type: string, format: date-time }
-
-    ApiResponseAuthorizationState:
-      type: object
-      required: [success, message, data]
-      properties:
-        success: { type: boolean }
-        message: { type: string }
-        data:
-          $ref: '#/components/schemas/AuthorizationState'
-
-    AuthorizationState:
-      type: object
-      description: >
-        A user token is fresh when status is ACTIVE and changedAt is null or not
-        after the token's iat (floored to the second). An unknown user is ACTIVE
-        with changedAt null.
-      required: [userId, status, changedAt, evaluatedAt]
-      properties:
-        userId: { type: string }
-        status: { type: string, enum: [ACTIVE, BANNED] }
-        changedAt: { type: string, format: date-time, nullable: true }
-        evaluatedAt: { type: string, format: date-time }
 
     ApiResponseUser:
       type: object

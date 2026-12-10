@@ -7,7 +7,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * Ends timed bans. Each user is lifted in its own transaction, so one Keycloak failure leaves the rest to go on and
+ * Ends timed bans. Each user is lifted in its own transaction, so one failure leaves the rest to go on and
  * that user to the next run.
  */
 @Slf4j

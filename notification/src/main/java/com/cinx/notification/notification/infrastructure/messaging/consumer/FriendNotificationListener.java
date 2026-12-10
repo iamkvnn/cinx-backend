@@ -16,6 +16,9 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 
+import static com.cinx.notification.notification.infrastructure.messaging.consumer.AckingConsumer.Outcome.PROCESSED;
+import static com.cinx.notification.notification.infrastructure.messaging.consumer.AckingConsumer.Outcome.IGNORED;
+
 /** Friend requests and accepts from user (contract J2): one in-app notice to the person concerned. */
 @Slf4j
 @Component
@@ -32,25 +35,16 @@ public class FriendNotificationListener {
                        @Header(value = AmqpHeaders.MESSAGE_ID, required = false) String messageId,
                        @Header(value = AmqpHeaders.RECEIVED_ROUTING_KEY, required = false) String routingKey) {
         log.info("Received {} for requestId={}", routingKey, event.getRequestId());
-        try {
-            if (idempotencyService.isProcessed(messageId)) {
-                channel.basicAck(tag, false);
-                return;
-            }
+        AckingConsumer.consume(idempotencyService, channel, tag, messageId, "friend notification", () -> {
             NotificationContext ctx = context(routingKey, event);
             if (ctx == null) {
                 log.warn("Ignoring friend notification routingKey={} requestId={} without a recipient or of an unknown kind",
                         routingKey, event.getRequestId());
-                channel.basicAck(tag, false);
-                return;
+                return IGNORED;
             }
             dispatchService.dispatch(ctx);
-            idempotencyService.markSuccess(messageId);
-            channel.basicAck(tag, false);
-        } catch (Exception e) {
-            log.error("Error processing friend notification", e);
-            nack(channel, tag);
-        }
+            return PROCESSED;
+        });
     }
 
     /** Null for an unknown routing key or a missing recipient. */
@@ -74,11 +68,4 @@ public class FriendNotificationListener {
                 .build();
     }
 
-    private void nack(Channel channel, long tag) {
-        try {
-            channel.basicNack(tag, false, false);
-        } catch (Exception ex) {
-            log.error("Error nacking message", ex);
-        }
-    }
 }

@@ -22,6 +22,19 @@ class FeatureRegistryValidatorTest {
     }
 
     @Test
+    void acceptsACampusLimitAndRejectsOneWithQuotaMetadata() {
+        FeatureRegistryValidator.validate(List.of(
+                new FeatureDefinition("campus.zone.capacity", "campus",
+                        FeatureDefinition.ValueType.LIMIT, null, Set.of(), true, true, Set.of("campus.zone-join"))));
+        assertThatThrownBy(() -> FeatureRegistryValidator.validate(List.of(
+                new FeatureDefinition("campus.zone.capacity", "campus",
+                        FeatureDefinition.ValueType.LIMIT, "REQUEST", Set.of("CALENDAR_MONTH"), true, true,
+                        Set.of("campus.zone-join")))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("cannot define quota metadata");
+    }
+
+    @Test
     void acceptsCreditQuotaAndRejectsUnknownUnit() {
         FeatureRegistryValidator.validate(List.of(
                 new FeatureDefinition("recommendation.agent.requests", "recommendation",
@@ -42,6 +55,20 @@ class FeatureRegistryValidatorTest {
                         FeatureDefinition.ValueType.BOOLEAN, null, Set.of(), false, true, Set.of()))))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("saleable feature");
+    }
+
+    @Test
+    void acceptsADailyQuotaAndRejectsAnUnknownResetPolicy() {
+        FeatureRegistryValidator.validate(List.of(
+                new FeatureDefinition("campus.club.quiz", "campus",
+                        FeatureDefinition.ValueType.QUOTA, "REQUEST", Set.of("CALENDAR_DAY"),
+                        true, true, Set.of("campus.club-quiz-start"))));
+        assertThatThrownBy(() -> FeatureRegistryValidator.validate(List.of(
+                new FeatureDefinition("campus.club.quiz", "campus",
+                        FeatureDefinition.ValueType.QUOTA, "REQUEST", Set.of("CALENDAR_WEEK"),
+                        true, true, Set.of("campus.club-quiz-start")))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("unknown reset policy");
     }
 
     @Test

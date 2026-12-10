@@ -1,5 +1,6 @@
 package com.cinx.learning.catalog.application;
 
+import com.cinx.learning.shared.application.Text;
 import com.cinx.common.paging.PageQuery;
 import com.cinx.common.paging.PageResult;
 
@@ -25,8 +26,6 @@ import com.cinx.learning.catalog.application.mapper.CourseMapper;
 import com.cinx.learning.catalog.application.CourseEvents;
 import com.cinx.learning.catalog.application.event.CourseApprovalRequestedEvent;
 import com.cinx.learning.catalog.application.event.CourseContentPublishedEvent;
-import com.cinx.learning.catalog.application.event.CourseRecommendationEvent;
-import com.cinx.learning.catalog.application.event.CourseRecommendationPayload;
 import com.cinx.learning.catalog.application.event.CourseSellabilityChanged;
 import com.cinx.learning.catalog.application.event.CourseTranscriptsChanged;
 import com.cinx.learning.catalog.domain.Category;
@@ -65,9 +64,9 @@ public class CourseService implements ICourseService {
     private final ICourseReadinessService courseReadinessService;
     private final InstructorDirectory userService;
     private final ICourseAccessService courseAccessService;
-    private final ICurriculumService curriculumService;
     private final CourseMapper courseMapper;
     private final CourseEvents courseEventProducer;
+    private final CourseRecommendationPublisher recommendations;
     private final ICourseCollaborationService courseCollaborationService;
     private final Clock clock;
 
@@ -127,8 +126,8 @@ public class CourseService implements ICourseService {
         return toResponse(courseAccessService.ensureViewableCourse(null, courseId));
     }
 
+    /** The lists read through the repositories' own read-only transactions, so the instructor lookup holds no connection. */
     @Override
-    @Transactional(readOnly = true)
     public List<CourseView> getCoursesForService(List<String> courseIds) {
         List<String> distinctCourseIds = courseIds.stream().distinct().toList();
         Map<String, Course> courseMap = courseRepository.findEnrolledReadableByIds(distinctCourseIds).stream()
@@ -137,7 +136,6 @@ public class CourseService implements ICourseService {
     }
 
     @Override
-    @Transactional(readOnly = true)
     public List<CourseView> getReadableCourseByIds(String currentUserId, List<String> courseIds) {
         // catalog cards for cart, wishlist and paths list unpurchased courses, so content access must not filter them
         return getCoursesForService(courseIds);
@@ -149,7 +147,7 @@ public class CourseService implements ICourseService {
         if (courseIds == null || courseIds.isEmpty()) {
             return List.of();
         }
-        String normalizedQuery = query == null || query.isBlank() ? null : query.trim();
+        String normalizedQuery = Text.trimToNull(query);
         return courseRepository.searchEnrolledReadableIds(courseIds.stream().distinct().toList(), normalizedQuery);
     }
 
@@ -176,7 +174,6 @@ public class CourseService implements ICourseService {
     }
 
     @Override
-    @Transactional(readOnly = true)
     public PageResult<CourseView> getAllPublishedCourses(
             String query,
             String categoryId,
@@ -196,7 +193,6 @@ public class CourseService implements ICourseService {
     }
 
     @Override
-    @Transactional(readOnly = true)
     public List<CourseView> getPublishedCoursesInOrder(List<String> courseIds) {
         if (courseIds == null || courseIds.isEmpty()) {
             return List.of();
@@ -209,7 +205,6 @@ public class CourseService implements ICourseService {
     }
 
     @Override
-    @Transactional(readOnly = true)
     public PageResult<CourseView> getAllCourses(
             String query,
             String categoryId,
@@ -253,8 +248,7 @@ public class CourseService implements ICourseService {
     @Transactional
     @Override
     public CourseView updateCourse(String currentUserId, String courseId, UpdateCourseCommand request) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
+        Course course = Courses.require(courseRepository, courseId);
         courseAccessService.ensureEditableCourse(currentUserId, course);
         if (course.getStatus() == CourseStatus.ARCHIVED) {
             throw new BadRequestException(ErrorCode.COURSE_ARCHIVED, "Archived courses cannot be updated");
@@ -279,8 +273,7 @@ public class CourseService implements ICourseService {
     @Override
     @Transactional
     public CourseView submitCourse(String currentUserId, String courseId) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
+        Course course = Courses.require(courseRepository, courseId);
         courseAccessService.ensureCanSubmitCourse(currentUserId, course);
         if (course.getStatus() == CourseStatus.ARCHIVED) {
             throw new BadRequestException(ErrorCode.COURSE_ARCHIVED, "Archived courses cannot be submitted");
@@ -313,8 +306,7 @@ public class CourseService implements ICourseService {
     @Override
     @Transactional
     public CourseView withdrawCourse(String currentUserId, String courseId) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
+        Course course = Courses.require(courseRepository, courseId);
         courseAccessService.ensureCanSubmitCourse(currentUserId, course);
         if (course.getPublishStatus() != CoursePublishStatus.WAITING_APPROVAL) {
             throw new BadRequestException(ErrorCode.COURSE_NOT_IN_REVIEW, "Only a course waiting for approval can be withdrawn");
@@ -331,8 +323,7 @@ public class CourseService implements ICourseService {
     @Override
     @Transactional
     public CourseView archiveCourse(String currentUserId, String courseId) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
+        Course course = Courses.require(courseRepository, courseId);
         courseAccessService.ensureCanArchiveCourse(currentUserId, course);
         if (course.getStatus() != CourseStatus.PUBLISHED) {
             throw new BadRequestException(ErrorCode.COURSE_STATUS_INVALID, "Only published, non-archived courses can be archived");
@@ -350,8 +341,7 @@ public class CourseService implements ICourseService {
     @Override
     @Transactional
     public CourseView unarchiveCourse(String currentUserId, String courseId) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
+        Course course = Courses.require(courseRepository, courseId);
         courseAccessService.ensureCanArchiveCourse(currentUserId, course);
         if (course.getStatus() != CourseStatus.ARCHIVED) {
             throw new BadRequestException(ErrorCode.COURSE_STATUS_INVALID, "Only archived courses can be unarchived");
@@ -369,8 +359,7 @@ public class CourseService implements ICourseService {
     @Transactional
     @Override
     public CourseView approveCourse(String courseId) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
+        Course course = Courses.require(courseRepository, courseId);
         if (course.getStatus() == CourseStatus.ARCHIVED) {
             throw new BadRequestException(ErrorCode.COURSE_ARCHIVED, "Archived courses cannot be approved");
         }
@@ -406,8 +395,7 @@ public class CourseService implements ICourseService {
     @Transactional
     @Override
     public CourseView rejectCourse(String courseId, RejectCourseCommand request) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
+        Course course = Courses.require(courseRepository, courseId);
         if (course.getStatus() == CourseStatus.ARCHIVED) {
             throw new BadRequestException(ErrorCode.COURSE_ARCHIVED, "Archived courses cannot be rejected");
         }
@@ -459,56 +447,17 @@ public class CourseService implements ICourseService {
         }
     }
 
-    @Override
-    @Transactional
-    public void updateCourseRating(String courseId, Double rating) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
-        course.setRating(rating);
-        Course savedCourse = courseRepository.save(course);
-        publishRecommendationEvent(savedCourse, "course.course.updated", "CourseUpdated", false);
-    }
-
-    @Override
-    @Transactional
-    public void updateCourseRatingStats(String courseId, Double rating, long ratingCount) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
-        course.setRating(rating);
-        course.setRatingCount(ratingCount);
-        Course savedCourse = courseRepository.save(course);
-        publishRecommendationEvent(savedCourse, "course.course.updated", "CourseUpdated", false);
-    }
-
-    @Override
-    @Transactional
-    public void increaseEnrollmentCount(String courseId) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
-        course.setEnrollmentCount(course.getEnrollmentCount() == null ? 1L : course.getEnrollmentCount() + 1);
-        Course savedCourse = courseRepository.save(course);
-        publishRecommendationEvent(savedCourse, "course.course.updated", "CourseUpdated", false);
-    }
-
-    @Override
-    @Transactional
-    public void replayRecommendationEvents() {
-        courseRepository.findAll().stream()
-                .filter(course -> course.getStatus() == CourseStatus.PUBLISHED)
-                .forEach(course -> publishRecommendationEvent(course, "course.course.updated", "CourseUpdated", true));
-    }
-
     private CourseView toResponse(Course course) {
-        UserView instructor = userService.getInstructorById(course.getInstructorId()).data();
-        return courseMapper.toResponse(course, categoryOrNull(course.getCategoryId()), instructor);
+        return toResponse(course, null);
     }
 
+    /** One course by id, read like the lists: an instructor the user service does not know leaves the course without one. */
     private CourseView toResponse(Course course, CourseDraft draft) {
-        if (draft != null) {
-            UserView instructor = userService.getInstructorById(course.getInstructorId()).data();
-            return courseMapper.toResponse(course, draft, categoryOrNull(draft.getCategoryId()), instructor);
+        UserView instructor = instructorsOf(List.of(course)).get(course.getInstructorId());
+        if (draft == null) {
+            return courseMapper.toResponse(course, categoryOrNull(course.getCategoryId()), instructor);
         }
-        return toResponse(course);
+        return courseMapper.toResponse(course, draft, categoryOrNull(draft.getCategoryId()), instructor);
     }
 
     private CourseView draftOnlyResponse(Course course) {
@@ -523,26 +472,27 @@ public class CourseService implements ICourseService {
     }
 
     private PageResult<CourseView> toResponse(PageResult<Course> courses) {
-        Map<String, UserView> instructorMap = userService.getInstructorsByIds(courses.content().stream()
-                .map(Course::getInstructorId)
-                .toList()).data()
-                .stream().collect(Collectors.toMap(UserView::userId, Function.identity()));
-        Map<String, Category> categoryMap = categoriesOf(courses.content());
-        return courses.map(course -> courseMapper.toResponse(course, categoryMap.get(course.getCategoryId()), instructorMap.get(course.getInstructorId())));
+        return courses.map(rowMapper(courses.content()));
     }
 
     private List<CourseView> toResponse(List<Course> courses) {
+        return courses.stream().map(rowMapper(courses)).toList();
+    }
+
+    /** Looks up the instructors and categories of all the courses once, then maps each course with them. */
+    private Function<Course, CourseView> rowMapper(List<Course> courses) {
         if (courses.isEmpty()) {
-            return List.of();
+            return course -> null;
         }
-        Map<String, UserView> instructorMap = userService.getInstructorsByIds(courses.stream()
-                .map(Course::getInstructorId)
-                .toList()).data()
-                .stream().collect(Collectors.toMap(UserView::userId, Function.identity()));
+        Map<String, UserView> instructorMap = instructorsOf(courses);
         Map<String, Category> categoryMap = categoriesOf(courses);
-        return courses.stream()
-                .map(course -> courseMapper.toResponse(course, categoryMap.get(course.getCategoryId()), instructorMap.get(course.getInstructorId())))
-                .toList();
+        return course -> courseMapper.toResponse(course, categoryMap.get(course.getCategoryId()), instructorMap.get(course.getInstructorId()));
+    }
+
+    /** One batch read of the courses' instructors; an instructor the user service dropped is absent from the map. */
+    private Map<String, UserView> instructorsOf(List<Course> courses) {
+        return userService.getInstructorsByIds(courses.stream().map(Course::getInstructorId).toList()).data()
+                .stream().collect(Collectors.toMap(UserView::userId, Function.identity()));
     }
 
     private Category categoryOrNull(String categoryId) {
@@ -583,36 +533,7 @@ public class CourseService implements ICourseService {
     }
 
     private void publishRecommendationEvent(Course course, String routingKey, String eventType, boolean includeCurriculum) {
-        CourseView response = toResponse(course);
-        CourseRecommendationPayload payload = new CourseRecommendationPayload(
-                response.id(),
-                response.title(),
-                response.description(),
-                response.category(),
-                response.instructor() == null ? null : response.instructor().withoutBio(),
-                response.images(),
-                response.price(),
-                response.discountedPrice(),
-                response.discountRate(),
-                response.rating(),
-                response.enrollmentCount(),
-                response.isInSubscription(),
-                course.getAccessModel() == null ? null : course.getAccessModel().name(),
-                course.getSubscriptionFeatureKey(),
-                response.duration(),
-                response.hasCertificate(),
-                response.certificateTitle(),
-                response.status(),
-                response.publishStatus(),
-                includeCurriculum ? curriculumService.getEnrolledCurriculum(course.getId()).sections() : null,
-                response.createdAt(),
-                response.updatedAt()
-        );
-        courseEventProducer.publishCourseRecommendationEvent(
-                routingKey,
-                eventType,
-                new CourseRecommendationEvent(payload, LocalDateTime.now())
-        );
+        recommendations.publish(course, toResponse(course), routingKey, eventType, includeCurriculum);
     }
 
 }

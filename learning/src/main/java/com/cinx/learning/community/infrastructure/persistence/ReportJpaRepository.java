@@ -14,6 +14,7 @@ import java.util.List;
 interface ReportJpaRepository extends JpaRepository<ReportJpaEntity, String> {
     Page<ReportJpaEntity> findByType(ReportType type, Pageable pageable);
     void deleteByRefIdAndType(String refId, ReportType type);
+    void deleteByRefIdInAndType(java.util.Collection<String> refIds, ReportType type);
     List<ReportJpaEntity> findAllByRefIdAndType(String refId, ReportType type);
 
     @Query("""

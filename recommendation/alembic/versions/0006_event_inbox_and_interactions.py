@@ -10,7 +10,7 @@ from sqlalchemy.dialects import mysql
 
 # at most 32 characters: Alembic's version_num column is VARCHAR(32)
 revision = "0006_event_inbox_interactions"
-down_revision = "0003_feature_period_boundaries"
+down_revision = "0005_agent_timestamp_precision"
 branch_labels = None
 depends_on = None
 

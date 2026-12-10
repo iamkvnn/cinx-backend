@@ -10,6 +10,7 @@ import com.cinx.learning.catalog.domain.LessonRepository;
 import com.cinx.learning.catalog.domain.QuizQuestionRepository;
 import com.cinx.learning.catalog.domain.VideoLesson;
 import com.cinx.learning.catalog.domain.VideoLessonRepository;
+import com.cinx.learning.lab.application.LabLookup;
 import com.cinx.learning.shared.domain.LessonType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -38,6 +39,8 @@ class CourseReadinessServiceTest {
     private AssignmentLessonRepository assignmentLessonRepository;
     @Mock
     private QuizQuestionRepository quizQuestionRepository;
+    @Mock
+    private LabLookup labLookup;
 
     @InjectMocks
     private CourseReadinessService service;
@@ -50,15 +53,17 @@ class CourseReadinessServiceTest {
             lesson("quiz-ready", LessonType.QUIZ),
             lesson("quiz-empty", LessonType.QUIZ),
             lesson("assignment-ready", LessonType.ASSIGNMENT),
-            lesson("assignment-blank", LessonType.ASSIGNMENT));
+            lesson("assignment-blank", LessonType.ASSIGNMENT),
+            lesson("lab-released", LessonType.LAB),
+            lesson("lab-draft-only", LessonType.LAB));
 
     @Test
-    void aLessonHasContentWhenItsVideoFileItsArticleItsQuestionsOrItsBriefExist() {
+    void aLessonHasContentWhenItsVideoFileItsArticleItsQuestionsItsBriefOrItsPublishedLabExist() {
         stubContent();
 
         Set<String> ready = service.lessonsWithContent(lessons);
 
-        assertThat(ready).containsExactlyInAnyOrder("video-ready", "article-url", "quiz-ready", "assignment-ready");
+        assertThat(ready).containsExactlyInAnyOrder("video-ready", "article-url", "quiz-ready", "assignment-ready", "lab-released");
     }
 
     @Test
@@ -88,6 +93,7 @@ class CourseReadinessServiceTest {
         when(assignmentLessonRepository.findAllByLessonIdIn(any())).thenReturn(List.of(
                 AssignmentLesson.builder().lessonId("assignment-ready").description("Write a report").build(),
                 AssignmentLesson.builder().lessonId("assignment-blank").description("  ").build()));
+        when(labLookup.released(List.of("lab-released", "lab-draft-only"))).thenReturn(Set.of("lab-released"));
     }
 
     private static Lesson lesson(String stableId, LessonType type) {

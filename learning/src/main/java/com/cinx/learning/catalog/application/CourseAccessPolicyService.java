@@ -9,7 +9,6 @@ import com.cinx.learning.catalog.application.query.CourseAccessPolicyView;
 import com.cinx.learning.catalog.domain.CourseAccessPolicy;
 import com.cinx.learning.catalog.domain.CourseAccessPolicyRepository;
 import com.cinx.learning.catalog.domain.CourseRepository;
-import com.cinx.common.exception.NotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,8 +46,7 @@ public class CourseAccessPolicyService {
             throw new BadRequestException(ErrorCode.FEATURE_NOT_ENTITLED,
                     "Course policy references an unsupported subscription feature");
         }
-        var course = courses.findById(courseId)
-                .orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
+        var course = Courses.require(courses, courseId);
         String actor = AuthenticationUtil.extractUserId();
         LocalDateTime now = LocalDateTime.now(clock);
         CourseAccessPolicy policy = repository.findById(courseId).orElseGet(() -> CourseAccessPolicy.builder()

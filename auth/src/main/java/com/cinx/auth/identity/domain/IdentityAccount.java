@@ -8,15 +8,14 @@ import lombok.Setter;
 import java.time.LocalDateTime;
 
 /**
- * What auth knows about a user beyond Keycloak: status, ban, and when their authorization last changed. Roles live in
- * Keycloak. The row is created on the first change, so a user nobody has touched has none.
+ * A user's access state in auth: status, ban, and when their authorization last changed.
  */
 @Getter
 @Setter
 @Builder
 @AllArgsConstructor
 public class IdentityAccount {
-    /** The Keycloak subject. */
+    /** The user id, the token subject. */
     private final String userId;
     private IdentityStatus status;
     /** Tokens issued before this instant are stale; null when nothing has changed yet. */

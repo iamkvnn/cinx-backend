@@ -2,6 +2,7 @@ package com.cinx.learning.catalog.application;
 
 import com.cinx.learning.catalog.application.query.LessonInfo;
 
+import com.cinx.learning.lab.application.LabLookup;
 import com.cinx.learning.shared.domain.LessonType;
 import com.cinx.learning.catalog.application.query.CourseReadiness;
 import com.cinx.learning.catalog.application.query.CourseReadiness.Problem;
@@ -40,6 +41,7 @@ public class CourseReadinessService implements ICourseReadinessService {
     private final ArticleLessonRepository articleLessonRepository;
     private final AssignmentLessonRepository assignmentLessonRepository;
     private final QuizQuestionRepository quizQuestionRepository;
+    private final LabLookup labLookup;
 
     @Override
     @Transactional(readOnly = true)
@@ -111,6 +113,11 @@ public class CourseReadinessService implements ICourseReadinessService {
             assignmentLessonRepository.findAllByLessonIdIn(assignments).stream()
                     .filter((AssignmentLesson a) -> present(a.getDescription()))
                     .forEach(a -> ready.add(a.getLessonId()));
+        }
+        // a lab is ready once a release passed its check and was published
+        List<String> labs = byType.getOrDefault(LessonType.LAB, List.of());
+        if (!labs.isEmpty()) {
+            ready.addAll(labLookup.released(labs));
         }
         return ready;
     }

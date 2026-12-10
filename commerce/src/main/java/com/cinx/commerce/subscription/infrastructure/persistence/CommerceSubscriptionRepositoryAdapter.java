@@ -29,6 +29,18 @@ class CommerceSubscriptionRepositoryAdapter implements CommerceSubscriptionRepos
 
     @Override
     @Transactional(readOnly = true)
+    public List<String> findCurrentPlanVersionIds() {
+        return jpa.findCurrentPlanVersionIds();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<CommerceSubscription> findCurrentOnPlanVersion(String planVersionId) {
+        return jpa.findCurrentOnPlanVersion(planVersionId).stream().map(mapper::toDomain).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<CommerceSubscription> findReconcilable() {
         return jpa.findTop100ByProviderIsNotNullAndProviderSubscriptionRefIsNotNullOrderByUpdatedAtAsc().stream()
                 .map(mapper::toDomain).toList();

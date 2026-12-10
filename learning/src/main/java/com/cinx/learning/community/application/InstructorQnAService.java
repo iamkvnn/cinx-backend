@@ -2,11 +2,9 @@ package com.cinx.learning.community.application;
 
 import com.cinx.common.paging.PageQuery;
 
-import com.cinx.common.dto.ApiResponse;
 import com.cinx.common.exception.NotFoundException;
 import com.cinx.learning.community.application.UserSummaryDirectory;
 import com.cinx.learning.community.application.command.BatchAnswerCommand;
-import com.cinx.learning.community.application.command.CreateAnswerCommand;
 import com.cinx.learning.community.application.query.AnswerView;
 import com.cinx.learning.community.application.query.InstructorQnAResponses;
 import com.cinx.learning.community.application.query.UserSummaryView;
@@ -30,10 +28,10 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.LinkedHashSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -46,7 +44,7 @@ public class InstructorQnAService implements IInstructorQnAService {
     private final CourseQuestionRepository questionRepository;
     private final CourseAnswerRepository answerRepository;
     private final AnswerHelpfulMarkRepository helpfulMarkRepository;
-    private final ICourseQnAService qnaService;
+    private final ICourseAnswerService answerService;
     private final LearningAuthorizationService authorizationService;
     private final IInstructorActivityService activityService;
     private final InstructorCourseLookup courseLookup;
@@ -87,6 +85,7 @@ public class InstructorQnAService implements IInstructorQnAService {
         Map<String, String> titles = questionRepository.findAllById(answers.stream().map(CourseAnswer::getQuestionId).distinct().toList())
                 .stream()
                 .collect(Collectors.toMap(CourseQuestion::getId, CourseQuestion::getTitle, (a, b) -> a));
+        Map<String, Long> helpful = helpfulMarkRepository.countByAnswerIdIn(answers.stream().map(CourseAnswer::getId).toList());
         return answers.stream()
                 .map(a -> new InstructorQnAResponses.PastAnswer(
                         a.getId(),
@@ -94,13 +93,13 @@ public class InstructorQnAService implements IInstructorQnAService {
                         titles.get(a.getQuestionId()),
                         a.getContent(),
                         toInstant(a.getCreatedAt()),
-                        helpfulMarkRepository.countByAnswerId(a.getId())))
+                        helpful.getOrDefault(a.getId(), 0L)))
                 .toList();
     }
 
     /**
      * Every question must belong to a course the caller instructs, else nothing is posted. Each question then gets its
-     * own instructor answer through the single-answer path, so each asker is notified by the existing event.
+     * own instructor answer, so each asker is notified by the existing event.
      */
     @Override
     @Transactional
@@ -108,21 +107,22 @@ public class InstructorQnAService implements IInstructorQnAService {
         List<String> ids = request.questionIds().stream().distinct().toList();
         Map<String, CourseQuestion> questions = questionRepository.findAllById(ids).stream()
                 .collect(Collectors.toMap(CourseQuestion::getId, Function.identity()));
+        Set<String> instructedCourses = new HashSet<>();
         for (String id : ids) {
             CourseQuestion question = questions.get(id);
-            if (question == null || !authorizationService.isCourseInstructor(question.getCourseId(), currentUserId)) {
+            // the instructor check runs once per course, not once per question
+            if (question == null || (!instructedCourses.contains(question.getCourseId())
+                    && !authorizationService.isCourseInstructor(question.getCourseId(), currentUserId))) {
                 throw new NotFoundException("Question not found");
             }
+            instructedCourses.add(question.getCourseId());
         }
 
+        List<CourseQuestion> ordered = ids.stream().map(questions::get).toList();
+        List<AnswerView> created = answerService.createAnswers(currentUserId, ordered, request.content(), request.aiAssisted());
         List<InstructorQnAResponses.Result> results = new ArrayList<>();
-        for (String id : ids) {
-            CreateAnswerCommand answer = new CreateAnswerCommand();
-            answer.setQuestionId(id);
-            answer.setContent(request.content());
-            answer.setAiAssisted(request.aiAssisted());
-            AnswerView created = qnaService.createAnswer(currentUserId, id, answer);
-            results.add(new InstructorQnAResponses.Result(id, created.getId(), true, null));
+        for (int i = 0; i < ids.size(); i++) {
+            results.add(new InstructorQnAResponses.Result(ids.get(i), created.get(i).getId(), true, null));
         }
 
         CourseQuestion first = questions.get(ids.get(0));
@@ -132,24 +132,8 @@ public class InstructorQnAService implements IInstructorQnAService {
         return new InstructorQnAResponses.BatchResult(results);
     }
 
-    /** Best-effort, like the Q&A reads: a failed lookup leaves the learner's name empty rather than failing. */
     private Map<String, UserSummaryView> usersById(Collection<String> ids) {
-        LinkedHashSet<String> userIds = ids.stream().filter(Objects::nonNull).collect(Collectors.toCollection(LinkedHashSet::new));
-        if (userIds.isEmpty()) {
-            return Map.of();
-        }
-        try {
-            ApiResponse<List<UserSummaryView>> response = userClient.getUsersByIds(List.copyOf(userIds));
-            if (response == null || !response.success() || response.data() == null) {
-                return Map.of();
-            }
-            return response.data().stream()
-                    .filter(user -> user.userId() != null)
-                    .collect(Collectors.toMap(UserSummaryView::userId, Function.identity(), (a, b) -> a));
-        } catch (Exception ex) {
-            log.warn("Failed to fetch question author summaries", ex);
-            return Map.of();
-        }
+        return UserSummaryDirectory.bestEffort(userClient, ids, "question author");
     }
 
     private static Instant toInstant(LocalDateTime value) {

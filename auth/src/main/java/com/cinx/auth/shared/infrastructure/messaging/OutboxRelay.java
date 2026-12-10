@@ -8,15 +8,20 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Component
 public class OutboxRelay extends AbstractOutboxRelay<OutboxMessage> {
+    private final MailCodeOutboxRedactor redactor;
+
     public OutboxRelay(OutboxMessageRepository outboxRepository,
                        RabbitTemplate rabbitTemplate,
-                       ObjectMapper objectMapper) {
+                       ObjectMapper objectMapper,
+                       MailCodeOutboxRedactor redactor) {
         super(outboxRepository, rabbitTemplate, objectMapper);
+        this.redactor = redactor;
     }
 
     @Scheduled(fixedDelayString = "${app.outbox.relay-delay-ms:5000}")
     @Transactional
     public void relay() {
         publishPending();
+        redactor.redactPublished();
     }
 }

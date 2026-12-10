@@ -28,6 +28,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -56,12 +57,17 @@ public class SubtitleTrackService implements ISubtitleTrackService {
     private final TranscriptChanges transcriptChanges;
     private final ICourseAccessService courseAccessService;
     private final Clock clock;
+    private final TransactionOperations transactions;
+
+    /** A subtitle file read, converted to WebVTT and stored, waiting to be attached to a track. */
+    private record StoredSubtitleFile(String originalKey, String key, String url, String fileName, long size) {
+    }
 
     @Override
     @Transactional(readOnly = true)
     public List<SubtitleTrackView> getSubtitlesByLessonId(String currentUserId, String courseId, String lessonId) {
         lessonService.ensureCanReadLessonContent(currentUserId, courseId, lessonId, LessonType.VIDEO);
-        ensureVideoLessonExists(lessonId);
+        SubtitleLessons.require(videoLessonRepository, lessonId);
         boolean manager = courseAccessService.canManageCourse(currentUserId, courseId);
         return subtitleTrackRepository.findByVideoLessonLessonIdOrderByIsDefaultDescLanguageCodeAsc(lessonId)
                 .stream()
@@ -80,7 +86,7 @@ public class SubtitleTrackService implements ISubtitleTrackService {
             String contentType,
             String languageCode
     ) {
-        ensureInstructor(currentUserId, courseId, lessonId);
+        SubtitleLessons.requireInstructor(lessonService, videoLessonRepository, currentUserId, courseId, lessonId);
         String normalizedLanguage = subtitleFileProcessor.normalizeLanguageCode(languageCode);
         subtitleFileProcessor.detectFormat(fileName, contentType);
 
@@ -95,55 +101,91 @@ public class SubtitleTrackService implements ISubtitleTrackService {
                 .build();
     }
 
+    /** The object store is read and written before the transaction opens, so a slow upload never holds a connection. */
     @Override
-    @Transactional
     public SubtitleTrackView createSubtitle(String currentUserId, String courseId, String lessonId, CreateSubtitleTrackCommand request) {
-        VideoLesson videoLesson = ensureInstructor(currentUserId, courseId, lessonId);
+        VideoLesson videoLesson = SubtitleLessons.requireInstructor(lessonService, videoLessonRepository, currentUserId, courseId, lessonId);
         String languageCode = subtitleFileProcessor.normalizeLanguageCode(request.languageCode());
+        ensureLanguageFree(lessonId, languageCode);
+        StoredSubtitleFile file = storeUploadedFile(lessonId, languageCode, request.fileKey(), request.fileName(), request.fileType(), request.fileSize());
+        return transactions.execute(status -> {
+            ensureLanguageFree(lessonId, languageCode);
+            SubtitleTrack subtitleTrack = new SubtitleTrack();
+            applyStoredFile(subtitleTrack, file);
+            subtitleTrack.setLanguageCode(languageCode);
+            subtitleTrack.setDisplayName(request.displayName().trim());
+            subtitleTrack.setSource(SubtitleSource.MANUAL);
+            subtitleTrack.setStatus(SubtitleStatus.READY);
+            subtitleTrack.setVideoLessonId(videoLesson.getLessonId());
+            subtitleTrack.setIsDefault(resolveDefaultFlag(lessonId, request.isDefault()));
+            demoteOtherDefaultsIfNeeded(lessonId, subtitleTrack);
+
+            SubtitleTrack saved = subtitleTrackRepository.save(subtitleTrack);
+            transcriptChanges.trackChanged(lessonId);
+            return subtitleTrackMapper.toDto(saved);
+        });
+    }
+
+    private void ensureLanguageFree(String lessonId, String languageCode) {
         subtitleTrackRepository.findByVideoLessonLessonIdAndLanguageCode(lessonId, languageCode)
                 .ifPresent(existing -> {
                     throw new AlreadyExistException(ErrorCode.RESOURCE_ALREADY_EXISTS, "Subtitle already exists for language: " + languageCode);
                 });
-
-        SubtitleTrack subtitleTrack = new SubtitleTrack();
-        applyUploadedFile(subtitleTrack, lessonId, languageCode, request.fileKey(), request.fileName(), request.fileType(), request.fileSize());
-        subtitleTrack.setLanguageCode(languageCode);
-        subtitleTrack.setDisplayName(request.displayName().trim());
-        subtitleTrack.setSource(SubtitleSource.MANUAL);
-        subtitleTrack.setStatus(SubtitleStatus.READY);
-        subtitleTrack.setVideoLessonId(videoLesson.getLessonId());
-        subtitleTrack.setIsDefault(resolveDefaultFlag(lessonId, request.isDefault()));
-        demoteOtherDefaultsIfNeeded(lessonId, subtitleTrack);
-
-        SubtitleTrack saved = subtitleTrackRepository.save(subtitleTrack);
-        transcriptChanges.trackChanged(lessonId);
-        return subtitleTrackMapper.toDto(saved);
     }
 
     @Override
     @Transactional
-    public SubtitleTrackView updateSubtitle(String currentUserId, String courseId, String lessonId, String subtitleId, UpdateSubtitleTrackCommand request) {
-        ensureInstructor(currentUserId, courseId, lessonId);
-        SubtitleTrack subtitleTrack = subtitleTrackRepository.findByIdAndVideoLessonLessonId(subtitleId, lessonId)
-                .orElseThrow(() -> new NotFoundException("Subtitle not found with id: " + subtitleId));
+    public void attachAiTrack(String lessonId, String languageCode, String fileKey, Long fileSize) {
+        SubtitleLessons.require(videoLessonRepository, lessonId);
+        String language = subtitleFileProcessor.normalizeLanguageCode(languageCode);
+        SubtitleTrack track = subtitleTrackRepository.findByVideoLessonLessonIdAndLanguageCode(lessonId, language)
+                .orElseGet(SubtitleTrack::new);
+        track.setLanguageCode(language);
+        track.setDisplayName("vi".equals(language) ? "Tiếng Việt" : "en".equals(language) ? "English" : language);
+        track.setFileKey(fileKey);
+        track.setFileUrl(s3Service.publicUrl(fileKey));
+        track.setOriginalFileKey(null);
+        track.setWordConfidenceFileKey(null);
+        track.setWordConfidenceFileUrl(null);
+        track.setFileName("subtitles-" + language + ".vtt");
+        track.setFileType(SubtitleFileProcessor.NORMALIZED_CONTENT_TYPE);
+        track.setFileSize(fileSize != null ? fileSize
+                : (long) s3Service.readTextObject(fileKey).getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
+        track.setFormat(SubtitleFormat.VTT);
+        track.setSource(SubtitleSource.AI_GENERATED);
+        track.setStatus(SubtitleStatus.READY);
+        track.setIsDefault(true);
+        track.setVideoLessonId(lessonId);
+        track.setQualityReport(null);
+        track.setAiOriginalFileKey(null);
+        demoteOtherDefaultsIfNeeded(lessonId, track);
+        subtitleTrackRepository.save(track);
+        transcriptChanges.trackChanged(lessonId);
+    }
 
-        subtitleTrackMapper.partialUpdate(subtitleTrack, request);
-        if (request.displayName() != null && request.displayName().isBlank()) {
-            throw new BadRequestException(ErrorCode.SUBTITLE_INVALID, "Subtitle display name must not be blank");
-        }
+    @Override
+    public SubtitleTrackView updateSubtitle(String currentUserId, String courseId, String lessonId, String subtitleId, UpdateSubtitleTrackCommand request) {
+        SubtitleLessons.requireInstructor(lessonService, videoLessonRepository, currentUserId, courseId, lessonId);
+        StoredSubtitleFile file = null;
         if (hasNewFile(request)) {
+            String languageCode = findSubtitle(lessonId, subtitleId).getLanguageCode();
+            ensureDisplayNameNotBlank(request.displayName());
             if (request.fileKey() == null || request.fileName() == null || request.fileType() == null || request.fileSize() == null) {
                 throw new BadRequestException(ErrorCode.SUBTITLE_FILE_INVALID, "fileKey, fileName, fileType and fileSize are required when replacing subtitle file");
             }
-            applyUploadedFile(
-                    subtitleTrack,
-                    lessonId,
-                    subtitleTrack.getLanguageCode(),
-                    request.fileKey(),
-                    request.fileName(),
-                    request.fileType(),
-                    request.fileSize()
-            );
+            file = storeUploadedFile(lessonId, languageCode, request.fileKey(), request.fileName(), request.fileType(), request.fileSize());
+        }
+        StoredSubtitleFile replacement = file;
+        return transactions.execute(status -> saveSubtitleUpdate(lessonId, subtitleId, request, replacement));
+    }
+
+    private SubtitleTrackView saveSubtitleUpdate(String lessonId, String subtitleId, UpdateSubtitleTrackCommand request, StoredSubtitleFile file) {
+        SubtitleTrack subtitleTrack = findSubtitle(lessonId, subtitleId);
+
+        subtitleTrackMapper.partialUpdate(subtitleTrack, request);
+        ensureDisplayNameNotBlank(request.displayName());
+        if (file != null) {
+            applyStoredFile(subtitleTrack, file);
             subtitleTrack.setStatus(SubtitleStatus.READY);
             subtitleTrack.setSource(SubtitleSource.MANUAL);
             subtitleTrack.setWordConfidenceFileKey(null);
@@ -163,14 +205,20 @@ public class SubtitleTrackService implements ISubtitleTrackService {
 
         SubtitleTrack saved = subtitleTrackRepository.save(subtitleTrack);
         // a new name or default flag leaves the words alone; only a new file changes the transcript
-        if (hasNewFile(request)) {
+        if (file != null) {
             transcriptChanges.trackChanged(lessonId);
         }
         return subtitleTrackMapper.toDto(saved);
     }
 
+    private void ensureDisplayNameNotBlank(String displayName) {
+        if (displayName != null && displayName.isBlank()) {
+            throw new BadRequestException(ErrorCode.SUBTITLE_INVALID, "Subtitle display name must not be blank");
+        }
+    }
+
+    /** No transaction: the checks and the track read open their own read-only ones, the object store read none. */
     @Override
-    @Transactional(readOnly = true)
     public SubtitleContentView getSubtitleContent(String currentUserId, String courseId, String lessonId, String subtitleId) {
         lessonService.ensureCanReadLessonContent(currentUserId, courseId, lessonId, LessonType.VIDEO);
         SubtitleTrack subtitleTrack = findReadableSubtitle(currentUserId, courseId, lessonId, subtitleId);
@@ -178,64 +226,73 @@ public class SubtitleTrackService implements ISubtitleTrackService {
     }
 
     @Override
-    @Transactional
     public SubtitleTrackView updateSubtitleContent(String currentUserId, String courseId, String lessonId, String subtitleId, UpdateSubtitleContentCommand request) {
-        ensureInstructor(currentUserId, courseId, lessonId);
-        SubtitleTrack subtitleTrack = findSubtitle(lessonId, subtitleId);
+        SubtitleLessons.requireInstructor(lessonService, videoLessonRepository, currentUserId, courseId, lessonId);
+        String languageCode = findSubtitle(lessonId, subtitleId).getLanguageCode();
         String normalized = subtitleFileProcessor.normalizeToWebVtt(SubtitleFormat.VTT, request.content());
+        ensureDisplayNameNotBlank(request.displayName());
         String editedFileKey = SUBTITLE_STORAGE_PREFIX
                 + lessonId + "/"
-                + subtitleTrack.getLanguageCode() + "/"
+                + languageCode + "/"
                 + UUID.randomUUID() + "-edited.vtt";
 
         s3Service.uploadTextFile(editedFileKey, normalized, SubtitleFileProcessor.NORMALIZED_CONTENT_TYPE);
-        subtitleTrack.setOriginalFileKey(subtitleTrack.getFileKey());
-        subtitleTrack.setFileKey(editedFileKey);
-        subtitleTrack.setFileUrl(s3Service.publicUrl(editedFileKey));
-        subtitleTrack.setFileName(subtitleTrack.getId() + "-edited.vtt");
-        subtitleTrack.setFileType(SubtitleFileProcessor.NORMALIZED_CONTENT_TYPE);
-        subtitleTrack.setFileSize((long) normalized.getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
-        subtitleTrack.setFormat(SubtitleFormat.VTT);
-        if (subtitleTrack.isAiOutput()) {
-            // word scores hang off timestamps, so the reviewer still sees doubtful words in the cues not yet changed
-            subtitleTrack.setSource(SubtitleSource.AI_EDITED);
-        } else {
-            subtitleTrack.setSource(SubtitleSource.MANUAL);
-            subtitleTrack.setWordConfidenceFileKey(null);
-            subtitleTrack.setWordConfidenceFileUrl(null);
-        }
-        // saving is not approving: a track waiting for review keeps waiting
-        if (subtitleTrack.getStatus() != SubtitleStatus.REVIEW_REQUIRED) {
-            subtitleTrack.setStatus(SubtitleStatus.READY);
-        }
-        if (request.displayName() != null) {
-            if (request.displayName().isBlank()) {
-                throw new BadRequestException(ErrorCode.SUBTITLE_INVALID, "Subtitle display name must not be blank");
+        return transactions.execute(status -> {
+            SubtitleTrack subtitleTrack = findSubtitle(lessonId, subtitleId);
+            subtitleTrack.setOriginalFileKey(subtitleTrack.getFileKey());
+            subtitleTrack.setFileKey(editedFileKey);
+            subtitleTrack.setFileUrl(s3Service.publicUrl(editedFileKey));
+            subtitleTrack.setFileName(subtitleTrack.getId() + "-edited.vtt");
+            subtitleTrack.setFileType(SubtitleFileProcessor.NORMALIZED_CONTENT_TYPE);
+            subtitleTrack.setFileSize((long) normalized.getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
+            subtitleTrack.setFormat(SubtitleFormat.VTT);
+            if (subtitleTrack.isAiOutput()) {
+                // word scores hang off timestamps, so the reviewer still sees doubtful words in the cues not yet changed
+                subtitleTrack.setSource(SubtitleSource.AI_EDITED);
+            } else {
+                subtitleTrack.setSource(SubtitleSource.MANUAL);
+                subtitleTrack.setWordConfidenceFileKey(null);
+                subtitleTrack.setWordConfidenceFileUrl(null);
             }
-            subtitleTrack.setDisplayName(request.displayName().trim());
-        }
-        SubtitleTrack saved = subtitleTrackRepository.save(subtitleTrack);
-        if (saved.isVisibleToLearners()) {
-            transcriptChanges.trackChanged(lessonId);
-        }
-        return subtitleTrackMapper.toDto(saved);
+            // saving is not approving: a track waiting for review keeps waiting
+            if (subtitleTrack.getStatus() != SubtitleStatus.REVIEW_REQUIRED) {
+                subtitleTrack.setStatus(SubtitleStatus.READY);
+            }
+            if (request.displayName() != null) {
+                subtitleTrack.setDisplayName(request.displayName().trim());
+            }
+            SubtitleTrack saved = subtitleTrackRepository.save(subtitleTrack);
+            if (saved.isVisibleToLearners()) {
+                transcriptChanges.trackChanged(lessonId);
+            }
+            return subtitleTrackMapper.toDto(saved);
+        });
     }
 
+    /** The edit share is measured on the object store before the transaction opens; the status is checked again inside it. */
     @Override
-    @Transactional
     public SubtitleTrackView approveSubtitle(String currentUserId, String courseId, String lessonId, String subtitleId) {
-        ensureInstructor(currentUserId, courseId, lessonId);
-        SubtitleTrack subtitleTrack = findSubtitle(lessonId, subtitleId);
+        SubtitleLessons.requireInstructor(lessonService, videoLessonRepository, currentUserId, courseId, lessonId);
+        SubtitleTrack waiting = findSubtitle(lessonId, subtitleId);
+        ensureWaitingForReview(waiting);
+        BigDecimal editedCueShare = editedCueShare(waiting);
+        return transactions.execute(status -> {
+            SubtitleTrack subtitleTrack = findSubtitle(lessonId, subtitleId);
+            ensureWaitingForReview(subtitleTrack);
+            subtitleTrack.setEditedCueShare(editedCueShare);
+            subtitleTrack.setStatus(SubtitleStatus.READY);
+            subtitleTrack.setReviewedBy(currentUserId);
+            subtitleTrack.setReviewedAt(LocalDateTime.now(clock));
+            SubtitleTrack saved = subtitleTrackRepository.save(subtitleTrack);
+            transcriptChanges.trackChanged(lessonId);
+            return subtitleTrackMapper.toDto(saved);
+        });
+    }
+
+    private void ensureWaitingForReview(SubtitleTrack subtitleTrack) {
         if (subtitleTrack.getStatus() != SubtitleStatus.REVIEW_REQUIRED) {
             throw new BadRequestException(ErrorCode.SUBTITLE_INVALID, "Only a subtitle waiting for review can be approved");
         }
-        subtitleTrack.setEditedCueShare(editedCueShare(subtitleTrack));
-        subtitleTrack.setStatus(SubtitleStatus.READY);
-        subtitleTrack.setReviewedBy(currentUserId);
-        subtitleTrack.setReviewedAt(LocalDateTime.now(clock));
-        SubtitleTrack saved = subtitleTrackRepository.save(subtitleTrack);
-        transcriptChanges.trackChanged(lessonId);
-        return subtitleTrackMapper.toDto(saved);
     }
 
     /** Share of the AI cues no longer in the file unchanged; null when it cannot be measured, which never blocks approval. */
@@ -271,7 +328,6 @@ public class SubtitleTrackService implements ISubtitleTrackService {
     }
 
     @Override
-    @Transactional(readOnly = true)
     public SubtitleWordConfidenceView getSubtitleWordConfidence(String currentUserId, String courseId, String lessonId, String subtitleId) {
         lessonService.ensureCanReadLessonContent(currentUserId, courseId, lessonId, LessonType.VIDEO);
         SubtitleTrack subtitleTrack = findReadableSubtitle(currentUserId, courseId, lessonId, subtitleId);
@@ -313,7 +369,7 @@ public class SubtitleTrackService implements ISubtitleTrackService {
     @Override
     @Transactional
     public void deleteSubtitle(String currentUserId, String courseId, String lessonId, String subtitleId) {
-        ensureInstructor(currentUserId, courseId, lessonId);
+        SubtitleLessons.requireInstructor(lessonService, videoLessonRepository, currentUserId, courseId, lessonId);
         SubtitleTrack subtitleTrack = subtitleTrackRepository.findByIdAndVideoLessonLessonId(subtitleId, lessonId)
                 .orElseThrow(() -> new NotFoundException("Subtitle not found with id: " + subtitleId));
         boolean wasDefault = Boolean.TRUE.equals(subtitleTrack.getIsDefault());
@@ -332,11 +388,6 @@ public class SubtitleTrackService implements ISubtitleTrackService {
         transcriptChanges.trackChanged(lessonId);
     }
 
-    private VideoLesson ensureVideoLessonExists(String lessonId) {
-        return videoLessonRepository.findByLessonId(lessonId)
-                .orElseThrow(() -> new NotFoundException("Video lesson not found for lessonId: " + lessonId));
-    }
-
     private SubtitleTrack findSubtitle(String lessonId, String subtitleId) {
         return subtitleTrackRepository.findByIdAndVideoLessonLessonId(subtitleId, lessonId)
                 .orElseThrow(() -> new NotFoundException("Subtitle not found with id: " + subtitleId));
@@ -351,13 +402,7 @@ public class SubtitleTrackService implements ISubtitleTrackService {
         return subtitleTrack;
     }
 
-    private VideoLesson ensureInstructor(String currentUserId, String courseId, String lessonId) {
-        lessonService.ensureLessonInstructor(currentUserId, courseId, lessonId, LessonType.VIDEO);
-        return ensureVideoLessonExists(lessonId);
-    }
-
-    private void applyUploadedFile(
-            SubtitleTrack subtitleTrack,
+    private StoredSubtitleFile storeUploadedFile(
             String lessonId,
             String languageCode,
             String sourceFileKey,
@@ -375,13 +420,17 @@ public class SubtitleTrackService implements ISubtitleTrackService {
                 + UUID.randomUUID() + ".vtt";
 
         s3Service.uploadTextFile(normalizedFileKey, webVttContent, SubtitleFileProcessor.NORMALIZED_CONTENT_TYPE);
+        return new StoredSubtitleFile(sourceFileKey, normalizedFileKey, s3Service.publicUrl(normalizedFileKey), fileName.trim(),
+                webVttContent.getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
+    }
 
-        subtitleTrack.setOriginalFileKey(sourceFileKey);
-        subtitleTrack.setFileKey(normalizedFileKey);
-        subtitleTrack.setFileUrl(s3Service.publicUrl(normalizedFileKey));
-        subtitleTrack.setFileName(fileName.trim());
+    private void applyStoredFile(SubtitleTrack subtitleTrack, StoredSubtitleFile file) {
+        subtitleTrack.setOriginalFileKey(file.originalKey());
+        subtitleTrack.setFileKey(file.key());
+        subtitleTrack.setFileUrl(file.url());
+        subtitleTrack.setFileName(file.fileName());
         subtitleTrack.setFileType(SubtitleFileProcessor.NORMALIZED_CONTENT_TYPE);
-        subtitleTrack.setFileSize((long) webVttContent.getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
+        subtitleTrack.setFileSize(file.size());
         subtitleTrack.setFormat(SubtitleFormat.VTT);
     }
 

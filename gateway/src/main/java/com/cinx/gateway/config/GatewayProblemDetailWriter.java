@@ -22,6 +22,12 @@ public final class GatewayProblemDetailWriter {
 
     public static Mono<Void> write(ServerWebExchange exchange, HttpStatus status,
                                    String code, String title, String detail) {
+        return write(exchange, status, code, title, detail, Map.of());
+    }
+
+    /** As above, with extra top-level members such as {@code retryAfterSeconds}. */
+    public static Mono<Void> write(ServerWebExchange exchange, HttpStatus status,
+                                   String code, String title, String detail, Map<String, Object> extras) {
         if (exchange.getResponse().isCommitted()) {
             return Mono.empty();
         }
@@ -35,6 +41,7 @@ public final class GatewayProblemDetailWriter {
         body.put("code", code);
         body.put("timestamp", OffsetDateTime.now(ZoneOffset.UTC).toString());
         body.put("traceId", traceId(exchange));
+        body.putAll(extras);
 
         byte[] bytes;
         try {

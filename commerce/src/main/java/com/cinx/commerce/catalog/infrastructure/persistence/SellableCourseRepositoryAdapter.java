@@ -6,6 +6,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 @Component
@@ -18,6 +20,12 @@ class SellableCourseRepositoryAdapter implements SellableCourseRepository {
     @Transactional(readOnly = true)
     public Optional<SellableCourse> findById(String courseId) {
         return jpa.findById(courseId).map(mapper::toDomain);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SellableCourse> findAllByIds(Collection<String> courseIds) {
+        return jpa.findAllById(courseIds).stream().map(mapper::toDomain).toList();
     }
 
     /** Upserts by course id: a sellability event for a known course changes the stored row in place. */

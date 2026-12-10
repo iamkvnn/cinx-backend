@@ -4,6 +4,7 @@ import com.cinx.common.dto.ApiResponse;
 import com.cinx.common.dto.PaginatedApiResponse;
 import com.cinx.common.mapper.PaginationWrapper;
 import com.cinx.common.utils.AuthenticationUtil;
+import com.cinx.user.profile.api.dto.CvLinkDto;
 import com.cinx.user.profile.api.dto.UpdateProfileRequest;
 import com.cinx.user.profile.api.dto.UserDto;
 import com.cinx.user.instructor.api.dto.request.InstructorApplicationRequest;
@@ -91,13 +92,28 @@ public class UserController {
         return ResponseEntity.ok(new ApiResponse<>(true, "Current user fetched successfully", userMapper.toDto(userService.findByUserId(userId))));
     }
 
+    @Operation(summary = "Apply to teach with a private CV and an introduction", security = @SecurityRequirement(name = "bearer-jwt"))
     @PostMapping("/instructor-applications")
     @PreAuthorize("hasAuthority('PERM_user.instructor.apply.self')")
     public ResponseEntity<ApiResponse<UserDto>> applyInstructor(
-            @RequestBody(required = false) InstructorApplicationRequest request) {
+            @Valid @RequestBody(required = false) InstructorApplicationRequest request) {
         return ResponseEntity.ok(new ApiResponse<>(true, "Instructor application submitted successfully",
                 userMapper.toDto(userService.applyInstructor(AuthenticationUtil.extractUserId(),
                         request == null ? null : userMapper.toCommand(request)))));
+    }
+
+    @Operation(summary = "A 10-minute link to the caller's CV", security = @SecurityRequirement(name = "bearer-jwt"))
+    @GetMapping("/profiles/me/cv-url")
+    @PreAuthorize("hasAuthority('PERM_user.profile.read.self')")
+    public ResponseEntity<ApiResponse<CvLinkDto>> getOwnCvLink() {
+        return ResponseEntity.ok(new ApiResponse<>(true, "CV link created", CvLinkDto.of(userService.cvLink(AuthenticationUtil.extractUserId()))));
+    }
+
+    @Operation(summary = "A 10-minute link to an applicant's CV (admin)", security = @SecurityRequirement(name = "bearer-jwt"))
+    @GetMapping("/admin/profiles/{userId}/cv-url")
+    @PreAuthorize("hasAuthority('PERM_user.instructor.review.any')")
+    public ResponseEntity<ApiResponse<CvLinkDto>> getCvLink(@PathVariable String userId) {
+        return ResponseEntity.ok(new ApiResponse<>(true, "CV link created", CvLinkDto.of(userService.cvLink(userId))));
     }
 
     @Operation(summary = "Update user profile", security = @SecurityRequirement(name = "bearer-jwt"))

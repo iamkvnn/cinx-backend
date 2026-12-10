@@ -1,5 +1,7 @@
 package com.cinx.learning.catalog.application;
 
+import java.util.HashMap;
+import com.cinx.learning.catalog.domain.Lesson;
 import com.cinx.learning.catalog.application.query.AssignmentLessonInfo;
 import com.cinx.learning.catalog.application.query.CourseDraftInfo;
 import com.cinx.learning.catalog.application.query.CourseInfo;
@@ -26,9 +28,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -82,10 +86,48 @@ public class CatalogLookupService implements CatalogLookup {
     }
 
     @Override
+    public Map<String, CourseDraftInfo> draftsOfCourses(Collection<String> courseIds) {
+        Map<String, CourseDraftInfo> result = new HashMap<>();
+        courseDraftRepository.findByCourseIn(courseIds).forEach((courseId, draft) -> result.put(courseId, CourseDraftInfo.of(draft)));
+        return result;
+    }
+
+    @Override
+    public Map<String, List<LessonInfo>> publishedLessonsOfCourses(Collection<String> courseIds) {
+        return lessonInfos(lessonRepository.findPublishedByCourseIn(courseIds));
+    }
+
+    @Override
+    public Map<String, List<LessonInfo>> draftLessonsOfDrafts(Collection<String> draftIds) {
+        return lessonInfos(lessonRepository.findDraftByDraftIn(draftIds));
+    }
+
+    private static Map<String, List<LessonInfo>> lessonInfos(Map<String, List<Lesson>> lessons) {
+        Map<String, List<LessonInfo>> result = new HashMap<>();
+        lessons.forEach((owner, list) -> result.put(owner, list.stream().map(LessonInfo::of).toList()));
+        return result;
+    }
+
+    @Override
+    public Map<String, Integer> sentReviewNoteCounts(Collection<String> courseIds) {
+        return reviewNoteRepository.countByCourseIdInAndStatus(courseIds, ReviewNoteStatus.SENT);
+    }
+
+    @Override
     public List<CourseInstructorMembershipInfo> activeMembershipsOf(String instructorId) {
         return membershipRepository.findByInstructorIdAndStatus(instructorId, CourseMembershipStatus.ACTIVE).stream()
                 .map(CourseInstructorMembershipInfo::of)
                 .toList();
+    }
+
+    @Override
+    public List<String> teamOf(String courseId) {
+        Set<String> team = new LinkedHashSet<>();
+        courseRepository.findById(courseId).map(course -> course.getInstructorId()).ifPresent(team::add);
+        membershipRepository.findByCourseIdAndStatusOrderByCreatedAtAsc(courseId, CourseMembershipStatus.ACTIVE)
+                .forEach(membership -> team.add(membership.getInstructorId()));
+        team.remove(null);
+        return List.copyOf(team);
     }
 
     @Override
@@ -154,5 +196,17 @@ public class CatalogLookupService implements CatalogLookup {
     public Optional<LocalDateTime> lastRejectedAt(String courseId) {
         return rejectCourseReasonRepository.findByCourse(courseId)
                 .map(reason -> reason.getUpdatedAt() != null ? reason.getUpdatedAt() : reason.getCreatedAt());
+    }
+
+    @Override
+    public Map<String, LocalDateTime> lastRejectedAtOfCourses(Collection<String> courseIds) {
+        Map<String, LocalDateTime> result = new HashMap<>();
+        rejectCourseReasonRepository.findByCourses(courseIds).forEach(reason -> {
+            LocalDateTime at = reason.getUpdatedAt() != null ? reason.getUpdatedAt() : reason.getCreatedAt();
+            if (at != null) {
+                result.put(reason.getCourseId(), at);
+            }
+        });
+        return result;
     }
 }

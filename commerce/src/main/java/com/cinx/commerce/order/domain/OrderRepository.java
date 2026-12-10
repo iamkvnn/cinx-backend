@@ -1,5 +1,8 @@
 package com.cinx.commerce.order.domain;
 
+import com.cinx.common.paging.PageQuery;
+import com.cinx.common.paging.PageResult;
+
 import java.util.List;
 import java.util.Optional;
 
@@ -12,7 +15,7 @@ public interface OrderRepository {
     Optional<CommerceOrder> findByUserIdAndIdempotencyKey(String userId, String idempotencyKey);
 
     /** Newest first; undated (older pending) orders come last. */
-    List<CommerceOrder> findAllByUserId(String userId);
+    PageResult<CommerceOrder> findAllByUserId(String userId, PageQuery query);
 
     /** The order with a row lock held until the surrounding transaction ends. */
     Optional<CommerceOrder> lockById(String id);

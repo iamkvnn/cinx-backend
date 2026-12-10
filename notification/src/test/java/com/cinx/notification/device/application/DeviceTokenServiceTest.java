@@ -15,6 +15,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -63,5 +64,17 @@ class DeviceTokenServiceTest {
                 UserDeviceToken.builder().id("2").userId("user-1").fcmToken("fcm-2").build()));
 
         assertThat(service.findTokens("user-1")).containsExactly("fcm-1", "fcm-2");
+    }
+
+    @Test
+    void findTokensForSeveralUsersIsOneQuery() {
+        when(repository.findByUserIdIn(List.of("user-1", "user-2"))).thenReturn(List.of(
+                UserDeviceToken.builder().id("1").userId("user-1").fcmToken("fcm-1").build(),
+                UserDeviceToken.builder().id("2").userId("user-2").fcmToken("fcm-2").build()));
+
+        assertThat(service.findTokens(List.of("user-1", "user-2"))).containsExactly("fcm-1", "fcm-2");
+        assertThat(service.findTokens(List.<String>of())).isEmpty();
+        verify(repository).findByUserIdIn(List.of("user-1", "user-2"));
+        verifyNoMoreInteractions(repository);
     }
 }

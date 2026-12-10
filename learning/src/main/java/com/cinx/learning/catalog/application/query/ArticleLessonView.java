@@ -4,7 +4,8 @@ public record ArticleLessonView (
         String articleUrl,
         String fileName,
         String fileType,
-        Long fileSize
+        Long fileSize,
+        Boolean aiAssisted
 ){
 }
 

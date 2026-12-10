@@ -34,7 +34,12 @@ public abstract class AbstractOutboxRelay<T extends OutboxMessageBase> {
     @Transactional
     public void publishPending() {
         var messages = outboxRepository.lockPendingBatch();
-        messages.forEach(this::publishOne);
+        messages.stream().filter(this::shouldPublish).forEach(this::publishOne);
+    }
+
+    /** A subclass may hold a committed row back: it stays PENDING and is offered again on the next pass. */
+    protected boolean shouldPublish(T outboxMessage) {
+        return true;
     }
 
     private void publishOne(T outboxMessage) {

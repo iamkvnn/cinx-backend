@@ -1,6 +1,7 @@
 package com.cinx.learning.community.api;
 
-import com.cinx.learning.community.application.ICourseQnAService;
+import com.cinx.learning.community.application.ICourseAnswerService;
+import com.cinx.learning.community.application.ICourseQuestionService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -18,7 +19,9 @@ import static org.mockito.Mockito.verify;
 @ExtendWith(MockitoExtension.class)
 class CourseQnAControllerTest {
     @Mock
-    private ICourseQnAService qnaService;
+    private ICourseAnswerService answerService;
+    @Mock
+    private ICourseQuestionService questionService;
 
     @InjectMocks
     private CourseQnAController controller;
@@ -34,7 +37,7 @@ class CourseQnAControllerTest {
 
         var response = controller.markAnswerHelpful("answer-1");
 
-        verify(qnaService).markAnswerHelpful("jwt-user", "answer-1");
+        verify(answerService).markAnswerHelpful("jwt-user", "answer-1");
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).isNotNull();
         assertThat(response.getBody().success()).isTrue();
@@ -46,7 +49,7 @@ class CourseQnAControllerTest {
 
         var response = controller.unmarkAnswerHelpful("answer-1");
 
-        verify(qnaService).unmarkAnswerHelpful("jwt-user", "answer-1");
+        verify(answerService).unmarkAnswerHelpful("jwt-user", "answer-1");
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).isNotNull();
         assertThat(response.getBody().success()).isTrue();

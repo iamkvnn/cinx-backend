@@ -1,7 +1,6 @@
 package com.cinx.commerce.subscription.application;
 
 import com.cinx.commerce.catalog.application.PlanCatalogLookup;
-import com.cinx.commerce.catalog.application.query.PlanFeatureGrant;
 import com.cinx.commerce.subscription.domain.BillingWebhookInbox;
 import com.cinx.commerce.subscription.domain.BillingWebhookInboxRepository;
 import com.cinx.commerce.subscription.domain.CommerceSubscription;
@@ -18,7 +17,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.util.LinkedHashMap;
 import java.util.Map;
 
 @Service
@@ -108,51 +106,11 @@ public class BillingWebhookService {
     }
 
     private Map<String, Object> snapshot(CommerceSubscription subscription) {
-        Map<String, Object> payload = new LinkedHashMap<>();
-        long version = Math.max(1L, subscription.getAggregateVersion());
-        payload.put("subjectType", "USER");
         String userId = subjects.findById(subscription.getSubjectId())
                 .map(SubscriptionSubject::getSubjectReference).orElse(subscription.getSubjectId());
-        payload.put("subjectId", subscription.getSubjectId());
-        payload.put("userId", userId);
-        payload.put("entitlementVersion", version);
-        payload.put("accessStatus", subscription.getAccessStatus());
-        Instant periodStart = toInstant(subscription.getCurrentPeriodStart());
-        Instant periodEnd = toInstant(subscription.getCurrentPeriodEnd());
-        payload.put("effectiveFrom", periodStart == null ? nowInstant() : periodStart);
-        payload.put("accessEffectiveUntil", periodEnd);
-        payload.put("reconcileBy", periodEnd == null ? nowInstant().plusSeconds(300) : periodEnd);
-        payload.put("currentPeriodStart", periodStart);
-        payload.put("validUntil", periodEnd);
-        payload.put("currentPeriodEnd", periodEnd);
-        payload.put("sources", java.util.List.of(Map.of(
-                "subscriptionId", subscription.getId(),
-                "subscriptionAggregateVersion", version,
-                "subscriptionSlot", "BASE",
-                "productLine", "DEFAULT_USER_BASE",
-                "planCode", subscription.getPlanVersionId(),
-                "planVersion", 1L)));
-        payload.put("features", plans.grantsOf(subscription.getPlanVersionId())
-                .stream().map(value -> feature(value, periodStart, periodEnd)).toList());
-        payload.put("occurredAt", nowInstant());
+        Map<String, Object> payload = EntitlementSnapshotBuilder.build(subscription, userId, plans, nowInstant());
+        payload.put("validUntil", payload.get("currentPeriodEnd"));
         return payload;
-    }
-
-    private Map<String, Object> feature(PlanFeatureGrant value, Instant periodStart, Instant periodEnd) {
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("key", value.featureKey());
-        result.put("type", value.grantType());
-        result.put("enabled", "BOOLEAN".equalsIgnoreCase(value.grantType())
-                ? Boolean.TRUE.equals(value.booleanValue())
-                : Boolean.TRUE.equals(value.quotaUnlimited()) || (value.quotaLimit() != null && value.quotaLimit() > 0));
-        result.put("limit", value.quotaLimit());
-        result.put("unlimited", value.quotaUnlimited());
-        result.put("unit", value.quotaUnit());
-        result.put("resetPolicy", value.resetPolicy());
-        result.put("periodStart", periodStart);
-        result.put("periodEnd", periodEnd);
-        result.put("effectiveUntil", periodEnd);
-        return result;
     }
 
     private String normalizeBillingStatus(String eventType, String providerStatus) {
@@ -172,10 +130,6 @@ public class BillingWebhookService {
 
     private Instant nowInstant() {
         return Instant.now(clock);
-    }
-
-    private Instant toInstant(LocalDateTime value) {
-        return value == null ? null : value.toInstant(ZoneOffset.UTC);
     }
 
     private String hash(byte[] rawBody) {

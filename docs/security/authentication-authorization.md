@@ -1,14 +1,15 @@
 # CINX authentication and authorization specification
 
-Status: **implemented**, except two-person approval for granting
-`PLATFORM_ADMIN` and `BREAK_GLASS_ADMIN`, and detection of role assignments
-edited by hand in Keycloak (see section 8).
+Status: **implemented and run on a live stack (2026-11-24)**, except two-person
+approval for granting `PLATFORM_ADMIN` and `BREAK_GLASS_ADMIN` (section 16).
 
-Applies to: gateway, Keycloak, auth, common-security, all Java resource
-servers, recommendation HTTP/SSE and notification WebSocket.
+Applies to: gateway, auth, common, common-security, all Java resource servers,
+the Python and Node services, recommendation HTTP/SSE and notification WebSocket.
 
 This document is normative. Where the code has not caught up, the section says
-so; the code wins.
+so; the code wins. How to run and rotate what auth needs:
+[`guides/auth.md`](../guides/auth.md). Public API: `contracts/openapi/cinx-auth.yaml`.
+Product rules: `docs/2-product/features/auth-onboarding.md` in the workspace.
 
 ## 1. Goals and non-goals
 
@@ -22,7 +23,7 @@ so; the code wins.
 - Explicit service identity for every `/internal/**` operation.
 - A clear separation between security permission, subscription feature access
   and quota.
-- Auditable role/status changes, with Keycloak as the owner of roles and sessions.
+- Auditable role/status changes, with auth as the single owner of accounts, roles and sessions.
 - Consistent `401`, `403`, `404`, `409` and `429` behavior.
 
 ### Non-goals
@@ -46,8 +47,8 @@ so; the code wins.
 | Attribute | Subject, object or environment state used by a policy, for example course status. |
 | Entitlement | Feature access granted by a commercial subscription. |
 | Quota | Consumable limit attached to a feature entitlement. |
-| User token | Access token representing a human user, with `token_kind=user`. |
-| Service token | Client-credentials token representing a backend, with `token_kind=service`. |
+| User token | Access token representing a human user: it carries `sid`, the session id. |
+| Service token | Client-credentials token representing a backend: `sub` equals `client_id` and there is no `sid`. |
 
 `ROLE_*`, `PERM_*` and `SCOPE_*` are Spring runtime authority namespaces.
 Their prefixes MUST NOT be stored in business tables:
@@ -58,7 +59,7 @@ JWT role:          INSTRUCTOR
 runtime authority: ROLE_INSTRUCTOR
 
 stored permission:       learning.course.update.own
-JWT permission:          learning.course.update.own
+JWT entitlement:         learning.course.update.own
 runtime authority:       PERM_learning.course.update.own
 ```
 
@@ -66,35 +67,32 @@ runtime authority:       PERM_learning.course.update.own
 
 | State | Source of truth | Projection/consumer |
 |---|---|---|
-| Credentials, MFA, login sessions | Keycloak | None |
-| Account status (`ACTIVE`/`BANNED`, ban fields) | Auth DB (`identity_account`) | Keycloak `enabled` flag, set by auth in the same command |
-| User-to-role assignment | Keycloak realm roles | Token `roles`/`permissions` claims; auth announces changes |
-| Time of the last authorization change | Auth DB (`identity_account.changed_at`) | Redis key read by the gateway's token freshness check (section 18), event ordering |
-| CINX user id | Keycloak `sub` | Every service; there is no separate id |
-| Role/permission definitions and composites | Canonical version-controlled authorization catalog | Auth validation and Keycloak realm composites |
-| OAuth clients, flows and token mappers | Version-controlled Keycloak realm config | Deployed Keycloak |
-| Effective token claims | Keycloak | Gateway and resource services |
+| Credentials (argon2id hash), email codes, TOTP, sessions and refresh tokens | Auth DB (`account`, `email_code`, `totp_credential`, `recovery_code`, `auth_session`, `refresh_token`) | None |
+| Account status (`PENDING_VERIFICATION`, `ACTIVE`, `SUSPENDED`, `BANNED`) and ban fields | Auth DB (`account`) | Redis key read by the gateway's freshness check (section 18) |
+| User-to-role assignment | Auth DB (`account_role`) | Token `roles`/`entitlements` claims; auth announces changes |
+| Time of the last authorization change | Auth DB (`account.changed_at`) | Redis key, event ordering |
+| CINX user id | Auth: a UUID generated at registration, the token's `sub` | Every service; there is no separate id |
+| Role → permission matrix and role composites | Auth DB (`role_permission`, `role_composite`, seeded by `V8__role_permissions.sql`) | `entitlements` claim |
+| Service clients, their audiences and permissions | Auth DB (`service_client*`, seeded by `V9__service_clients.sql`; secrets from environment variables) | Service tokens |
+| Signing key | A PEM file outside the repository (`AUTH_SIGNING_KEY_PATH`) | JWKS at `/.well-known/jwks.json` |
 | Resource ownership and state | Owning service DB | None |
 | Plan/subscription/feature grants | Commerce DB | Local feature projections |
 | Quota usage/reservations | Feature-consuming service DB | Reporting metrics only |
 
-Keycloak owns realm roles. `LEARNER` comes from the realm default roles, so
-every new user has it from the first token. Production administrators change
-ordinary CINX role assignments through auth (`PUT /api/v1/identity/accounts/{userId}/roles`),
-which writes Keycloak through the admin API and records the audit row and the
-event. `INSTRUCTOR` is added and removed by auth from the user-domain
+`LEARNER` is the role auth gives every new account at registration, so the
+first token already has it. Production administrators change ordinary CINX role
+assignments through auth (`PUT /api/v1/identity/accounts/{userId}/roles`), which
+writes `account_role` and records the audit row and the event in one
+transaction. `INSTRUCTOR` is added and removed by auth from the user-domain
 `user.instructor.verified` / `user.instructor.terminated` events.
 `BREAK_GLASS_ADMIN` needs MFA, alerting and post-use review, and has no expiry:
 time-limited role grants do not exist, so the role is removed by an explicit
-revoke. A separate Keycloak infrastructure administrator may repair the
-identity platform, but SHOULD NOT create ordinary CINX role assignments by
-hand; auth does not detect or reconcile such a change, and it takes effect on
-the user's next token.
+revoke. Editing `account_role` by hand bypasses the audit row and the
+`changed_at` bump; nothing detects it, and it takes effect on the user's next token.
 
-Auth DB does not need an `account_permission` table in v1. Effective
-permissions are derived from version-controlled role composites. Direct
-per-user permission grants SHOULD NOT be introduced until a real use case
-cannot be represented by a role.
+There is no `account_permission` table. Effective permissions are derived from
+the role composites in `V8`. Direct per-user permission grants SHOULD NOT be
+introduced until a real use case cannot be represented by a role.
 
 ## 4. Authorization decision model
 
@@ -152,9 +150,10 @@ Can use advanced recommendation =
 
 ```mermaid
 flowchart LR
-    Browser -->|Authorization Code + PKCE| Keycloak
-    Keycloak -->|user access token| Browser
-    Browser -->|Bearer token| Gateway
+    Client[web / admin / mobile] -->|/api/v1/auth/**| Gateway
+    Gateway -->|credentials, public| Auth
+    Auth -->|user access token + refresh token| Client
+    Client -->|Bearer token| Gateway
     Gateway -->|validated user token| Service[Owning resource service]
     Service --> Permission[Permission check]
     Permission --> Policy[Ownership and state policy]
@@ -162,8 +161,8 @@ flowchart LR
     Feature --> Quota[Atomic quota operation]
     Quota --> UseCase[Business use case]
 
-    Caller[Caller service] -->|client_credentials| Keycloak
-    Keycloak -->|target-audience service token| Caller
+    Caller[Caller service] -->|client_credentials, internal only| Auth
+    Auth -->|target-audience service token| Caller
     Caller -->|Bearer service token| Internal[/internal endpoint/]
 
     Provider[Payment provider] -->|signed raw webhook| Commerce
@@ -172,61 +171,51 @@ flowchart LR
 Every resource service validates its token again. Gateway validation is
 defense in depth and coarse route protection, not delegated authorization.
 
-## 6. Browser authentication
+## 6. Client authentication
 
-The web client MUST use OpenID Connect Authorization Code with PKCE `S256`:
+Web, admin and the app sign in with their own screens against
+`/api/v1/auth/**`, through the gateway; no browser hop and no redirect. The
+endpoints are in `contracts/openapi/cinx-auth.yaml`; the rules (password policy,
+codes, lock, sessions) are in `docs/2-product/features/auth-onboarding.md`.
 
-1. Redirect to the Keycloak authorization endpoint.
-2. Use exact registered redirect URIs outside localhost.
-3. Bind transaction-specific PKCE, `state` and OIDC `nonce`.
-4. Exchange the code directly with Keycloak.
-5. Send only the access token to CINX APIs.
-6. Keep refresh tokens in the client security boundary; never forward them to
-   APIs or place them in URLs/logs.
-
-The confirmed v1 frontend is a pure SPA and `cinx-web` is a public OIDC client:
-
-- it has no client secret;
-- access/refresh tokens stay in memory and are not written to URLs, logs or
-  persistent browser storage;
-- CINX APIs accept bearer access tokens, not an application session cookie;
-- API CSRF protection may be disabled only for this stateless bearer-token
-  chain; explicit CORS origins remain mandatory;
-- logout clears in-memory credentials and invokes the Keycloak end-session
-  flow;
+- A client sends `client_id` `web`, `mobile` or `admin` at sign-in. Auth issues a
+  user token only for these (`Client`, `OAuthTokenService` › `USER_CLIENTS`).
+- The access token lives 15 minutes (`auth.token.access-ttl`). The refresh token
+  is opaque, single use and rotates on every refresh; presenting a used one
+  revokes its whole session (`SessionService` › `refresh`). A session ends 30
+  days after its last refresh (`AuthSession.IDLE_LIFETIME`).
+- CINX APIs accept bearer access tokens, not an application session cookie.
+  API CSRF protection may be disabled only for this stateless bearer-token
+  chain; explicit CORS origins remain mandatory.
+- Web keeps its tokens in `localStorage` (a product decision, see the spec's
+  limits); the app keeps them in SecureStore. Refresh tokens are never sent to
+  APIs other than `/api/v1/auth/refresh`, and never placed in URLs or logs.
+- The gateway limits `/api/v1/auth/**` to 20 requests per 10 minutes per IP
+  (`AuthRateLimitFilter`), and denies `/oauth/**`.
+- Implicit and password grants do not exist: `/oauth/token` accepts only
+  `client_credentials` and token exchange, for services.
 - WebSocket authentication follows the STOMP CONNECT/reconnect contract below.
-
-Implicit and Resource Owner Password Credentials flows MUST remain disabled.
-The current realm already disables direct access grants for `cinx-web` and
-uses PKCE. Production configuration MUST replace wildcard redirect URIs with
-exact deployed URIs.
-
-The access-token lifetime is currently 300 seconds. Keep a short lifetime;
-refresh-token rotation/reuse detection SHOULD be enabled for deployed clients.
 
 Reference: [OAuth 2.0 Security Best Current Practice, RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html).
 
 ## 7. Identity onboarding
 
-The CINX user id is the Keycloak subject, always:
+The CINX user id is the account id auth generates, always:
 
 ```text
-userId = Keycloak sub
+userId = account.id = token sub
 ```
 
-There is no `uid` claim or user-profile attribute. The flow is:
+There is no `uid` claim. The flow is:
 
-1. User registers/logs in through Keycloak. The first token already carries
-   `LEARNER` (realm default role) and its permissions, so it works on every
-   route.
-2. `GET /api/v1/profiles/me` returns `404` until a profile exists; the web app
-   then routes to `/onboarding`.
+1. User registers (email code) or signs in with Google. Auth creates the account
+   with the `LEARNER` role; the first token already carries it and its
+   permissions, so it works on every route.
+2. `GET /api/v1/profiles/me` returns `404` until a profile exists; the clients
+   then route to onboarding.
 3. `POST /api/v1/profiles/me/onboarding` derives identity from the token and
-   creates the user profile. The SPA keeps the same token; no re-sign-in.
-4. Auth takes no part in onboarding and creates no account row. An
-   `identity_account` row (`user_id` = `sub`) is created lazily on the first
-   admin action or instructor event for that user.
-5. Instructor application is a separate user-domain workflow. Only a verified
+   creates the user profile. The client keeps the same token; no re-sign-in.
+4. Instructor application is a separate user-domain workflow. Only a verified
    application adds `INSTRUCTOR`; it does not replace `LEARNER`.
 
 `INSTRUCTOR_APPLICANT` MUST NOT remain an authorization role.
@@ -234,42 +223,25 @@ Granting `INSTRUCTOR` only makes instructor-targeted plans eligible. It never
 buys or upgrades one. Buying, renewing, canceling or adjusting a subscription
 never calls an auth role-grant API and cannot create `INSTRUCTOR`.
 
-## 8. Keycloak target configuration
+## 8. Clients, roles and the permission matrix
 
 ### Clients
 
-| Client | Type | Purpose |
+| Kind | Client ids | Token |
 |---|---|---|
-| `cinx-web` | Public, Authorization Code + PKCE | Browser login |
-| `cinx-api` | Resource client | User-facing permission catalog and audience |
-| `cinx-auth-admin` | Confidential service account | Restricted Keycloak user administration only |
-| `cinx-gateway-service` | Confidential | None: the gateway reads Redis, not auth; the client and its permission are still in the realm |
-| `cinx-auth-service` | Confidential | Auth outbound service calls |
-| `cinx-user-service` | Confidential | User outbound service calls |
-| `cinx-commerce-service` | Confidential | Commerce outbound service calls |
-| `cinx-learning-service` | Confidential | Learning outbound service calls |
-| `cinx-notification-service` | Confidential | Notification outbound service calls |
-| `cinx-reporting-service` | Confidential | Reporting outbound service calls |
-| `cinx-recommendation-service` | Confidential | Recommendation outbound service calls |
+| User clients | `web`, `mobile`, `admin` | User token, `aud` = `cinx-api` (plus `cinx-assistant`), issued at sign-in |
+| Service clients | `cinx-<service>-service` for each backend that calls another | Service token, `aud` = `cinx-<target>-internal`, from `POST /oauth/token` |
+| Token-exchange client | `cinx-assistant` | A user token exchanged for the `cinx-api` audience, keeping the user's `sub` and `sid` |
 
-Create target-specific internal resource/audiences:
-
-```text
-cinx-auth-internal
-cinx-user-internal
-cinx-commerce-internal
-cinx-learning-internal
-cinx-notification-internal
-cinx-reporting-internal
-```
+The service clients, the audiences each may request and the permissions on each
+token are the rows of `V9__service_clients.sql`
+(`grep "INSERT INTO service_client_permission" auth/src/main/resources/db/migration/V9__service_clients.sql`).
+Target-specific internal audiences are `cinx-<target>-internal`.
 
 Only create a client/caller mapping when a real call exists. Never reuse one
-shared client secret for all services.
-
-Each `cinx-<target>-internal` resource owns its internal permission client
-roles. An audience/permission mapper flattens only the service account's roles
-for that target into the explicit `permissions` claim. `cinx-web` has no role
-scope mapping for internal clients and cannot request an internal audience.
+shared client secret for all services: each client's secret is its own
+environment variable (`guides/auth.md`). User clients have no access to an
+internal audience.
 
 ### Roles and permissions
 
@@ -294,159 +266,29 @@ Human-facing application roles are additive composite roles:
 | `PLATFORM_ADMIN` | Exact composite defined in the authorization catalog |
 | `BREAK_GLASS_ADMIN` | Emergency-only, MFA, removed by an explicit revoke |
 
-User-facing permissions are client roles of `cinx-api`. Human roles are
-composites of those client roles. Internal permissions are client roles of
-the target resource client such as `cinx-auth-internal`; they are never roles
-of `cinx-api`.
+Human roles are additive composites. User-facing permissions go on user tokens
+through the roles; internal permissions go on service tokens through
+`service_client_permission`, and a human role never includes one.
 
-The canonical catalog MUST be one version-controlled machine-readable file,
-for example:
+The matrix is data in auth's database, seeded by `V8__role_permissions.sql`:
+`role_composite` says which role includes which, `role_permission` lists the
+permissions of each role. Auth loads it at startup (`RoleCatalog`,
+`JdbcRoleCatalogLoader`) to validate grants, calculate permission membership and
+fill the `entitlements` claim. Do not keep a second role-to-permission map in
+Java, and do not copy the matrix into docs: read the migration, and change it
+with a new migration, never by editing an applied one. Two things to know about
+it:
 
-```text
-contracts/security/cinx-authorization.yaml
-```
+- `PLATFORM_ADMIN` includes the staff roles below, and `BREAK_GLASS_ADMIN`
+  includes `PLATFORM_ADMIN` (`role_composite`).
+- `BREAK_GLASS_ADMIN` adds `user.profile.update.any` and `learning.course.update.any`.
 
-It owns `policyVersion`, permission definitions, exact role bundles, target
-internal resources and service-account grants. Keycloak realm composites are
-generated from or semantically validated against this catalog. Auth loads the
-same artifact to validate grants, calculate permission membership and include
-the policy version in audit/events. Do not maintain a second hand-written
-role-to-permission map in Java.
+To list one role's permissions:
+`grep "'<ROLE>'" auth/src/main/resources/db/migration/V8__role_permissions.sql`.
 
-Target v1 bundles:
+Role-assignment delegation is policy:
 
-```yaml
-roles:
-  LEARNER:
-    permissions:
-      - user.profile.read.self
-      - user.profile.update.self
-      - user.instructor.apply.self
-      - commerce.cart.manage.self
-      - commerce.wishlist.manage.self
-      - commerce.order.create.self
-      - commerce.order.read.self
-      - commerce.subscription.read.self
-      - commerce.subscription.change.self
-      - learning.progress.read.self
-      - learning.progress.write.self
-      - recommendation.agent.use
-      - recommendation.session.read.self
-      - recommendation.session.write.self
-      - notification.read.self
-      - notification.update.self
-
-  INSTRUCTOR:
-    permissions:
-      - learning.course.create
-      - learning.course.update.own
-      - learning.curriculum.update.own
-      - learning.progress.read.own-course
-      - learning.submission.grade.own
-      - learning.analytics.read.own
-
-  INSTRUCTOR_OPERATIONS:
-    permissions:
-      - user.instructor.review.any
-
-  CONTENT_REVIEWER:
-    permissions:
-      - learning.course.review.any
-      - learning.course.publish.any
-
-  CATALOG_MANAGER:
-    permissions:
-      - commerce.plan.manage.any
-      - learning.course.subscription-policy.manage.any
-
-  COMMUNITY_MODERATOR:
-    permissions:
-      - learning.community.moderate.any
-
-  POLICY_MANAGER:
-    permissions:
-      - user.policy.manage.any
-      - user.policy.publish.any
-
-  PROMOTION_MANAGER:
-    permissions:
-      - commerce.voucher.manage.any
-
-  SUPPORT_AGENT:
-    permissions:
-      - auth.account.read.any
-      - user.profile.read.any
-      - commerce.order.read.any
-      - recommendation.user.read.any
-
-  IDENTITY_ADMIN:
-    permissions:
-      - auth.account.read.any
-      - auth.account.suspend.any
-      - auth.account.reactivate.any
-      - auth.role.assign.any
-
-  FINANCE_OPERATOR:
-    permissions:
-      - commerce.order.read.any
-      - commerce.subscription.adjust.any
-      - commerce.payment.reconcile.any
-      - commerce.refund.manage.any
-      - reporting.finance.read
-
-  REPORT_ANALYST:
-    permissions:
-      - learning.analytics.read.any
-      - reporting.dashboard.read
-
-  NOTIFICATION_OPERATOR:
-    permissions:
-      - notification.broadcast.send.any
-
-  AI_OPERATOR:
-    permissions:
-      - recommendation.user.read.any
-      - recommendation.agent.debug
-
-  PLATFORM_ADMIN:
-    includes:
-      - INSTRUCTOR_OPERATIONS
-      - CONTENT_REVIEWER
-      - CATALOG_MANAGER
-      - COMMUNITY_MODERATOR
-      - POLICY_MANAGER
-      - PROMOTION_MANAGER
-      - SUPPORT_AGENT
-      - IDENTITY_ADMIN
-      - FINANCE_OPERATOR
-      - REPORT_ANALYST
-      - NOTIFICATION_OPERATOR
-      - AI_OPERATOR
-
-  BREAK_GLASS_ADMIN:
-    includes: [PLATFORM_ADMIN]
-    permissions:
-      - user.profile.update.any
-      - learning.course.update.any
-```
-
-Initial service-account grants:
-
-| Target resource | Caller | Permission |
-|---|---|---|
-| `cinx-auth-internal` | `cinx-notification-service` | `auth.internal.permission-members.read` |
-| `cinx-user-internal` | `cinx-learning-service`, `cinx-notification-service` | `user.internal.profile.read` |
-| `cinx-user-internal` | `cinx-campus-service` | `user.internal.friends.read` |
-| `cinx-commerce-internal` | `cinx-learning-service`, `cinx-recommendation-service` | `commerce.internal.entitlement.read` |
-| `cinx-learning-internal` | `cinx-commerce-service`, `cinx-notification-service`, `cinx-recommendation-service` | `learning.internal.course.read` |
-| `cinx-learning-internal` | `cinx-notification-service`, `cinx-reporting-service` | `learning.internal.enrollment.read` |
-
-Add a caller only when an active contract and call exist. The authorization
-matrix and internal OpenAPI must agree with this table before release.
-
-Role-assignment delegation is also catalog policy:
-
-- `LEARNER` comes from the Keycloak realm default roles; no command grants it.
+- `LEARNER` is given at registration; no command grants it.
 - `INSTRUCTOR` is granted/revoked only from a verified user-domain
   partnership workflow.
 - `IDENTITY_ADMIN` may grant ordinary staff bundles to another user with MFA,
@@ -463,27 +305,22 @@ caller may grant every role.
 `LEARNER` and `INSTRUCTOR` remain additive; granting `INSTRUCTOR` does not
 implicitly remove or replace `LEARNER`. `notification.test.send.any` has no
 production human bundle because test endpoints are disabled in production.
-Internal permissions have service-account grants in the same catalog and can
+Internal permissions have service-client grants in `V9` and can
 never be included by a human role, `PLATFORM_ADMIN` or
 `BREAK_GLASS_ADMIN`.
 
-`PLATFORM_ADMIN` MUST NOT imply Keycloak `realm-management`.
-
-The `cinx-auth-admin` service account currently has broad view/query
-permissions. Reduce it to user lookup, role mapping and enable/disable
-operations actually used by auth.
-
-Keycloak supports realm roles, client roles, composite roles and service
-account roles; see the
-[Keycloak Server Administration Guide](https://www.keycloak.org/docs/latest/server_admin/).
-
 ### MFA
 
-- Email verification is required for normal accounts.
-- Staff roles MUST use an MFA-required authentication flow.
+- Email verification is required for normal accounts: only an `ACTIVE`
+  account gets a token.
+- A staff role MUST have TOTP: a staff account without one gets an
+  `MFA_SETUP_REQUIRED` challenge at sign-in instead of a session
+  (`AccountService` › `completeSignIn`).
+- TOTP (RFC 6238) secrets are encrypted at rest with `AUTH_TOTP_KEY`; ten
+  one-time recovery codes are issued at enrolment (`TotpService`, `RecoveryCodes`).
 - `FINANCE_OPERATOR`, `IDENTITY_ADMIN`, `PLATFORM_ADMIN` and
-  `BREAK_GLASS_ADMIN` SHOULD require phishing-resistant WebAuthn when
-  operationally possible.
+  `BREAK_GLASS_ADMIN` SHOULD use phishing-resistant WebAuthn when operationally
+  possible; auth has no WebAuthn yet.
 - Break-glass access MUST have alerting and post-use review.
 
 `mfaRequired: true` in the authorization matrix is a runtime step-up rule, not
@@ -491,17 +328,19 @@ documentation only:
 
 ```text
 acr       = urn:cinx:loa:2
-amr       contains an approved MFA method
+amr       contains an approved MFA method (otp)
 auth_time is no older than 15 minutes
 ```
 
-Keycloak emits `acr`, `amr` and `auth_time` in the access token. A shared
-authorization component validates the configured ACR, allowed method and
+Auth emits `acr`, `amr` and `auth_time` in the access token: a session that
+passed TOTP has level 2 and `amr` `["pwd","otp"]`. A shared authorization
+component (`CinxMfaVerifier`) validates the configured ACR, allowed method and
 freshness. If the token is valid but insufficient/stale, return
-`403 MFA_STEP_UP_REQUIRED`; the SPA starts a fresh OIDC authorization request
-with the required `acr_values` and `max_age`. The 15-minute default is
-configuration and must be identical across gateway documentation and
-resource services. A staff role alone never proves recent MFA.
+`403 MFA_STEP_UP_REQUIRED`; the client asks for a TOTP code and calls
+`POST /api/v1/auth/step-up`, which returns a new token with a fresh
+`auth_time`, then repeats the request. The 15-minute default is configuration
+and must be identical across gateway documentation and resource services. A
+staff role alone never proves recent MFA.
 
 ## 9. Permission catalog
 
@@ -511,72 +350,15 @@ Permission names use:
 <service>.<resource>.<action>[.<scope>]
 ```
 
-Initial catalog:
+The catalog is the set of permissions in `V8` (human roles) and `V9` (service
+clients):
 
-```text
-auth.account.read.any
-auth.account.suspend.any
-auth.account.reactivate.any
-auth.role.assign.any
-auth.internal.permission-members.read
-auth.internal.authorization-state.read   (no endpoint checks it)
-
-user.profile.read.self
-user.profile.read.any
-user.profile.update.self
-user.profile.update.any
-user.instructor.apply.self
-user.instructor.review.any
-user.policy.manage.any
-user.policy.publish.any
-user.internal.profile.read
-user.internal.friends.read
-
-commerce.cart.manage.self
-commerce.wishlist.manage.self
-commerce.order.create.self
-commerce.order.read.self
-commerce.order.read.any
-commerce.voucher.manage.any
-commerce.plan.manage.any
-commerce.subscription.read.self
-commerce.subscription.change.self
-commerce.subscription.adjust.any
-commerce.payment.reconcile.any
-commerce.refund.manage.any
-commerce.internal.entitlement.read
-
-learning.course.create
-learning.course.update.own
-learning.course.update.any
-learning.curriculum.update.own
-learning.course.review.any
-learning.course.publish.any
-learning.course.subscription-policy.manage.any
-learning.progress.read.self
-learning.progress.write.self
-learning.progress.read.own-course
-learning.submission.grade.own
-learning.community.moderate.any
-learning.analytics.read.own
-learning.analytics.read.any
-learning.internal.course.read
-learning.internal.enrollment.read
-
-recommendation.agent.use
-recommendation.session.read.self
-recommendation.session.write.self
-recommendation.user.read.any
-recommendation.agent.debug
-
-notification.read.self
-notification.update.self
-notification.test.send.any
-notification.broadcast.send.any
-
-reporting.dashboard.read
-reporting.finance.read
+```bash
+grep -ho "VALUES ('[A-Z_a-z-]*', '[a-z.-]*')" auth/src/main/resources/db/migration/V8__role_permissions.sql | sort -u
 ```
+
+Internal permissions contain `.internal.` and are held only by service clients;
+`auth.internal.authorization-state.read` has no endpoint that checks it.
 
 The machine-readable operation mapping is in
 [`authorization-matrix.yaml`](./authorization-matrix.yaml). Every new
@@ -584,24 +366,31 @@ operation MUST be added there before implementation is complete.
 
 ## 10. JWT contracts
 
+Access tokens follow [RFC 9068](https://www.rfc-editor.org/rfc/rfc9068.html):
+header `typ: at+jwt`, `alg: RS256`, `kid`. The issuer is `AccessTokenIssuer`; the
+JWKS at `/.well-known/jwks.json` publishes the keys.
+
 ### User access token
 
 ```json
 {
-  "iss": "https://identity.example/realms/cinx",
-  "sub": "keycloak-subject",
-  "aud": ["cinx-api"],
-  "azp": "cinx-web",
-  "token_kind": "user",
+  "iss": "http://localhost:8888",
+  "sub": "3f1c0c9e-6b0e-4a43-9d2e-2f7f5b0b8a11",
+  "aud": ["cinx-api", "cinx-assistant"],
+  "client_id": "web",
+  "jti": "...",
+  "sid": "session-id",
   "roles": ["LEARNER", "INSTRUCTOR"],
-  "permissions": [
+  "entitlements": [
     "learning.course.create",
     "learning.course.update.own"
   ],
-  "scope": "openid profile email",
+  "email": "user@example.com",
+  "name": "Display name",
   "acr": "urn:cinx:loa:2",
   "amr": ["pwd", "otp"],
   "auth_time": 1785479100,
+  "iat": 1785479100,
   "exp": 1785480000
 }
 ```
@@ -610,14 +399,15 @@ operation MUST be added there before implementation is complete.
 
 ```json
 {
-  "iss": "https://identity.example/realms/cinx",
-  "sub": "service-account-cinx-notification-service",
-  "azp": "cinx-notification-service",
+  "iss": "http://localhost:8888",
+  "sub": "cinx-notification-service",
+  "client_id": "cinx-notification-service",
   "aud": ["cinx-auth-internal"],
-  "token_kind": "service",
-  "permissions": [
+  "jti": "...",
+  "entitlements": [
     "auth.internal.permission-members.read"
   ],
+  "iat": 1785479700,
   "exp": 1785480000
 }
 ```
@@ -625,61 +415,62 @@ operation MUST be added there before implementation is complete.
 ### Claim rules
 
 - `sub` is the CINX user id and `Authentication.name`. There is no `uid`
-  claim.
+  claim. A user token has `sid`; a service token has `sub == client_id` and no
+  `sid`. There is no `token_kind` claim.
+- `client_id` is `web`, `mobile` or `admin` for user tokens, the service client
+  id for service tokens.
 - `roles` contains only CINX human/composite role names.
-- `permissions` contains effective application permission names without
-  prefixes.
-- `scope` remains a space-delimited OAuth scope claim.
+- `entitlements` contains effective application permission names without
+  prefixes (the `PERM_*` authorities). The name is the RFC 9068 one; it is not
+  the commercial entitlement of commerce.
 - `iat` is compared with the user's last authorization change (section 18);
   no per-user version or deadline claim exists.
 - `acr`, `amr` and `auth_time` support runtime step-up checks.
 - A plan claim, if emitted for UI convenience, MUST NOT become an authority or
   the final entitlement decision.
-- Permission/role claims belong in the access token. They are not required in
-  the ID token.
+- A service token lives 5 minutes (`auth.token.service-ttl`); a user token 15
+  minutes (`auth.token.access-ttl`).
 
 ### Validation
 
-All resource servers MUST validate:
+All resource servers MUST validate (`CinxJwtDecoderFactory`, `CinxJwtValidators`):
 
-- configured signing algorithm and signature;
-- exact issuer;
-- required target audience;
+- signature (RS256, the JWKS at `security.jwt.jwk-set-uri`) and the
+  `typ: at+jwt` header;
+- exact issuer (`security.jwt.issuer-uri`);
+- required audience (`security.jwt.audience`);
 - `exp` and `nbf`;
-- `token_kind`;
-- caller/client constraints for internal routes.
+- user or service shape: `userToken()` needs `sid`; `serviceToken()` needs
+  `client_id == sub` and no `sid`;
+- for internal routes, the allowed caller client ids (`allowedClients`).
 
-Public user chains accept `token_kind=user` and `aud=cinx-api`. Internal
-chains accept only `token_kind=service` and their target internal audience.
-A service token MUST NOT be accepted as a human user merely because it has a
-valid Keycloak signature.
+Public user chains accept user tokens with `aud=cinx-api`. Internal chains
+accept only service tokens and their target internal audience. A service token
+MUST NOT be accepted as a human user merely because it has a valid signature.
 
-A user token needs only `sub`; a new user's first token is valid on every
-route.
+A user token needs only `sub` and `sid`; a new user's first token is valid on
+every route.
 
 ## 11. `CinxJwtAuthenticationConverter`
 
 `common-security` remains the single owner. Target mapping:
 
 ```text
-roles[]       -> ROLE_*
-permissions[] -> PERM_*
-scope         -> SCOPE_*
-sub           -> principal
+roles[]        -> ROLE_*
+entitlements[] -> PERM_*
+scope          -> SCOPE_*
+sub            -> principal
 ```
 
 Implementation requirements:
 
-1. Preserve direct roles and documented realm-role compatibility during the
-   cutover.
-2. Only admit known CINX roles; do not create `ROLE_offline_access`,
-   `ROLE_uma_authorization` or other infrastructure authorities.
-3. Parse `permissions` as a collection of nonblank strings matching the
+1. Read direct roles only.
+2. Only admit known CINX roles; do not create `ROLE_offline_access` or other
+   infrastructure authorities.
+3. Parse `entitlements` as a collection of nonblank strings matching the
    permission naming pattern.
-4. Prefer the explicit `permissions` claim. A configured fallback may read
-   `resource_access[expectedResourceClient].roles` only for the resource
-   expected by that filter chain: `cinx-api` for user APIs or the exact target
-   internal client for service APIs. It MUST NOT merge arbitrary clients.
+4. Read no other claim for permissions: there is no `resource_access` or
+   `permissions` fallback.
 5. Deduplicate authorities.
 6. Never map plan, subscription or feature keys to `GrantedAuthority`.
 7. Keep the converter transport-neutral; service-specific policies do not
@@ -687,13 +478,13 @@ Implementation requirements:
 
 Required tests:
 
-- direct and exact-client roles/permissions;
+- direct roles and `entitlements`;
 - `sub` as the principal;
 - malformed, blank and duplicate claims;
 - scope never becomes a role/permission;
 - infrastructure roles are excluded;
 - plan/subscription claims are ignored;
-- service token contains permissions but no human role requirement.
+- service token contains entitlements but no human role requirement.
 
 ## 12. Enforcement in Java and Python
 
@@ -701,8 +492,9 @@ Required tests:
 
 - Deny `/internal/**`.
 - Validate user tokens for protected public routes.
-- Keep only truly public catalog/policy/identity-provider endpoints
-  anonymous.
+- Keep only truly public catalog/policy endpoints and the public part of
+  `/api/v1/auth/**` (sign-in, registration, refresh, password reset) anonymous;
+  `/oauth/**` is denied.
 - Do not rely on gateway routing to authorize a domain operation.
 
 ### Java services
@@ -739,7 +531,7 @@ an explicit `.any` permission.
 ### Recommendation
 
 - JWT is mandatory for protected routes and SSE handshake.
-- Validate signature, issuer, audience, time and `token_kind=user`.
+- Validate signature, issuer, audience, time and the user shape (`sid`).
 - Principal is `sub`. The token freshness check of section 18 runs at the
   gateway, not here (`recommendation/app/agent/auth.py`).
 - Session/proposal queries use `(session_id, user_id)`.
@@ -760,7 +552,7 @@ Each service with internal routes needs a higher-priority filter chain:
 /internal/**
   require service JWT
   require target internal audience
-  require token_kind=service
+  require the service shape (sub == client_id, no sid)
   require endpoint-specific PERM_*
   deny all unmatched operations
 ```
@@ -768,7 +560,8 @@ Each service with internal routes needs a higher-priority filter chain:
 The ordinary public chain MUST reject service tokens for user-owned commands.
 The internal chain MUST reject browser/user tokens.
 
-Outbound Feign/RestClient calls use OAuth2 client credentials and cache/renew
+Outbound Feign/RestClient calls use client credentials against auth's
+`POST /oauth/token` (`CinxServiceTokenRequestInterceptor`) and cache/renew
 tokens by client registration. `X-User-Id`, when needed for actor context, is
 accepted only after caller service authentication and is never authorization
 proof.
@@ -778,8 +571,9 @@ User-context calls have a different contract:
 - Forward the verified user token only when the target operation is a public
   user operation and the token audience permits it.
 - Do not silently replace a user call with an all-powerful service token.
-- If both user and service identity are required later, define token exchange
-  or an explicit actor-context contract rather than trusting a header.
+- When both user and service identity are required, use token exchange
+  (`POST /oauth/token`, the assistant's `cinx-assistant` client): auth returns a
+  short-lived token for the same user and the target audience. Never trust a header.
 
 Example capability lookup:
 
@@ -787,7 +581,7 @@ Example capability lookup:
 GET /internal/identity/permissions/{permission}/user-ids
 
 audience:   cinx-auth-internal
-token kind: service
+token:      service token
 permission: auth.internal.permission-members.read
 ```
 
@@ -832,50 +626,37 @@ amount as authentication.
 
 ## 16. Auth persistence and admin commands
 
-Auth is a thin admin layer over Keycloak. Roles live in Keycloak realm roles;
-auth stores only status, ban state and the time of the last change.
+Auth owns accounts, sessions and the admin commands over them.
 
 ```text
-identity_account
-  user_id PK                 Keycloak sub
-  status                     ACTIVE | BANNED
-  changed_at nullable        last role/status change
-  ban fields                 reason, type, banned_at, ban_expires_at
-  created_at
-  updated_at
-  version
-
-authorization_audit
-  id
-  actor_type
-  actor_id
-  target_user_id
-  action
-  role_code nullable
-  before_json
-  after_json
-  authorization_policy_version
-  request_id
-  trace_id
-  occurred_at
+account                      id PK (the token's sub), email, email_normalized, display_name,
+                             password_hash nullable, status, ban fields, failed-login count and
+                             locked_until, changed_at, timestamps
+account_role                 account_id, role_code
+external_identity            provider (google), subject, account_id
+auth_session                 one sign-in on one device; idle expiry, revoked_at
+refresh_token                family per session, single use, hashed
+email_code                   hashed 6-digit code, purpose, attempts, expiry
+mfa_challenge                a pending second factor or enrolment
+totp_credential, recovery_code
+authorization_audit          actor, target, action, role_code, before/after json,
+                             request/trace id, occurred_at
 ```
 
-A row is created lazily on the first admin action or instructor event for a
-user, never at onboarding. There is no role table, sync-job table,
-authorization version, reconciler or session revocation.
+Accounts are created at registration or first Google sign-in, never lazily. The
+authoritative column list is the migrations (`V5`–`V7`, `V10`).
 
 A role/status command (`IdentityService`):
 
-1. Locks or creates the account row.
-2. Calls Keycloak synchronously through the admin API (`KeycloakAdminClient`):
-   role add/remove, or `enabled=false` on suspend/ban and `enabled=true` on
-   reactivate. A Keycloak failure fails the command and nothing is committed.
-3. In the same DB transaction sets `identity_account.changed_at`, writes the
+1. Locks the account row.
+2. Changes `account_role` or the status. A change that blocks sign-in (suspend,
+   ban) also revokes every session of the account.
+3. In the same DB transaction sets `account.changed_at`, writes the
    `authorization_audit` row and enqueues the `auth.authorization.changed`
    outbox event.
 
 After the commit, auth writes the change to Redis for the gateway (section 18).
-A disabled Keycloak user cannot sign in or refresh. A role change reaches a
+A suspended or banned account cannot sign in or refresh. A role change reaches a
 user's next token through the freshness check in section 18.
 
 A ban's reason sets how long it may last (`BanReasonType.maxDurationDays`). A
@@ -883,23 +664,21 @@ reason with a maximum needs a duration of 1 to that many days; only a reason
 without one (`POLICY_ABUSE`) may be indefinite, with the duration left empty.
 `IdentityService.ban` answers `400` otherwise, and the admin `BanUserDialog`
 mirrors the same ranges and starts at the reason's maximum. `BanExpiryJob`
-lifts ended bans every five minutes (`app.ban-expiry.delay-ms`): under the row
-lock it re-checks that the ban is still in force and has ended, then
-reactivates the user like `unban`, with the audit action `BAN_EXPIRED`.
+lifts ended bans (`app.ban-expiry.delay-ms`): under the row lock it re-checks
+that the ban is still in force and has ended, then reactivates the user like
+`unban`, with the audit action `BAN_EXPIRED`.
 
 `INSTRUCTOR` is added and removed from `user.instructor.verified` and
-`user.instructor.terminated`. Auth no longer consumes `user.profile.onboarded`
+`user.instructor.terminated`. Auth does not consume `user.profile.onboarded`
 and has no link endpoint. `PUT /api/v1/identity/accounts/{userId}/roles` takes
 `{roles, reason}` with no expiry, and rejects `LEARNER`, `INSTRUCTOR`,
 `PLATFORM_ADMIN` and `BREAK_GLASS_ADMIN`: those need a dedicated workflow. The
 two-person approval described in section 8 for the last two is not built yet.
 
 `GET /api/v1/identity/accounts/{userId}` returns
-`{userId, email, status, roles, banExpiresAt, changedAt}`; email and roles are
-read from Keycloak.
+`{userId, email, status, roles, banExpiresAt, changedAt}`.
 
-The legacy credential table in auth SHOULD be removed in the next migration;
-Keycloak is the only password/OTP owner.
+Unverified accounts older than 7 days are deleted (`UnverifiedAccountCleanupJob`).
 
 ## 17. Authorization event
 
@@ -940,8 +719,8 @@ whose `changedAt` is newer than the stored one (commerce
 Notification recipient lookup uses capability-based membership, for example
 `learning.course.review.any`; notification preference remains a separate
 notification-owned filter. `/internal/identity/permissions/{permission}/user-ids`
-resolves the permission to catalog roles, then to the enabled Keycloak users
-holding each role directly.
+resolves the permission to the roles that include it (`V8`), then to the
+`ACTIVE` accounts holding each role directly.
 
 Commerce is also an authorized consumer of the status/roles snapshot for plan
 eligibility. It checks that projection before creating provider state and
@@ -949,30 +728,32 @@ again before activating an instructor-targeted plan. The projection is
 read-only commercial input: commerce never publishes a role command or treats
 payment as identity verification.
 
-A catalog change alters effective permissions through the Keycloak realm
-composites. No campaign recalculates users; each user picks the change up on
-the next token, and a permission removal is visible to the user at the next
-renewal at the latest (token lifetime in section 6).
+A matrix change (a new migration) alters effective permissions at the next
+token. No campaign recalculates users; each user picks the change up on the
+next refresh, and a permission removal is visible to the user at the next
+refresh at the latest (token lifetime in section 6).
 
 ## 18. Token freshness
 
 Token freshness covers account suspension/ban and role changes, including a
 role being granted. Auth records the time of each change in
-`identity_account.changed_at`. After the transaction commits, it writes the
-change to Redis (`RedisAuthorizationChangeSignal`):
+`account.changed_at`. After the transaction commits, it writes the change to
+Redis (`RedisAuthorizationChangeSignal`):
 
 ```text
 key:   authz:changed:{userId}
 value: <STATUS> <changedAt in epoch milliseconds>     e.g. BANNED 1763114400700
-TTL:   360 s (the realm's 300 s access-token lifespan plus a minute)
+TTL:   16 minutes (`AuthorizationChangeKey.TTL`), longer than the 15-minute access token
 ```
 
 The format is defined once, in `common-security` `AuthorizationChangeKey`. The
 write keeps the newer of two changes when two commits for one user reach Redis
 out of order.
 
-Only the gateway checks freshness (`AuthorizationFreshnessWebFilter`). For each
-request with a user token it reads the key of the token's `sub`:
+Only the gateway checks freshness (`AuthorizationFreshnessWebFilter`). It runs right
+after authentication and takes the token from the reactive security context
+(`ReactiveSecurityContextHolder`), because the exchange exposes no principal yet at
+that point. For each request with a user token it reads the key of the token's `sub`:
 
 ```text
 no key                       -> allow
@@ -981,10 +762,9 @@ key, otherwise               -> 401 TOKEN_AUTHORIZATION_STALE
 ```
 
 `changedAt` is floored to the second because `iat` has whole seconds and the
-web retries a 401 only once after a silent renew (`TokenFreshness`). The web
-renews silently on that 401 and obtains the new roles; a refresh-token grant
-re-runs the Keycloak protocol mappers. A banned user cannot renew, because the
-Keycloak user is disabled.
+web retries a 401 only once after a refresh (`TokenFreshness`). The client
+refreshes on that 401 and obtains a token with the new roles. A suspended or
+banned user cannot refresh, because auth revoked the sessions.
 
 The resource services, the Python services and the notification WebSocket
 verify the JWT only; they trust the gateway for freshness. A request that
@@ -995,9 +775,9 @@ The check fails open. When Redis cannot answer within 50 ms, or holds a value
 it cannot read, the gateway lets the request through and logs a warning at
 most once a minute. A revocation is also lost when Redis is down at the moment
 auth writes, when auth stops between the commit and the write, or when Redis
-restarts within six minutes of a change. In each case the stale token stays
-usable until it expires, at most five minutes; the change itself is stored, and
-Keycloak refuses the next refresh of a banned user.
+restarts within 16 minutes of a change. In each case the stale token stays
+usable until it expires, at most 15 minutes; the change itself is stored, and
+auth refuses the next refresh of a suspended or banned user.
 
 A fresh token that no longer has the operation permission receives the normal
 `403 PERMISSION_DENIED`.
@@ -1059,44 +839,32 @@ websocket_authentication_failures_total{reason}
 webhook_signature_failures_total{provider,reason}
 ```
 
-Alert on repeated wrong-audience service tokens, failed Keycloak admin calls,
-break-glass access and audit persistence failures.
+Alert on repeated wrong-audience service tokens, repeated `invalid_client`
+answers from `/oauth/token`, break-glass access and audit persistence failures.
 
-## 21. Migration and implementation checklist
+## 21. Change checklist
 
-1. Finish the operation inventory in `authorization-matrix.yaml`.
-2. Add the canonical authorization catalog, then generate or semantically
-   validate `cinx-api`, exact composite roles, service clients, target
-   audiences and token mappers in the realm config.
-3. Add a new auth Flyway migration for the status/`changed_at` account and
-   audit tables (`V4__keycloak_owned_roles.sql` drops the role and sync
-   tables); do not edit applied migrations.
-4. Remove `INSTRUCTOR_APPLICANT` from Keycloak roles and move application
-   state to user.
-5. Replace single-role APIs with idempotent role-set operations that call
-   the Keycloak admin API.
-6. Extend `CinxJwtAuthenticationConverter` and all decoder validators.
-7. Add service-token filter chains and outbound OAuth2 clients.
-8. Replace `hasRole('ADMIN')` and role bypasses with permissions and policy
-   checks.
-9. Secure Recommendation identity/session ownership.
-10. Secure WebSocket CONNECT and destinations.
-11. Add the authorization event v3 to AsyncAPI, producer, consumers and tests.
-12. Reset/reimport the dev realm and recreate dev DBs after migrations. No
-    backward-compatibility adapter is required because there is no release,
-    but migration files already applied MUST remain unchanged.
+When an operation, role or permission is added:
+
+1. Add the operation to `authorization-matrix.yaml`.
+2. Add the permission and its roles in a new auth migration (`role_permission`,
+   and `service_client_permission` for an internal call); never edit `V8` or `V9`.
+3. Check `entitlements` on a token of each affected role against the matrix.
+4. Use permissions and policy checks in the service, not `hasRole('ADMIN')`.
+5. Update OpenAPI, AsyncAPI, producer, consumer and tests together when a
+   contract changes.
+
+Migration files already applied MUST remain unchanged.
 
 ## 22. Required verification
 
-For the current development phase, these behaviors are verified with unit tests,
-test fixtures and mocked/fake Keycloak/service adapters. Live Keycloak,
-Testcontainers and end-to-end integration verification are deferred until the
-project-stabilization phase and are not a current PR gate.
+These behaviors are verified with unit tests, test fixtures and fake adapters.
+Live-stack and Testcontainers verification runs when the operator asks.
 
 ### Token and converter
 
 - Valid user token yields expected `ROLE_*`, `PERM_*`, `SCOPE_*` and principal.
-- Wrong issuer/audience/algorithm, expired and not-yet-valid tokens fail.
+- Wrong issuer/audience/algorithm/`typ`, expired and not-yet-valid tokens fail.
 - User token fails internal chain; service token fails user chain.
 - Infrastructure roles and plan claims do not become authorities.
 
@@ -1113,16 +881,16 @@ any permission               -> success
 wrong resource state         -> documented denial
 ```
 
-### Keycloak behavior
+### Auth behavior
 
-- PKCE and exact production redirect URI.
-- Direct grant and implicit grant disabled.
-- Composite roles emit exact permission claims.
-- Service account emits only target-specific permissions/audience.
-- A role/status command fails as a whole when the Keycloak admin call fails.
-- Suspend disables the Keycloak user; reactivate enables it.
+- Refresh rotates the token; a used refresh token revokes its session.
+- Five wrong passwords lock the account with a growing wait; a correct one resets it.
+- A staff account without TOTP gets `MFA_SETUP_REQUIRED`; step-up returns a level-2 token.
+- Suspend and ban revoke every session; reactivate allows sign-in again.
 - A token issued before `changed_at` (to the second) gets
-  `401 TOKEN_AUTHORIZATION_STALE`; a renewed token passes.
+  `401 TOKEN_AUTHORIZATION_STALE`; a renewed token passes (see the known gap in section 18).
+- `/oauth/token`: a wrong secret is `invalid_client`; a client may not ask for an audience
+  it was not seeded with; the gateway answers 401 for `/oauth/**`.
 
 ### Internal and WebSocket
 
@@ -1132,17 +900,11 @@ wrong resource state         -> documented denial
 - Foreign origin and unauthorized SEND/SUBSCRIBE fail.
 - Only the authenticated user's notification queue is visible.
 
-## 23. Confirmed and remaining decisions
+## 23. Confirmed decisions
 
-Confirmed for v1:
-
-- frontend is a pure SPA using Authorization Code + PKCE and bearer access
-  tokens;
+- clients are first-party screens that call `/api/v1/auth/**` and send bearer
+  access tokens;
 - privilege reduction uses the status/`changedAt` token freshness check at the
   gateway, fed by Redis, which lets requests through when Redis cannot answer;
 - learner/instructor plan segmentation is purchase eligibility only and cannot
   grant an authorization role.
-
-The remaining authorization decision is whether role/permission bundles remain
-config-as-code. This specification assumes they do. A runtime custom-role
-builder requires moving definitions/mappings into auth DB and is outside v1.

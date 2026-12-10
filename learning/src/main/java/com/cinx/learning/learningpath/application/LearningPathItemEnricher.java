@@ -2,6 +2,7 @@ package com.cinx.learning.learningpath.application;
 
 import com.cinx.learning.catalog.application.CatalogLookup;
 
+import com.cinx.learning.lab.application.LabLookup;
 import com.cinx.learning.shared.domain.LessonType;
 import com.cinx.learning.catalog.application.query.CourseImageView;
 import com.cinx.learning.catalog.application.query.CourseView;
@@ -30,6 +31,7 @@ import java.util.stream.Collectors;
 public class LearningPathItemEnricher {
     private final CatalogLookup catalogLookup;
     private final ICourseService courseService;
+    private final LabLookup labLookup;
 
     LearningPathView enrich(String userId, LearningPathView path, Set<String> entitledCourseIds) {
         List<LearningPathItemView> items = path.getItems();
@@ -40,7 +42,8 @@ public class LearningPathItemEnricher {
         Map<String, CourseView> courses = courseService.getReadableCourseByIds(userId, courseIds).stream()
                 .collect(Collectors.toMap(CourseView::id, Function.identity(), (a, b) -> a));
         // a lesson id on a path item is the lesson's stable id, as in progress
-        Map<String, LessonInfo> lessons = catalogLookup.readableLessonsOfCourses(courseIds).stream()
+        List<String> lessonIds = items.stream().map(LearningPathItemView::getLessonId).filter(Objects::nonNull).distinct().toList();
+        Map<String, LessonInfo> lessons = lessonIds.isEmpty() ? Map.of() : catalogLookup.readableLessonsByStableIds(lessonIds).stream()
                 .collect(Collectors.toMap(LessonInfo::getStableId, Function.identity(), (a, b) -> a));
         List<String> videoIds = lessons.values().stream()
                 .filter(lesson -> lesson.getLessonType() == LessonType.VIDEO)
@@ -49,6 +52,9 @@ public class LearningPathItemEnricher {
         Map<String, Integer> videoSeconds = videoIds.isEmpty() ? Map.of() : catalogLookup.videoLessons(videoIds).stream()
                 .filter(video -> video.getDuration() != null)
                 .collect(Collectors.toMap(VideoLessonInfo::getLessonId, VideoLessonInfo::getDuration, (a, b) -> a));
+        List<String> labIds = lessons.values().stream().filter(lesson -> lesson.getLessonType() == LessonType.LAB)
+                .map(LessonInfo::getStableId).toList();
+        Map<String, Integer> labMinutes = labIds.isEmpty() ? Map.of() : labLookup.estimatedMinutes(labIds);
 
         for (LearningPathItemView item : items) {
             CourseView course = courses.get(item.getCourseId());
@@ -60,7 +66,8 @@ public class LearningPathItemEnricher {
             if (lesson != null) {
                 item.setLessonTitle(lesson.getTitle());
                 item.setLessonType(lesson.getLessonType());
-                item.setDurationMinutes(StudyPlanScheduler.estimateMinutes(lesson.getLessonType(), videoSeconds.get(lesson.getStableId())));
+                item.setDurationMinutes(labMinutes.containsKey(lesson.getStableId()) ? labMinutes.get(lesson.getStableId())
+                        : StudyPlanScheduler.estimateMinutes(lesson.getLessonType(), videoSeconds.get(lesson.getStableId())));
             }
             item.setEntitled(entitledCourseIds.contains(item.getCourseId()));
         }

@@ -6,9 +6,9 @@ import com.cinx.learning.shared.infrastructure.messaging.InboxMessageRepository;
 import com.cinx.learning.enrollment.application.EntitlementService;
 import com.cinx.learning.learningpath.application.ILearningPathService;
 import com.cinx.learning.progress.application.ILearningProgressService;
+import com.cinx.common.messaging.InboxGuard;
 import lombok.RequiredArgsConstructor;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
@@ -23,12 +23,10 @@ public class CommerceOrderPaidListener {
     @RabbitListener(queues = "learning.commerce-order-paid.queue", containerFactory = "rabbitListenerContainerFactory")
     @Transactional
     public void consume(CommerceOrderPaid event) {
-        try {
-            inboxRepository.saveAndFlush(InboxMessage.builder()
-                    .eventId(event.eventId())
-                    .processedAt(LocalDateTime.now())
-                    .build());
-        } catch (DataIntegrityViolationException duplicate) {
+        if (!InboxGuard.claim(() -> inboxRepository.saveAndFlush(InboxMessage.builder()
+                .eventId(event.eventId())
+                .processedAt(LocalDateTime.now())
+                .build()))) {
             return;
         }
         for (CommerceOrderPaid.Item item : event.items()) {
