@@ -19,7 +19,7 @@ declare -A hit=()
 deploy=false
 for f in $files; do
   case "$f" in
-    pom.xml|.github/workflows/ci-cd.yml|scripts/ci/*) all=true ;;
+    pom.xml|.github/workflows/ci.yml|.github/workflows/deploy.yml|scripts/ci/*) all=true ;;
     # common-security is used by gateway and by common; common by the domain services
     common-security/*) for s in gateway auth user commerce learning notification; do hit[$s]=1; done ;;
     common/*) for s in auth user commerce learning notification; do hit[$s]=1; done ;;
