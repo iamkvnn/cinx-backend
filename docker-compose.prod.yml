@@ -1,6 +1,7 @@
 # Production stack for the single 4 vCPU / 8 GB VPS: the core services only.
 # Images come from the registry (built by CI), env files from ./env/prod/ (never committed; copy the .env.example templates).
-# Run: IMAGE_PREFIX=<registry>/ TAG=<git sha> docker compose -f docker-compose.prod.yml up -d
+# Run: docker compose --env-file tags.env -f docker-compose.prod.yml up -d, where tags.env holds IMAGE_PREFIX=<registry>/
+# and one <SERVICE>_TAG=<git sha> per service; CI rewrites only the tags of the services a change rebuilt.
 # Memory limits sum to about 4.8 GB, leaving room for nginx, the OS and a later notification/reporting pair.
 
 x-java: &java
@@ -63,7 +64,7 @@ services:
 
   eureka-server:
     <<: *java
-    image: ${IMAGE_PREFIX}cinx-eureka:${TAG}
+    image: ${IMAGE_PREFIX}cinx-eureka:${EUREKA_TAG:-latest}
     container_name: eureka-server
     healthcheck:
       test: ["CMD-SHELL", "(wget -qO- http://localhost:8761/actuator/health || curl -s http://localhost:8761/actuator/health) | grep -q UP"]
@@ -78,7 +79,7 @@ services:
   # nginx on the host proxies to 127.0.0.1:9090; no other service port is published.
   gateway:
     <<: *java
-    image: ${IMAGE_PREFIX}cinx-gateway:${TAG}
+    image: ${IMAGE_PREFIX}cinx-gateway:${GATEWAY_TAG:-latest}
     container_name: gateway
     ports: ["127.0.0.1:9090:9090"]
     env_file: [./env/prod/common.env, ./env/prod/gateway.env]
@@ -97,7 +98,7 @@ services:
 
   auth:
     <<: *java
-    image: ${IMAGE_PREFIX}cinx-auth:${TAG}
+    image: ${IMAGE_PREFIX}cinx-auth:${AUTH_TAG:-latest}
     container_name: auth-service
     env_file: [./env/prod/common.env, ./env/prod/auth.env]
     # the token signing key, made by scripts/auth-keys.sh on the VPS
@@ -120,7 +121,7 @@ services:
 
   user:
     <<: *java
-    image: ${IMAGE_PREFIX}cinx-user:${TAG}
+    image: ${IMAGE_PREFIX}cinx-user:${USER_TAG:-latest}
     container_name: user-service
     env_file: [./env/prod/common.env, ./env/prod/user.env]
     depends_on:
@@ -139,7 +140,7 @@ services:
 
   commerce:
     <<: *java
-    image: ${IMAGE_PREFIX}cinx-commerce:${TAG}
+    image: ${IMAGE_PREFIX}cinx-commerce:${COMMERCE_TAG:-latest}
     container_name: commerce-service
     env_file: [./env/prod/common.env, ./env/prod/commerce.env]
     depends_on:
@@ -157,7 +158,7 @@ services:
 
   learning:
     <<: *java
-    image: ${IMAGE_PREFIX}cinx-learning:${TAG}
+    image: ${IMAGE_PREFIX}cinx-learning:${LEARNING_TAG:-latest}
     container_name: learning-service
     env_file: [./env/prod/common.env, ./env/prod/learning.env]
     depends_on:
