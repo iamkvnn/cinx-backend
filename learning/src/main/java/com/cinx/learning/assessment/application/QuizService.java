@@ -215,7 +215,7 @@ public class QuizService implements IQuizService {
             throw new BadRequestException(ErrorCode.QUIZ_SESSION_NOT_IN_PROGRESS, "Quiz session is not in progress");
         }
         if (quizSession.getEndTime() != null && quizSession.getEndTime().isBefore(LocalDateTime.now())) {
-            submitQuizSession(quizSessionId, new SubmitQuizSessionCommand(Collections.emptyList()));
+            submit(quizSessionId, new SubmitQuizSessionCommand(Collections.emptyList()));
             throw new BadRequestException(ErrorCode.QUIZ_SESSION_EXPIRED, "Quiz session has expired and was automatically submitted");
         }
 
@@ -233,6 +233,10 @@ public class QuizService implements IQuizService {
     @Transactional
     @Override
     public QuizSessionView submitQuizSession(String quizSessionId, SubmitQuizSessionCommand request) {
+        return submit(quizSessionId, request);
+    }
+
+    private QuizSessionView submit(String quizSessionId, SubmitQuizSessionCommand request) {
         QuizSession quizSession = quizSessionRepository.findById(quizSessionId)
                 .orElseThrow(() -> new NotFoundException("Quiz session not found"));
 
@@ -325,7 +329,7 @@ public class QuizService implements IQuizService {
             try {
                 // Submit empty request, the internal logic will use currently saved answers since it's already expired
                 transactions.executeWithoutResult(status ->
-                        submitQuizSession(session.getId(), new SubmitQuizSessionCommand(Collections.emptyList())));
+                        submit(session.getId(), new SubmitQuizSessionCommand(Collections.emptyList())));
                 log.info("Auto-submitted expired quiz session: {}", session.getId());
             } catch (Exception e) {
                 log.error("Failed to auto-submit expired quiz session: {}", session.getId(), e);

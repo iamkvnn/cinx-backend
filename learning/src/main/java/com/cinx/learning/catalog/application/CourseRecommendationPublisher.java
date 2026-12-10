@@ -1,5 +1,6 @@
 package com.cinx.learning.catalog.application;
 
+import java.time.ZoneOffset;
 import com.cinx.learning.catalog.application.event.CourseRecommendationEvent;
 import com.cinx.learning.catalog.application.event.CourseRecommendationPayload;
 import com.cinx.learning.catalog.application.mapper.CourseMapper;
@@ -56,7 +57,7 @@ public class CourseRecommendationPublisher {
         courseEventProducer.publishCourseRecommendationEvent(
                 routingKey,
                 eventType,
-                new CourseRecommendationEvent(payload, LocalDateTime.now())
+                new CourseRecommendationEvent(payload, LocalDateTime.now(ZoneOffset.UTC))
         );
     }
 

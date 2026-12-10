@@ -1,5 +1,6 @@
 package com.cinx.learning.lab.application;
 
+import java.time.ZoneOffset;
 import com.cinx.common.exception.BadRequestException;
 import com.cinx.common.exception.NotFoundException;
 import com.cinx.learning.catalog.application.ILessonService;
@@ -323,7 +324,7 @@ public class LabSessionService implements ILabSessionService {
         session.setEndedAt(now);
         if (hadMachine) {
             if (charge) {
-                session.setMinutesUsed(minutes.settle(session.getId(), Duration.between(session.getStartedAt(), now).toSeconds(),
+                session.setMinutesUsed(minutes.settle(session.getId(), Duration.between(session.getStartedAt().atOffset(ZoneOffset.UTC), now.atOffset(ZoneOffset.UTC)).toSeconds(),
                         session.getMinutesHeld()));
             } else {
                 minutes.release(session.getId());

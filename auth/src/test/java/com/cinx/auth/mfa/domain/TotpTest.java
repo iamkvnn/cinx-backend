@@ -67,7 +67,7 @@ class TotpTest {
         List<String> codes = RecoveryCodes.generate();
         assertThat(codes).hasSize(10).doesNotHaveDuplicates();
         assertThat(codes).allMatch(code -> code.matches("[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}"));
-        assertThat(codes).noneMatch(code -> code.matches(".*[01OIL].*"));
+        assertThat(codes).noneMatch(code -> code.chars().anyMatch(c -> "01OIL".indexOf(c) >= 0));
     }
 
     @Test

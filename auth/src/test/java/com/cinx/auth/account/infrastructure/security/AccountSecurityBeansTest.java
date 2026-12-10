@@ -25,6 +25,7 @@ class AccountSecurityBeansTest {
         SecureCodeGenerator generator = new SecureCodeGenerator();
 
         assertThat(IntStream.range(0, 200).mapToObj(i -> generator.next()).toList())
+                .hasSize(200)
                 .allMatch(code -> code.matches("[0-9]{6}"));
     }
 }

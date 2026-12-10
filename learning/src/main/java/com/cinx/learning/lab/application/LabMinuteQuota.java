@@ -46,6 +46,7 @@ public class LabMinuteQuota {
         }
     }
 
+    @Transactional(propagation = Propagation.MANDATORY)
     public OptionalInt tryHold(String userId, String sessionId, int wantedMinutes) {
         return tryHold(userId, sessionId, LabSession.Purpose.LEARN, wantedMinutes);
     }

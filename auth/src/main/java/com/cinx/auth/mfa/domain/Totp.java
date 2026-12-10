@@ -22,6 +22,8 @@ public final class Totp {
         return time.getEpochSecond() / STEP_SECONDS;
     }
 
+    // RFC 6238: authenticator apps only agree on HMAC-SHA1
+    @SuppressWarnings("java:S4790")
     public static String generate(byte[] secret, long step) {
         try {
             Mac mac = Mac.getInstance("HmacSHA1");

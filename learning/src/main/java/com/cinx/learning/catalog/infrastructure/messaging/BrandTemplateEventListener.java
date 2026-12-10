@@ -35,7 +35,7 @@ class BrandTemplateEventListener {
     private final Clock clock;
 
     @RabbitListener(queues = QUEUE)
-    @Transactional
+    @Transactional(rollbackFor = IOException.class)
     public void consume(Message message) throws IOException {
         String routingKey = message.getMessageProperties().getReceivedRoutingKey();
         byte[] body = message.getBody();

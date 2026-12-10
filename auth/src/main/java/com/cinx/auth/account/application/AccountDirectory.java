@@ -1,5 +1,6 @@
 package com.cinx.auth.account.application;
 
+import java.util.concurrent.atomic.AtomicReference;
 import com.cinx.auth.account.application.port.RoleCatalogLoader;
 import com.cinx.auth.account.application.query.AccountView;
 import com.cinx.auth.account.domain.Account;
@@ -19,7 +20,7 @@ public class AccountDirectory implements IAccountDirectory, IAccountRoles {
     private final AccountRepository accounts;
     private final RoleCatalogLoader catalogLoader;
     private final IdentityRestrictions restrictions;
-    private volatile RoleCatalog catalog;
+    private final AtomicReference<RoleCatalog> catalog = new AtomicReference<>();
 
     public AccountDirectory(AccountRepository accounts, RoleCatalogLoader catalogLoader, IdentityRestrictions restrictions) {
         this.accounts = accounts;
@@ -92,10 +93,10 @@ public class AccountDirectory implements IAccountDirectory, IAccountRoles {
     }
 
     private RoleCatalog catalog() {
-        RoleCatalog current = catalog;
+        RoleCatalog current = catalog.get();
         if (current == null) {
             current = catalogLoader.load();
-            catalog = current;
+            catalog.set(current);
         }
         return current;
     }

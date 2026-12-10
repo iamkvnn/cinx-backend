@@ -1,5 +1,6 @@
 package com.cinx.learning.lab.application;
 
+import java.time.ZoneOffset;
 import com.cinx.common.exception.AlreadyExistException;
 import com.cinx.common.exception.BadRequestException;
 import com.cinx.common.exception.ConflictException;
@@ -289,7 +290,7 @@ public class LabEnvironmentAuthoringService implements ILabEnvironmentAuthoringS
                     : new LabEnvironmentValidationView.Step(id, s.before(), s.beforeMessage(), s.solveOk(), s.solveLog(), s.after(), s.afterMessage());
         }).toList();
         Long duration = check.startedAt() != null && check.finishedAt() != null
-                ? Duration.between(check.startedAt(), check.finishedAt()).toMillis() : null;
+                ? Duration.between(check.startedAt().atOffset(ZoneOffset.UTC), check.finishedAt().atOffset(ZoneOffset.UTC)).toMillis() : null;
         return new LabEnvironmentValidationView(release.getId(), release.getContentHash(), check.status(), phaseOf(env, steps),
                 env == null ? null : new LabEnvironmentValidationView.Setup(env.setupOk(), env.setupLog(), env.setupMs()), steps,
                 check.issues().stream().map(i -> new LabEnvironmentValidationView.Issue(i.code(), i.caseId(), i.detail())).toList(),

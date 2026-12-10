@@ -1,5 +1,6 @@
 package com.cinx.learning.lab.application;
 
+import java.time.ZoneOffset;
 import com.cinx.common.exception.ConflictException;
 import com.cinx.common.exception.ErrorCode;
 import com.cinx.common.exception.NotFoundException;
@@ -449,7 +450,7 @@ public class LabReleaseService implements ILabReleaseService {
                 .map(i -> new LabProjectValidationView.Issue(i.code(), project.tests().stream().filter(t -> t.id().equals(i.caseId()))
                         .map(LabCheck.ProjectTest::file).findFirst().orElse(null), i.caseId(), i.detail())).toList();
         Long duration = check.startedAt() != null && check.finishedAt() != null
-                ? Duration.between(check.startedAt(), check.finishedAt()).toMillis() : null;
+                ? Duration.between(check.startedAt().atOffset(ZoneOffset.UTC), check.finishedAt().atOffset(ZoneOffset.UTC)).toMillis() : null;
         return new LabProjectValidationView(release.getId(), release.getContentHash(), check.status(),
                 project.tests().stream().map(t -> new LabProjectValidationView.Test(t.id(), t.file(), t.name(), t.hidden(), t.solution(),
                         t.starter(), t.message())).toList(),

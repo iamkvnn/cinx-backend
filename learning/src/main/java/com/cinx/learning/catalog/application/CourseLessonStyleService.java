@@ -1,5 +1,6 @@
 package com.cinx.learning.catalog.application;
 
+import java.util.concurrent.atomic.AtomicReference;
 import com.cinx.common.dto.ApiResponse;
 import com.cinx.common.exception.BadRequestException;
 import com.cinx.common.exception.ConflictException;
@@ -72,7 +73,7 @@ public class CourseLessonStyleService implements ICourseLessonStyleService {
     private final ObjectStorage storage;
     private final ObjectMapper json;
     private final Clock clock;
-    private volatile ObjectNode defaultSpec;
+    private final AtomicReference<ObjectNode> defaultSpec = new AtomicReference<>();
 
     @Override
     @Transactional(readOnly = true)
@@ -280,14 +281,14 @@ public class CourseLessonStyleService implements ICourseLessonStyleService {
     }
 
     private ObjectNode defaults() {
-        ObjectNode loaded = defaultSpec;
+        ObjectNode loaded = defaultSpec.get();
         if (loaded == null) {
             try (InputStream in = new ClassPathResource(DEFAULT_RESOURCE).getInputStream()) {
                 loaded = (ObjectNode) json.readTree(in);
             } catch (IOException e) {
                 throw new IllegalStateException("The default lesson style is missing from the classpath", e);
             }
-            defaultSpec = loaded;
+            defaultSpec.set(loaded);
         }
         return loaded;
     }

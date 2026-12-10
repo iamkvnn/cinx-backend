@@ -32,8 +32,8 @@ class LabEnvironmentValidator {
     static final String HOME = "/home/learner";
     static final int MAX_TITLE_CHARS = 200;
     private static final Pattern STEP_ID = Pattern.compile("[A-Za-z0-9_-]{1,36}");
-    private static final Pattern FILE_PATH = Pattern.compile("[A-Za-z0-9._@+-]+(/[A-Za-z0-9._@+-]+)*");
-    private static final Pattern DIR = Pattern.compile("/[A-Za-z0-9._@+-]+(/[A-Za-z0-9._@+-]+)*");
+    private static final Pattern FILE_PATH = Pattern.compile("[A-Za-z0-9._@+-]++(/[A-Za-z0-9._@+-]++)*+");
+    private static final Pattern DIR = Pattern.compile("/[A-Za-z0-9._@+-]++(/[A-Za-z0-9._@+-]++)*+");
 
     private final LabEnvironmentCatalog catalog;
 

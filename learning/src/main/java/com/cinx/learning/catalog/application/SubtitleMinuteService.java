@@ -50,7 +50,8 @@ public class SubtitleMinuteService {
             if (automatic) {
                 return Refusal.UNKNOWN_LENGTH;
             }
-            return reserve(owner, jobId, Math.max(1, Math.min(longest, limit.get())), limit.get(), now);
+            long hold = Math.min(longest, limit.get());
+            return reserve(owner, jobId, hold < 1 ? 1 : hold, limit.get(), now);
         }
         long minutes = minutes(durationSeconds);
         if (automatic && longest != Long.MAX_VALUE && minutes > longest) {

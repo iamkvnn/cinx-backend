@@ -53,7 +53,7 @@ public record LabRecipe(List<String> packages, List<Service> services, List<File
     public record App(String command, String dir, Integer port) {
         public App {
             command = command == null ? "" : command.strip();
-            dir = dir == null ? "" : dir.strip().replaceAll("/+$", "");
+            dir = dir == null ? "" : dir.strip().replaceAll("(?<!/)/++$", "");
         }
     }
 
