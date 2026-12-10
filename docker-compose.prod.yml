@@ -1,8 +1,8 @@
-# Production stack for the single 4 vCPU / 8 GB VPS: the core services only.
+# Production stack for the single 4 vCPU / 8 GB VPS: the core services and notification (mail).
 # Images come from the registry (built by CI), env files from ./env/prod/ (never committed; copy the .env.example templates).
 # Run: docker compose --env-file tags.env -f docker-compose.prod.yml up -d, where tags.env holds IMAGE_PREFIX=<registry>/
 # and one <SERVICE>_TAG=<git sha> per service; CI rewrites only the tags of the services a change rebuilt.
-# Memory limits sum to about 4.8 GB, leaving room for nginx, the OS and a later notification/reporting pair.
+# Memory limits sum to about 5.3 GB, leaving room for nginx, the OS and a later reporting service.
 
 x-java: &java
   restart: unless-stopped
@@ -174,6 +174,25 @@ services:
     deploy:
       resources:
         limits: {memory: 640m}
+
+  notification:
+    <<: *java
+    image: ${IMAGE_PREFIX}cinx-notification:${NOTIFICATION_TAG:-latest}
+    container_name: notification-service
+    env_file: [./env/prod/common.env, ./env/prod/notification.env]
+    depends_on:
+      mysql: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+      eureka: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "(wget -qO- http://localhost:8086/actuator/health || curl -s http://localhost:8086/actuator/health) | grep -q UP"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 90s
+    deploy:
+      resources:
+        limits: {memory: 512m}
 
 networks:
   cinx-network:

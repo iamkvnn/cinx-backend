@@ -4,7 +4,7 @@
 # Writes modules=, services= (JSON matrix) and deploy= to $GITHUB_OUTPUT, or to stdout when run by hand.
 set -euo pipefail
 
-SERVICES="eureka gateway auth user commerce learning"
+SERVICES="eureka gateway auth user commerce learning notification"
 base="${1:-}"
 all=false
 files=""
@@ -19,11 +19,11 @@ declare -A hit=()
 deploy=false
 for f in $files; do
   case "$f" in
-    pom.xml|.github/workflows/ci-cd.yml|scripts/ci/*) all=true ;;
-    # common-security is used by gateway and by common; common by the four domain services
-    common-security/*) for s in gateway auth user commerce learning; do hit[$s]=1; done ;;
-    common/*) for s in auth user commerce learning; do hit[$s]=1; done ;;
-    eureka/*|gateway/*|auth/*|user/*|commerce/*|learning/*) hit[${f%%/*}]=1 ;;
+    pom.xml|.github/workflows/ci.yml|.github/workflows/deploy.yml|scripts/ci/*) all=true ;;
+    # common-security is used by gateway and by common; common by the domain services
+    common-security/*) for s in gateway auth user commerce learning notification; do hit[$s]=1; done ;;
+    common/*) for s in auth user commerce learning notification; do hit[$s]=1; done ;;
+    eureka/*|gateway/*|auth/*|user/*|commerce/*|learning/*|notification/*) hit[${f%%/*}]=1 ;;
     docker-compose.prod.yml|mysql-init/*) deploy=true ;;
   esac
 done
