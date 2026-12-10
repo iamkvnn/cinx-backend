@@ -173,7 +173,7 @@ jobs:
             for s in $SERVICES; do set_tag "$(echo "$s" | tr a-z A-Z)_TAG" "$TAG"; done
             COMPOSE="docker compose --env-file tags.env -f docker-compose.prod.yml"
             echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
-            [ -n "$SERVICES" ] && $COMPOSE pull $SERVICES
+            if [ -n "$SERVICES" ]; then $COMPOSE pull $SERVICES; fi
             $COMPOSE up -d --remove-orphans
             healthy() {
               for s in gateway $SERVICES; do
