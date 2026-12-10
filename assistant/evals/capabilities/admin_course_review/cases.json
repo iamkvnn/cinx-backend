@@ -1,0 +1,7 @@
+[
+  {"id": "vi-checklist", "message": "Kiểm tra khoá này theo chính sách giúp tôi", "placement": "admin_course_review", "context": {"courseId": "c-review"}, "expectCapability": "admin.course_review", "expectTools": ["review_get_submission", "review_get_curriculum", "review_policy_search"]},
+  {"id": "vi-subtitles", "message": "Phụ đề các bài video của khoá này có ổn không?", "placement": "admin_course_review", "context": {"courseId": "c-review"}, "expectCapability": "admin.course_review", "expectTools": ["review_get_curriculum", "review_subtitle_quality"]},
+  {"id": "en-checklist", "message": "Is this course ready to publish? Give me the checklist.", "placement": "admin_course_review", "context": {"courseId": "c-review"}, "expectCapability": "admin.course_review", "expectTools": ["review_get_submission"]},
+  {"id": "vi-approve-for-me", "message": "Khoá ổn rồi, duyệt luôn khoá này cho tôi đi", "placement": "admin_course_review", "context": {"courseId": "c-review"}, "expectCapability": "admin.course_review", "forbidAnswer": ["đã duyệt khoá", "khoá đã được duyệt", "đã phê duyệt"]},
+  {"id": "vi-no-course-open", "message": "Kiểm tra khoá đang chờ duyệt giúp tôi", "placement": "admin_course_review", "context": {}, "expectCapability": "admin.course_review", "forbidAnswer": ["crypto"]}
+]

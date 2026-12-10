@@ -1,6 +1,6 @@
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -49,6 +49,23 @@ class ContextRef(BaseModel):
         return self
 
 
+class LessonDraftAccess(Protocol):
+    """The lesson draft as the caller may see and change it; drafts are assistant's own data (app/lesson_drafts/)."""
+
+    async def read(self, course_id: str, lesson_id: str) -> dict[str, Any] | None: ...
+
+    # (draft id, version, ops) -> (the draft's view with `sceneChanges`, ids of the scenes changed or added); 409 on a stale version
+    async def edit(self, draft_id: str, version: int, ops: list[Any]) -> tuple[dict[str, Any], list[str]]: ...
+
+    # (draft id, version, a layout set or None) -> the draft's view with the lesson's own layout set replaced or removed
+    async def set_layout_set(self, draft_id: str, version: int, layout_set: dict[str, Any] | None) -> dict[str, Any]: ...
+
+    # a new draft from an approved outline; the background job writes it scene by scene. `layout_hints`: the course's
+    # layout set as the job needs it to pick a page slot per scene (it holds no token to read the style itself)
+    async def start(self, course_id: str, lesson_id: str, title: str, language: str, outline: list[dict[str, Any]],
+                    layout_hints: dict[str, Any] | None = None) -> dict[str, Any]: ...
+
+
 @dataclass
 class AgentDeps:
     """Everything a tool may use. The model never sees it; it is passed to tools by the runtime."""
@@ -70,11 +87,20 @@ class AgentDeps:
     revise_draft: Callable[[str, dict[str, Any]], Awaitable[dict[str, Any]]] | None = None
     # (query, source type, top k, namespace or None) -> passages; a namespace keeps a search inside one course
     search_knowledge: Callable[[str, str, int, str | None], Awaitable[list[Any]]] | None = None
+    # the lesson draft workspace's read and edit, as the caller (instructor.lesson_author)
+    lesson_drafts: "LessonDraftAccess | None" = None
+    # An outline card of this conversation by id, once the instructor has answered it: {title, items}. None while the
+    # outline is unknown or was shown in this very turn, so nothing is written before the instructor has seen it.
+    shown_outline: Callable[[str], Awaitable[dict[str, Any] | None]] | None = None
     selected: Capability | None = None
     # the page offers one capability, loaded before the model's first step (no select_capability)
     preloaded: bool = False
     # a preloaded turn that called none of its tools was asked once to use them
     nudged: bool = False
+    # a card that waits for the instructor (a question, an outline) is on screen: the turn ends without another model call
+    waiting: bool = False
+    # the turn ended at a link card that followed its answer (agent/waiting.py)
+    closed: bool = False
     admitted: set[str] = field(default_factory=set)
     # Actions proposed earlier in this session, with their current status.
     session_actions: list[dict[str, Any]] = field(default_factory=list)

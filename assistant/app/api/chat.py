@@ -1,0 +1,278 @@
+from fastapi import APIRouter, Depends, Header, Query, Response
+from pydantic_ai.exceptions import ModelAPIError, UnexpectedModelBehavior
+from fastapi.responses import StreamingResponse
+from sqlalchemy import delete, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.agent.persona import Placement, resolve_persona
+from app.agent.registry import Persona, registry
+from app.api.sse import sse
+from app.billing.credits import CreditService
+from app.core.database import SessionLocal, get_db
+from app.core.problem import ProblemDetailException
+from app.governance.service import GovernanceService
+from app.llm.gateway import ModelTier
+from app.models.service import ModelCatalog
+from app.security.auth import RequestUser, current_user
+from app.actions.entities import PendingAction
+from app.sessions.chat import ChatRequest, ChatService, compaction_view
+from app.sessions.entities import AgentSession, AgentTurn, AgentTurnEvent
+from app.sessions.runner import TurnRunner
+
+
+router = APIRouter(prefix="/api/v1/assistant", tags=["assistant"])
+chat_service = ChatService(SessionLocal)
+turn_runner = TurnRunner(SessionLocal, chat_service)
+# the events a conversation's history redraws; the rest only matter while the turn streams
+REPLAYED = {"plan", "action_required", "lesson_suggestion", "link", "changed",
+            "question", "outline", "todo", "artifact", "draft_change", "permission",
+            "question_answered", "outline_approved", "style_options", "style_changed"}
+
+
+def _any_persona(user: RequestUser) -> None:
+    if not any(user.has(persona.permission) for persona in Persona):
+        raise ProblemDetailException(403, "FORBIDDEN", "The assistant is not available to this account")
+
+
+@router.post("/chat", response_class=StreamingResponse)
+async def chat(
+    request: ChatRequest,
+    db: AsyncSession = Depends(get_db),
+    user: RequestUser = Depends(current_user),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+):
+    """Start one agent turn and stream it as server-sent events; it runs on if the client leaves."""
+    if not idempotency_key or not idempotency_key.strip() or len(idempotency_key) > 120:
+        raise ProblemDetailException(400, "VALIDATION_FAILED", "Idempotency-Key is required (at most 120 characters)")
+    prepared = await chat_service.prepare(db, user, request, idempotency_key.strip())
+    if prepared.replay is not None:
+        return StreamingResponse(sse(chat_service.stream(user, prepared)), media_type="text/event-stream",
+                                 headers={"Idempotent-Replayed": "true"})
+    turn_runner.start(user, prepared)
+    return StreamingResponse(sse(turn_runner.tail(prepared.turn_id)), media_type="text/event-stream")
+
+
+@router.get("/turns/{turn_id}/events", response_class=StreamingResponse)
+async def turn_events(
+    turn_id: str,
+    after: int = Query(default=-1, ge=-1),
+    db: AsyncSession = Depends(get_db),
+    user: RequestUser = Depends(current_user),
+):
+    """The turn's events after `after` (its last seen `id`), then live ones until it ends."""
+    await _owned_turn(db, turn_id, user)
+    return StreamingResponse(sse(turn_runner.tail(turn_id, after)), media_type="text/event-stream")
+
+
+@router.get("/turns/{turn_id}")
+async def turn_status(turn_id: str, db: AsyncSession = Depends(get_db), user: RequestUser = Depends(current_user)):
+    """Where a turn stands, and what it left, for a client that comes back after leaving it."""
+    turn, session = await _owned_turn(db, turn_id, user)
+    last_seq = await db.scalar(select(func.max(AgentTurnEvent.seq)).where(AgentTurnEvent.turn_id == turn.id))
+    return {
+        "id": turn.id,
+        "sessionId": session.id,
+        "sessionTitle": session.title,
+        "status": turn.status,
+        "errorCode": turn.error_code,
+        "capabilityId": turn.capability_id,
+        "lastSeq": last_seq,
+        "result": await _turn_result(db, turn) if turn.status != "RUNNING" else None,
+    }
+
+
+@router.post("/turns/{turn_id}/cancel", status_code=202)
+async def cancel_turn(turn_id: str, db: AsyncSession = Depends(get_db), user: RequestUser = Depends(current_user)):
+    """Stop a running turn; leaving the page no longer does."""
+    turn, _ = await _owned_turn(db, turn_id, user)
+    if turn.status != "RUNNING":
+        raise ProblemDetailException(409, "TURN_FINISHED", "The turn already ended")
+    if not turn_runner.cancel(turn.id):
+        # not running in this process: it died with another one, so it ends here
+        await turn_runner.end(db, turn, "CANCELLED", "Stopped by the learner", False)
+        await db.commit()
+    return Response(status_code=202)
+
+
+@router.get("/capabilities")
+async def capabilities(
+    placement: Placement = Query(default=Placement.HOME),
+    db: AsyncSession = Depends(get_db),
+    user: RequestUser = Depends(current_user),
+):
+    """What the panel can offer on this page, for its empty state and suggestion chips."""
+    persona = resolve_persona(user, placement)
+    governance = GovernanceService(db)
+    items = registry.available(persona, placement.value, user.permissions, await governance.disabled_ids())
+    return {
+        "persona": persona.value,
+        "policyAccepted": await governance.policy_accepted(user.user_id),
+        "capabilities": [{"id": c.id, "title": c.title, "description": c.description, "writes": c.writes} for c in items],
+    }
+
+
+@router.get("/usage")
+async def usage(
+    placement: Placement = Query(default=Placement.HOME),
+    db: AsyncSession = Depends(get_db),
+    user: RequestUser = Depends(current_user),
+):
+    """AI credits used and left in the current period, from the one pool every placement spends."""
+    resolve_persona(user, placement)  # still refuses a placement this account may not open
+    return await CreditService(db).remaining(user.user_id)
+
+
+@router.get("/sessions")
+async def list_sessions(
+    limit: int = Query(default=20, ge=1, le=50),
+    placement: Placement | None = None,
+    db: AsyncSession = Depends(get_db),
+    user: RequestUser = Depends(current_user),
+):
+    """The user's conversations; given the panel's placement, only those that panel can continue."""
+    _any_persona(user)
+    query = select(AgentSession).where(AgentSession.user_id == user.user_id)
+    if placement is not None:
+        persona = resolve_persona(user, placement)
+        query = query.where(AgentSession.persona == persona.value)
+        # a learner has three panels: the lesson tutor, the lab tutor and the drawer on every other page
+        if persona is Persona.LEARNER:
+            own = (Placement.LESSON_PLAYER, Placement.LAB_PLAYER)
+            query = query.where(AgentSession.placement == placement.value if placement in own
+                                else AgentSession.placement.not_in([p.value for p in own]))
+    rows = (await db.scalars(query.order_by(AgentSession.updated_at.desc()).limit(limit))).all()
+    return {"items": [_session_view(row) for row in rows]}
+
+
+@router.get("/sessions/{session_id}")
+async def session_detail(session_id: str, db: AsyncSession = Depends(get_db), user: RequestUser = Depends(current_user)):
+    """One conversation's header: its summary and how full the model's context was after the latest turn."""
+    session = await _owned(db, session_id, user)
+    return await _session_detail(db, session)
+
+
+@router.post("/sessions/{session_id}/compact")
+async def compact_session(session_id: str, db: AsyncSession = Depends(get_db), user: RequestUser = Depends(current_user)):
+    """Fold the earlier turns into the session's summary now, before the window fills; charged like a turn."""
+    session = await _owned(db, session_id, user)
+    busy = await db.scalar(select(AgentTurn.id).where(AgentTurn.session_id == session.id, AgentTurn.status == "RUNNING").limit(1))
+    if busy:
+        raise ProblemDetailException(409, "SESSION_BUSY", "The assistant is still answering", retryable=True)
+    try:
+        resolved = await ModelCatalog(db).resolve(user.user_id, session.model_ref, ModelTier.FAST, chat_service.compactor.model_resolver)
+        result = await chat_service.compactor.compact(db, session, user.user_id, resolved)
+    except ModelAPIError as exc:
+        raise ProblemDetailException(503, "LLM_UNAVAILABLE", "The AI model is unavailable", retryable=True) from exc
+    except UnexpectedModelBehavior as exc:
+        raise ProblemDetailException(502, "AGENT_EXECUTION_FAILED", "The summary could not be written", retryable=True) from exc
+    if result is None:
+        raise ProblemDetailException(409, "NOTHING_TO_COMPACT", "The conversation is still short enough to keep whole")
+    return compaction_view(result)
+
+
+@router.get("/sessions/{session_id}/messages")
+async def session_messages(
+    session_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: RequestUser = Depends(current_user),
+):
+    session = await _owned(db, session_id, user)
+    turns = (
+        await db.scalars(select(AgentTurn).where(AgentTurn.session_id == session.id).order_by(AgentTurn.created_at))
+    ).all()
+    return {
+        "session": await _session_detail(db, session),
+        "turns": [
+            {
+                "id": turn.id,
+                "message": turn.user_message,
+                "answer": turn.answer,
+                "status": turn.status,
+                "capabilityId": turn.capability_id,
+                "events": [event for event in turn.events or [] if event.get("event") in REPLAYED],
+                "context": _context(turn),
+                "createdAt": turn.created_at.isoformat(),
+            }
+            for turn in turns
+        ],
+    }
+
+
+@router.delete("/sessions/{session_id}", status_code=204)
+async def delete_session(session_id: str, db: AsyncSession = Depends(get_db), user: RequestUser = Depends(current_user)):
+    session = await _owned(db, session_id, user)
+    await db.execute(delete(AgentTurn).where(AgentTurn.session_id == session.id))
+    await db.delete(session)
+    await db.commit()
+    return Response(status_code=204)
+
+
+async def _owned_turn(db: AsyncSession, turn_id: str, user: RequestUser) -> tuple[AgentTurn, AgentSession]:
+    _any_persona(user)
+    turn = await db.get(AgentTurn, turn_id)
+    session = await db.get(AgentSession, turn.session_id) if turn else None
+    if turn is None or session is None or session.user_id != user.user_id:
+        raise ProblemDetailException(404, "RESOURCE_NOT_FOUND", "Turn not found")
+    return turn, session
+
+
+async def _turn_result(db: AsyncSession, turn: AgentTurn) -> dict:
+    """A path draft the turn built (its title, size and whether every phase is filled, for the toast), else an answer.
+
+    Read from the turn's log: a turn that failed after building (a deadline in its last answer) stored no events.
+    """
+    logged = (await db.scalars(
+        select(AgentTurnEvent.data).where(AgentTurnEvent.turn_id == turn.id, AgentTurnEvent.event == "changed")
+        .order_by(AgentTurnEvent.seq)
+    )).all()
+    changes = [change for data in logged for change in (data or {}).get("changes", [])] or [
+        change for event in turn.events or [] if event.get("event") == "changed"
+        for change in (event.get("data") or {}).get("changes", [])]
+    drafts = [change["id"] for change in changes if change.get("entity") == "path_draft"]
+    action = await db.get(PendingAction, drafts[-1]) if drafts else None
+    if action is None:
+        return {"kind": "answer"}
+    items = (action.payload or {}).get("items") or []
+    phases = list(dict.fromkeys(item.get("phase") for item in items if item.get("phase")))
+    return {"kind": "path_draft", "actionId": action.id, "title": (action.payload or {}).get("title"),
+            "phases": len(phases), "lessons": len(items), "complete": bool(items) and not (action.payload or {}).get("outline")}
+
+
+async def _owned(db: AsyncSession, session_id: str, user: RequestUser) -> AgentSession:
+    _any_persona(user)
+    session = await db.get(AgentSession, session_id)
+    if session is None or session.user_id != user.user_id:
+        raise ProblemDetailException(404, "RESOURCE_NOT_FOUND", "Session not found")
+    return session
+
+
+def _session_view(session: AgentSession) -> dict:
+    return {
+        "id": session.id,
+        "persona": session.persona,
+        "placement": session.placement,
+        "title": session.title,
+        "updatedAt": session.updated_at.isoformat(),
+    }
+
+
+def _context(turn: AgentTurn) -> dict | None:
+    return {"tokens": turn.context_tokens, "limit": turn.context_limit} if turn.context_tokens is not None else None
+
+
+async def _session_detail(db: AsyncSession, session: AgentSession) -> dict:
+    last = (await db.scalars(
+        select(AgentTurn)
+        .where(AgentTurn.session_id == session.id, AgentTurn.status == "COMPLETED")
+        .order_by(AgentTurn.created_at.desc())
+        .limit(1)
+    )).one_or_none()
+    context = _context(last) if last else None
+    return {
+        **_session_view(session),
+        "summary": session.summary,
+        "compactedMessages": session.compacted_messages or 0,
+        "summaryTurnId": session.summary_turn_id,
+        "contextTokens": context["tokens"] if context else None,
+        "contextLimit": context["limit"] if context else None,
+    }

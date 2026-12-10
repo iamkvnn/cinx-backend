@@ -1,0 +1,140 @@
+{
+  "idea": "ba bước: lọc, sắp xếp, lấy kết quả",
+  "aspect": 2.4,
+  "nodes": [
+    [
+      "rect",
+      {
+        "x": 2,
+        "y": 30,
+        "width": 26,
+        "height": 40,
+        "rx": 6,
+        "fill": "soft",
+        "stroke": "brand",
+        "strokeWidth": 1.5
+      }
+    ],
+    [
+      "path",
+      {
+        "d": "M8 42 L22 42 L17 52 L17 60 L13 60 L13 52 Z",
+        "fill": "brand"
+      }
+    ],
+    [
+      "line",
+      {
+        "x1": 30,
+        "y1": 50,
+        "x2": 38,
+        "y2": 50,
+        "stroke": "muted",
+        "strokeWidth": 2,
+        "round": true
+      }
+    ],
+    [
+      "path",
+      {
+        "d": "M36 46 L40 50 L36 54",
+        "fill": "none",
+        "stroke": "muted",
+        "strokeWidth": 2,
+        "round": true
+      }
+    ],
+    [
+      "rect",
+      {
+        "x": 37,
+        "y": 30,
+        "width": 26,
+        "height": 40,
+        "rx": 6,
+        "fill": "soft",
+        "stroke": "brand",
+        "strokeWidth": 1.5
+      }
+    ],
+    [
+      "line",
+      {
+        "x1": 43,
+        "y1": 42,
+        "x2": 57,
+        "y2": 42,
+        "stroke": "brand",
+        "strokeWidth": 2.5,
+        "round": true
+      }
+    ],
+    [
+      "line",
+      {
+        "x1": 43,
+        "y1": 50,
+        "x2": 53,
+        "y2": 50,
+        "stroke": "brand",
+        "strokeWidth": 2.5,
+        "round": true
+      }
+    ],
+    [
+      "line",
+      {
+        "x1": 43,
+        "y1": 58,
+        "x2": 49,
+        "y2": 58,
+        "stroke": "brand",
+        "strokeWidth": 2.5,
+        "round": true
+      }
+    ],
+    [
+      "line",
+      {
+        "x1": 65,
+        "y1": 50,
+        "x2": 73,
+        "y2": 50,
+        "stroke": "muted",
+        "strokeWidth": 2,
+        "round": true
+      }
+    ],
+    [
+      "path",
+      {
+        "d": "M71 46 L75 50 L71 54",
+        "fill": "none",
+        "stroke": "muted",
+        "strokeWidth": 2,
+        "round": true
+      }
+    ],
+    [
+      "rect",
+      {
+        "x": 72,
+        "y": 30,
+        "width": 26,
+        "height": 40,
+        "rx": 6,
+        "fill": "brand"
+      }
+    ],
+    [
+      "path",
+      {
+        "d": "M78 50 L83 55 L92 45",
+        "fill": "none",
+        "stroke": "surface",
+        "strokeWidth": 3,
+        "round": true
+      }
+    ]
+  ]
+}

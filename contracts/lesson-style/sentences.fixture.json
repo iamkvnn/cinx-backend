@@ -1,0 +1,73 @@
+{
+ "description": "Narration split into sentences exactly as the render worker does it (render/src/tts/sentences.ts › splitSentences: whitespace collapsed, Intl.Segmenter, punctuation-only pieces joined to the sentence before). Cues are indexes into this split (BR-AIS-15), so the assistant's splitter must give the same pieces on every case.",
+ "cases": [
+  {
+   "language": "vi",
+   "text": "Chào mừng các bạn đến với bài học hôm nay. Chúng ta sẽ cùng tìm hiểu cách sử dụng câu lệnh WHERE.",
+   "sentences": [
+    "Chào mừng các bạn đến với bài học hôm nay.",
+    "Chúng ta sẽ cùng tìm hiểu cách sử dụng câu lệnh WHERE."
+   ]
+  },
+  {
+   "language": "vi",
+   "text": "Hàm range(5) tạo các số từ 0 đến 4, không bao gồm 5. Lệnh break dừng vòng lặp ngay lập tức!",
+   "sentences": [
+    "Hàm range(5) tạo các số từ 0 đến 4, không bao gồm 5.",
+    "Lệnh break dừng vòng lặp ngay lập tức!"
+   ]
+  },
+  {
+   "language": "vi",
+   "text": "Giá trị 3.14 là số pi? Đúng vậy… Hãy thử lại với 2.5 nhé.",
+   "sentences": [
+    "Giá trị 3.14 là số pi?",
+    "Đúng vậy… Hãy thử lại với 2.5 nhé."
+   ]
+  },
+  {
+   "language": "vi",
+   "text": "Mở trang example.com để xem. Sau đó, chạy lệnh SELECT * FROM orders; rồi quan sát kết quả.",
+   "sentences": [
+    "Mở trang example.com để xem.",
+    "Sau đó, chạy lệnh SELECT * FROM orders; rồi quan sát kết quả."
+   ]
+  },
+  {
+   "language": "vi",
+   "text": "Thứ nhất, lọc trước.\nThứ hai, sắp xếp sau.\n\nCuối cùng, kết hợp cả hai.",
+   "sentences": [
+    "Thứ nhất, lọc trước.",
+    "Thứ hai, sắp xếp sau.",
+    "Cuối cùng, kết hợp cả hai."
+   ]
+  },
+  {
+   "language": "vi",
+   "text": "TS. Nguyễn Văn A nói: \"Dữ liệu là dầu mỏ mới.\" Bạn có đồng ý không?",
+   "sentences": [
+    "TS.",
+    "Nguyễn Văn A nói: \"Dữ liệu là dầu mỏ mới.\"",
+    "Bạn có đồng ý không?"
+   ]
+  },
+  {
+   "language": "en",
+   "text": "Welcome back. Today we filter rows with WHERE, e.g. by date. Then we sort them!",
+   "sentences": [
+    "Welcome back.",
+    "Today we filter rows with WHERE, e.g. by date.",
+    "Then we sort them!"
+   ]
+  },
+  {
+   "language": "en",
+   "text": "Dr. Smith said \"use ORDER BY\". It sorts ascending by default... unless you add DESC.",
+   "sentences": [
+    "Dr.",
+    "Smith said \"use ORDER BY\".",
+    "It sorts ascending by default... unless you add DESC."
+   ]
+  }
+ ]
+}

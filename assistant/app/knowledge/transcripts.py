@@ -14,8 +14,8 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.http_clients import internal_get as _internal_get
 from app.core.config import settings
-from app.core.logging import outbound_trace_headers
 from app.knowledge import subtitles
 from app.knowledge.embedder import Embedder
 from app.knowledge.entities import KnowledgeDocument, TranscriptReindex
@@ -67,14 +67,11 @@ def passages(vtt: str, max_chars: int | None = None) -> list[str]:
 async def fetch_from_learning(course_id: str, transport: httpx.AsyncBaseTransport | None = None) -> dict:
     """GET /internal/courses/{id}/transcripts with the assistant's service token."""
     token = await service_access_token(LEARNING_INTERNAL_AUDIENCE)
-    async with httpx.AsyncClient(base_url=settings.LEARNING_SERVICE_BASE_URL, transport=transport,
-                                 timeout=settings.LEARNING_INTERNAL_TIMEOUT_SECONDS) as client:
-        try:
-            response = await client.get(f"/internal/courses/{course_id}/transcripts",
-                                        headers={"Authorization": f"Bearer {token}", "Accept": "application/json",
-                                                 **outbound_trace_headers()})
-        except httpx.HTTPError as exc:
-            raise TranscriptFetchError("learning is unreachable") from exc
+    try:
+        response = await _internal_get(settings.LEARNING_SERVICE_BASE_URL, token, f"/internal/courses/{course_id}/transcripts",
+                                       transport=transport, timeout=settings.LEARNING_INTERNAL_TIMEOUT_SECONDS)
+    except httpx.HTTPError as exc:
+        raise TranscriptFetchError("learning is unreachable") from exc
     # a deleted course has nothing to index
     if response.status_code == 404:
         return {"courseId": course_id, "published": False, "lessons": []}

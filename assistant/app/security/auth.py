@@ -7,12 +7,8 @@ from fastapi import Header
 
 from app.core.config import settings
 from app.core.problem import ProblemDetailException
-from app.security.claims import (
-    AuthorizationClaimError,
-    mfa_satisfied,
-    string_set_claim,
-    validate_authorization_claims,
-)
+from cinx_auth import tokens
+from cinx_auth.claims import mfa_satisfied, string_set_claim
 
 
 @dataclass(frozen=True)
@@ -29,24 +25,11 @@ class RequestUser:
         return permission in self.permissions
 
 
-_jwks = jwt.PyJWKClient(settings.KEYCLOAK_JWK_SET_URI, cache_jwk_set=True, lifespan=300)
+_jwks = jwt.PyJWKClient(settings.AUTH_JWK_SET_URI, cache_jwk_set=True, lifespan=300)
 
 
 def decode_user_token(token: str) -> dict:
-    signing_key = _jwks.get_signing_key_from_jwt(token)
-    payload = jwt.decode(
-        token,
-        signing_key.key,
-        algorithms=["RS256"],
-        issuer=settings.KEYCLOAK_ISSUER_URI,
-        audience=settings.KEYCLOAK_AUDIENCE,
-        options={"require": ["exp", "iat", "iss", "aud", "token_kind"]},
-    )
-    try:
-        validate_authorization_claims(payload)
-    except AuthorizationClaimError as exc:
-        raise jwt.InvalidTokenError(str(exc)) from exc
-    return payload
+    return tokens.decode_user_token(token, _jwks, settings.AUTH_ISSUER_URI, settings.AUTH_AUDIENCE)
 
 
 def user_from_payload(token: str, payload: dict) -> RequestUser:
@@ -57,7 +40,7 @@ def user_from_payload(token: str, payload: dict) -> RequestUser:
         user_id=str(user_id),
         token=token,
         roles=string_set_claim(payload, "roles"),
-        permissions=string_set_claim(payload, "permissions"),
+        permissions=string_set_claim(payload, "entitlements"),
         mfa=mfa_satisfied(payload, datetime.now(timezone.utc).timestamp()),
     )
 

@@ -1,0 +1,184 @@
+# Production stack for the single 4 vCPU / 8 GB VPS: the core services only.
+# Images come from the registry (built by CI), env files from ./env/prod/ (never committed; copy the .env.example templates).
+# Run: docker compose --env-file tags.env -f docker-compose.prod.yml up -d, where tags.env holds IMAGE_PREFIX=<registry>/
+# and one <SERVICE>_TAG=<git sha> per service; CI rewrites only the tags of the services a change rebuilt.
+# Memory limits sum to about 4.8 GB, leaving room for nginx, the OS and a later notification/reporting pair.
+
+x-java: &java
+  restart: unless-stopped
+  networks: [cinx-network]
+  environment:
+    JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=70 -XX:+UseSerialGC"
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: mysql
+    restart: unless-stopped
+    networks: [cinx-network]
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./mysql-init:/docker-entrypoint-initdb.d:ro
+    env_file: [./env/prod/mysql.env]
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -p\"$${MYSQL_ROOT_PASSWORD}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits: {memory: 1g}
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq
+    restart: unless-stopped
+    networks: [cinx-network]
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    env_file: [./env/prod/rabbitmq.env]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits: {memory: 512m}
+
+  # Short-lived keys only (rate-limit counters, authorization-change keys), so nothing is persisted.
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    restart: unless-stopped
+    networks: [cinx-network]
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "96mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    deploy:
+      resources:
+        limits: {memory: 128m}
+
+  eureka-server:
+    <<: *java
+    image: ${IMAGE_PREFIX}cinx-eureka:${EUREKA_TAG:-latest}
+    container_name: eureka-server
+    healthcheck:
+      test: ["CMD-SHELL", "(wget -qO- http://localhost:8761/actuator/health || curl -s http://localhost:8761/actuator/health) | grep -q UP"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+    deploy:
+      resources:
+        limits: {memory: 384m}
+
+  # nginx on the host proxies to 127.0.0.1:9090; no other service port is published.
+  gateway:
+    <<: *java
+    image: ${IMAGE_PREFIX}cinx-gateway:${GATEWAY_TAG:-latest}
+    container_name: gateway
+    ports: ["127.0.0.1:9090:9090"]
+    env_file: [./env/prod/common.env, ./env/prod/gateway.env]
+    depends_on:
+      eureka-server: {condition: service_healthy}
+      redis: {condition: service_started}
+    healthcheck:
+      test: ["CMD-SHELL", "(wget -qO- http://localhost:9190/actuator/health || curl -s http://localhost:9190/actuator/health) | grep -q UP"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    deploy:
+      resources:
+        limits: {memory: 512m}
+
+  auth:
+    <<: *java
+    image: ${IMAGE_PREFIX}cinx-auth:${AUTH_TAG:-latest}
+    container_name: auth-service
+    env_file: [./env/prod/common.env, ./env/prod/auth.env]
+    # the token signing key, made by scripts/auth-keys.sh on the VPS
+    volumes:
+      - ./env/prod/keys/auth-signing.pem:/run/secrets/auth-signing.pem:ro
+    depends_on:
+      mysql: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+      eureka-server: {condition: service_healthy}
+      redis: {condition: service_started}
+    healthcheck:
+      test: ["CMD-SHELL", "(wget -qO- http://localhost:8888/actuator/health || curl -s http://localhost:8888/actuator/health) | grep -q UP"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 90s
+    deploy:
+      resources:
+        limits: {memory: 512m}
+
+  user:
+    <<: *java
+    image: ${IMAGE_PREFIX}cinx-user:${USER_TAG:-latest}
+    container_name: user-service
+    env_file: [./env/prod/common.env, ./env/prod/user.env]
+    depends_on:
+      mysql: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+      eureka-server: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "(wget -qO- http://localhost:8089/actuator/health || curl -s http://localhost:8089/actuator/health) | grep -q UP"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 90s
+    deploy:
+      resources:
+        limits: {memory: 512m}
+
+  commerce:
+    <<: *java
+    image: ${IMAGE_PREFIX}cinx-commerce:${COMMERCE_TAG:-latest}
+    container_name: commerce-service
+    env_file: [./env/prod/common.env, ./env/prod/commerce.env]
+    depends_on:
+      mysql: {condition: service_healthy}
+      eureka-server: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "(wget -qO- http://localhost:8087/actuator/health || curl -s http://localhost:8087/actuator/health) | grep -q UP"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 90s
+    deploy:
+      resources:
+        limits: {memory: 640m}
+
+  learning:
+    <<: *java
+    image: ${IMAGE_PREFIX}cinx-learning:${LEARNING_TAG:-latest}
+    container_name: learning-service
+    env_file: [./env/prod/common.env, ./env/prod/learning.env]
+    depends_on:
+      mysql: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+      eureka-server: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "(wget -qO- http://localhost:8084/actuator/health || curl -s http://localhost:8084/actuator/health) | grep -q UP"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 90s
+    deploy:
+      resources:
+        limits: {memory: 640m}
+
+networks:
+  cinx-network:
+    name: cinx-network
+
+volumes:
+  mysql-data:
+  rabbitmq-data:

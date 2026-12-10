@@ -2,6 +2,7 @@ import math
 
 import httpx
 
+from app.core.http_clients import client_for
 from app.core.config import settings
 
 
@@ -24,12 +25,13 @@ class Embedder:
             return []
         headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
         vectors: list[list[float]] = []
-        async with httpx.AsyncClient(timeout=settings.EMBEDDING_TIMEOUT_SECONDS, transport=self.transport) as client:
+        async with client_for(transport=self.transport) as client:
             for start in range(0, len(texts), settings.EMBEDDING_BATCH_SIZE):
                 batch = texts[start:start + settings.EMBEDDING_BATCH_SIZE]
                 try:
                     response = await client.post(f"{self.base_url}/embeddings", headers=headers,
-                                                 json={"model": self.model, "input": batch})
+                                                 json={"model": self.model, "input": batch},
+                                                 timeout=settings.EMBEDDING_TIMEOUT_SECONDS)
                     response.raise_for_status()
                 except httpx.HTTPError as exc:
                     raise EmbeddingError(f"Embedding request failed: {exc}") from exc

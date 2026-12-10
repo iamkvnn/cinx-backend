@@ -1,0 +1,515 @@
+{
+  "id": "bold",
+  "name": "Táo bạo",
+  "grid": {
+    "cols": 24,
+    "rows": 12
+  },
+  "variants": {
+    "title": [
+      {
+        "id": "bd-slash",
+        "name": "Vệt chéo",
+        "useWhen": "an energetic opening",
+        "regions": [
+          {
+            "role": "label",
+            "at": {
+              "col": 2,
+              "row": 2,
+              "colSpan": 6,
+              "rowSpan": 1
+            },
+            "surface": "accent"
+          },
+          {
+            "role": "heading",
+            "at": {
+              "col": 2,
+              "row": 4,
+              "colSpan": 15,
+              "rowSpan": 5
+            },
+            "step": "display",
+            "valign": "end"
+          },
+          {
+            "role": "subtitle",
+            "at": {
+              "col": 2,
+              "row": 10,
+              "colSpan": 14,
+              "rowSpan": 2
+            },
+            "tone": "muted"
+          }
+        ],
+        "decor": [
+          {
+            "shape": "polygon",
+            "at": {
+              "col": 16,
+              "row": 1,
+              "colSpan": 9,
+              "rowSpan": 12
+            },
+            "fill": "brand",
+            "points": "30,0 100,0 100,100 0,100",
+            "bleed": true
+          },
+          {
+            "shape": "circle",
+            "at": {
+              "col": 19,
+              "row": 2,
+              "colSpan": 5,
+              "rowSpan": 4
+            },
+            "fill": "accent",
+            "opacity": 0.9
+          }
+        ]
+      },
+      {
+        "id": "bd-stamp",
+        "name": "Con dấu",
+        "useWhen": "a short punchy title",
+        "background": "soft",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 4,
+              "row": 3,
+              "colSpan": 17,
+              "rowSpan": 5
+            },
+            "step": "display",
+            "align": "center",
+            "valign": "center",
+            "rotate": -4,
+            "surface": "card"
+          },
+          {
+            "role": "subtitle",
+            "at": {
+              "col": 5,
+              "row": 9,
+              "colSpan": 15,
+              "rowSpan": 2
+            },
+            "align": "center",
+            "tone": "muted"
+          }
+        ],
+        "decor": [
+          {
+            "shape": "band",
+            "at": {
+              "col": 1,
+              "row": 5,
+              "colSpan": 24,
+              "rowSpan": 3
+            },
+            "fill": "accent",
+            "bleed": true,
+            "opacity": 0.35,
+            "rotate": -4
+          }
+        ]
+      }
+    ],
+    "bullets": [
+      {
+        "id": "bd-quote",
+        "name": "Trích lớn",
+        "useWhen": "one statement that deserves a quote, then a few points",
+        "regions": [
+          {
+            "role": "label",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 5,
+              "rowSpan": 1
+            },
+            "surface": "tint"
+          },
+          {
+            "role": "quote",
+            "at": {
+              "col": 1,
+              "row": 2,
+              "colSpan": 13,
+              "rowSpan": 6
+            },
+            "step": "h1",
+            "tone": "brand"
+          },
+          {
+            "role": "lines",
+            "at": {
+              "col": 15,
+              "row": 2,
+              "colSpan": 10,
+              "rowSpan": 10
+            },
+            "items": {
+              "flow": "stack",
+              "marker": "number",
+              "gap": "normal"
+            }
+          }
+        ],
+        "decor": [
+          {
+            "shape": "line",
+            "at": {
+              "col": 14,
+              "row": 2,
+              "colSpan": 1,
+              "rowSpan": 10
+            },
+            "fill": "line"
+          }
+        ]
+      },
+      {
+        "id": "bd-steps",
+        "name": "Bậc thang",
+        "useWhen": "three or four steps in order",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "step": "h1"
+          },
+          {
+            "role": "lines",
+            "at": {
+              "col": 1,
+              "row": 4,
+              "colSpan": 24,
+              "rowSpan": 8
+            },
+            "items": {
+              "flow": "grid",
+              "columns": 4,
+              "marker": "number",
+              "surface": "card",
+              "gap": "normal"
+            }
+          }
+        ],
+        "decor": [
+          {
+            "shape": "path",
+            "at": {
+              "col": 1,
+              "row": 9,
+              "colSpan": 24,
+              "rowSpan": 4
+            },
+            "fill": "soft",
+            "d": "M0 100 L25 75 L50 50 L75 25 L100 0 L100 100 Z",
+            "bleed": true
+          }
+        ]
+      },
+      {
+        "id": "bd-visual",
+        "name": "Có hình",
+        "useWhen": "points that a simple diagram explains",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 12,
+              "rowSpan": 2
+            },
+            "step": "h1"
+          },
+          {
+            "role": "lines",
+            "at": {
+              "col": 1,
+              "row": 4,
+              "colSpan": 11,
+              "rowSpan": 8
+            },
+            "items": {
+              "flow": "stack",
+              "marker": "icon",
+              "gap": "normal"
+            }
+          },
+          {
+            "role": "illustration",
+            "at": {
+              "col": 13,
+              "row": 2,
+              "colSpan": 12,
+              "rowSpan": 10
+            }
+          }
+        ]
+      }
+    ],
+    "code": [
+      {
+        "id": "bd-code",
+        "name": "Code nghiêng nhãn",
+        "useWhen": "code with a short label and notice",
+        "regions": [
+          {
+            "role": "label",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 4,
+              "rowSpan": 1
+            },
+            "surface": "accent"
+          },
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 2,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "step": "h2"
+          },
+          {
+            "role": "code",
+            "at": {
+              "col": 1,
+              "row": 4,
+              "colSpan": 17,
+              "rowSpan": 8
+            }
+          },
+          {
+            "role": "notice",
+            "at": {
+              "col": 19,
+              "row": 4,
+              "colSpan": 6,
+              "rowSpan": 6
+            },
+            "surface": "tint"
+          }
+        ]
+      },
+      {
+        "id": "bd-code-full",
+        "name": "Code tràn",
+        "useWhen": "long code",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 20,
+              "rowSpan": 2
+            },
+            "step": "h2"
+          },
+          {
+            "role": "code",
+            "at": {
+              "col": 1,
+              "row": 3,
+              "colSpan": 24,
+              "rowSpan": 9
+            }
+          }
+        ]
+      }
+    ],
+    "compare": [
+      {
+        "id": "bd-split",
+        "name": "Hai nửa",
+        "useWhen": "two opposite sides",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "step": "h1",
+            "align": "center"
+          },
+          {
+            "role": "columns",
+            "at": {
+              "col": 2,
+              "row": 4,
+              "colSpan": 22,
+              "rowSpan": 8
+            },
+            "items": {
+              "flow": "grid",
+              "columns": 2,
+              "surface": "card",
+              "gap": "loose"
+            }
+          }
+        ],
+        "decor": [
+          {
+            "shape": "polygon",
+            "at": {
+              "col": 13,
+              "row": 3,
+              "colSpan": 12,
+              "rowSpan": 10
+            },
+            "fill": "soft",
+            "points": "10,0 100,0 100,100 0,100",
+            "bleed": true
+          }
+        ]
+      },
+      {
+        "id": "bd-compare-visual",
+        "name": "So sánh có hình",
+        "useWhen": "a comparison a diagram makes clear",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "step": "h1"
+          },
+          {
+            "role": "illustration",
+            "at": {
+              "col": 1,
+              "row": 3,
+              "colSpan": 10,
+              "rowSpan": 9
+            }
+          },
+          {
+            "role": "columns",
+            "at": {
+              "col": 12,
+              "row": 3,
+              "colSpan": 13,
+              "rowSpan": 9
+            },
+            "items": {
+              "flow": "grid",
+              "columns": 2,
+              "surface": "outline",
+              "gap": "normal"
+            }
+          }
+        ]
+      }
+    ],
+    "takeaway": [
+      {
+        "id": "bd-close",
+        "name": "Kết đậm",
+        "useWhen": "three points to remember",
+        "background": "deep",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 2,
+              "row": 1,
+              "colSpan": 21,
+              "rowSpan": 3
+            },
+            "step": "h1"
+          },
+          {
+            "role": "lines",
+            "at": {
+              "col": 2,
+              "row": 5,
+              "colSpan": 21,
+              "rowSpan": 7
+            },
+            "items": {
+              "flow": "grid",
+              "columns": 3,
+              "marker": "number",
+              "surface": "card",
+              "gap": "normal"
+            }
+          }
+        ],
+        "decor": [
+          {
+            "shape": "circle",
+            "at": {
+              "col": 19,
+              "row": 8,
+              "colSpan": 8,
+              "rowSpan": 7
+            },
+            "fill": "accent",
+            "opacity": 0.35,
+            "bleed": true
+          }
+        ]
+      },
+      {
+        "id": "bd-quote-close",
+        "name": "Kết bằng câu",
+        "useWhen": "one sentence to remember, then up to two points",
+        "background": "soft",
+        "regions": [
+          {
+            "role": "quote",
+            "at": {
+              "col": 2,
+              "row": 2,
+              "colSpan": 20,
+              "rowSpan": 5
+            },
+            "step": "h1",
+            "align": "center"
+          },
+          {
+            "role": "lines",
+            "at": {
+              "col": 4,
+              "row": 8,
+              "colSpan": 17,
+              "rowSpan": 4
+            },
+            "items": {
+              "flow": "grid",
+              "columns": 2,
+              "marker": "dot",
+              "surface": "tint",
+              "gap": "normal"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

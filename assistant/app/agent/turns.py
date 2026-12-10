@@ -17,10 +17,23 @@ def called(messages: list[ModelMessage], tool_names: set[str]) -> bool:
     )
 
 
+def returned(part) -> bool:
+    """A result the tool produced. A call the model was told to make again is a tool return too (outcome `retried`),
+    and a turn stored by pydantic-ai before 2.6x holds it as a `retry-prompt` part: neither is a result."""
+    return part.part_kind == "tool-return" and getattr(part, "outcome", "success") == "success"
+
+
+def sent_back(part) -> bool:
+    """A tool call or an answer the model was told to redo, in either the current or the stored older shape."""
+    if part.part_kind in ("retry-prompt", "retry-feedback"):
+        return True
+    return part.part_kind == "tool-return" and getattr(part, "outcome", "success") != "success"
+
+
 def succeeded(messages: list[ModelMessage], tool_name: str) -> bool:
-    """Whether a call to tool_name returned normally (not a retry prompt)."""
+    """Whether a call to tool_name returned normally (not sent back to the model)."""
     return any(
-        part.part_kind == "tool-return" and part.tool_name == tool_name
+        returned(part) and part.tool_name == tool_name
         for message in messages
         for part in message.parts
     )

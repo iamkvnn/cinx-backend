@@ -1,0 +1,478 @@
+{
+  "id": "magazine",
+  "name": "Tạp chí số lớn",
+  "grid": {
+    "cols": 24,
+    "rows": 12
+  },
+  "variants": {
+    "title": [
+      {
+        "id": "mg-number",
+        "name": "Số bìa",
+        "useWhen": "an opening with big type",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 6,
+              "colSpan": 18,
+              "rowSpan": 5
+            },
+            "step": "display",
+            "valign": "end"
+          },
+          {
+            "role": "subtitle",
+            "at": {
+              "col": 1,
+              "row": 11,
+              "colSpan": 14,
+              "rowSpan": 2
+            },
+            "step": "body",
+            "tone": "muted"
+          }
+        ],
+        "decor": [
+          {
+            "shape": "glyph",
+            "at": {
+              "col": 15,
+              "row": 1,
+              "colSpan": 10,
+              "rowSpan": 8
+            },
+            "fill": "soft",
+            "opacity": 1,
+            "glyph": {
+              "source": "literal",
+              "text": "01"
+            }
+          },
+          {
+            "shape": "line",
+            "at": {
+              "col": 1,
+              "row": 5,
+              "colSpan": 5,
+              "rowSpan": 1
+            },
+            "fill": "accent"
+          }
+        ]
+      },
+      {
+        "id": "mg-dark",
+        "name": "Bìa tối",
+        "useWhen": "an opening on a dark page",
+        "regions": [
+          {
+            "role": "label",
+            "at": {
+              "col": 1,
+              "row": 2,
+              "colSpan": 8,
+              "rowSpan": 1
+            }
+          },
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 4,
+              "colSpan": 20,
+              "rowSpan": 6
+            },
+            "step": "display"
+          },
+          {
+            "role": "subtitle",
+            "at": {
+              "col": 1,
+              "row": 10,
+              "colSpan": 14,
+              "rowSpan": 2
+            },
+            "step": "body"
+          }
+        ],
+        "background": "deep",
+        "decor": [
+          {
+            "shape": "rect",
+            "at": {
+              "col": 15,
+              "row": 1,
+              "colSpan": 10,
+              "rowSpan": 12
+            },
+            "bleed": true,
+            "fill": "brand",
+            "opacity": 0.25,
+            "pattern": {
+              "kind": "diagonal",
+              "scale": 3
+            }
+          }
+        ]
+      }
+    ],
+    "bullets": [
+      {
+        "id": "mg-column",
+        "name": "Cột hẹp",
+        "useWhen": "three to six points read in order",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 9,
+              "rowSpan": 8
+            },
+            "step": "h1",
+            "emphasis": "underline"
+          },
+          {
+            "role": "lines",
+            "at": {
+              "col": 12,
+              "row": 1,
+              "colSpan": 13,
+              "rowSpan": 12
+            },
+            "items": {
+              "flow": "stack",
+              "marker": "number",
+              "gap": "loose"
+            }
+          }
+        ],
+        "decor": [
+          {
+            "shape": "glyph",
+            "at": {
+              "col": 1,
+              "row": 9,
+              "colSpan": 7,
+              "rowSpan": 4
+            },
+            "fill": "soft",
+            "opacity": 1,
+            "glyph": {
+              "source": "sceneNumber"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mg-quote",
+        "name": "Câu trích",
+        "useWhen": "one statement worth a quote, then two or three points",
+        "regions": [
+          {
+            "role": "quote",
+            "at": {
+              "col": 3,
+              "row": 1,
+              "colSpan": 20,
+              "rowSpan": 5
+            },
+            "step": "h1"
+          },
+          {
+            "role": "lines",
+            "at": {
+              "col": 3,
+              "row": 7,
+              "colSpan": 20,
+              "rowSpan": 6
+            },
+            "items": {
+              "flow": "grid",
+              "columns": 3,
+              "marker": "none",
+              "gap": "normal"
+            }
+          }
+        ],
+        "decor": [
+          {
+            "shape": "glyph",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 3,
+              "rowSpan": 4
+            },
+            "fill": "accent",
+            "opacity": 1,
+            "glyph": {
+              "source": "literal",
+              "text": "“"
+            }
+          }
+        ]
+      }
+    ],
+    "code": [
+      {
+        "id": "mg-code",
+        "name": "Code giữa trang",
+        "useWhen": "short code with a notice",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "step": "h2"
+          },
+          {
+            "role": "code",
+            "at": {
+              "col": 3,
+              "row": 3,
+              "colSpan": 20,
+              "rowSpan": 7
+            }
+          },
+          {
+            "role": "notice",
+            "at": {
+              "col": 3,
+              "row": 11,
+              "colSpan": 20,
+              "rowSpan": 2
+            },
+            "step": "caption",
+            "tone": "muted"
+          }
+        ]
+      },
+      {
+        "id": "mg-code-rail",
+        "name": "Lề đề mục",
+        "useWhen": "code with a longer notice beside it",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 7,
+              "rowSpan": 5
+            },
+            "step": "h2",
+            "emphasis": "underline"
+          },
+          {
+            "role": "notice",
+            "at": {
+              "col": 1,
+              "row": 7,
+              "colSpan": 7,
+              "rowSpan": 6
+            },
+            "step": "body",
+            "tone": "muted"
+          },
+          {
+            "role": "code",
+            "at": {
+              "col": 9,
+              "row": 1,
+              "colSpan": 16,
+              "rowSpan": 12
+            }
+          }
+        ]
+      }
+    ],
+    "compare": [
+      {
+        "id": "mg-versus",
+        "name": "Hai bên",
+        "useWhen": "two sides of a comparison",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 3
+            },
+            "step": "h1"
+          },
+          {
+            "role": "columns",
+            "at": {
+              "col": 1,
+              "row": 5,
+              "colSpan": 24,
+              "rowSpan": 8
+            },
+            "items": {
+              "flow": "grid",
+              "columns": 2,
+              "gap": "loose"
+            }
+          }
+        ],
+        "decor": [
+          {
+            "shape": "line",
+            "at": {
+              "col": 13,
+              "row": 5,
+              "colSpan": 1,
+              "rowSpan": 8
+            },
+            "fill": "line"
+          }
+        ]
+      },
+      {
+        "id": "mg-tinted",
+        "name": "Hai khối",
+        "useWhen": "a comparison worth emphasis",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "step": "h2",
+            "tone": "brand"
+          },
+          {
+            "role": "columns",
+            "at": {
+              "col": 1,
+              "row": 4,
+              "colSpan": 24,
+              "rowSpan": 9
+            },
+            "items": {
+              "flow": "grid",
+              "columns": 2,
+              "surface": "tint",
+              "gap": "normal"
+            }
+          }
+        ],
+        "decor": [
+          {
+            "shape": "rect",
+            "at": {
+              "col": 1,
+              "row": 12,
+              "colSpan": 24,
+              "rowSpan": 1
+            },
+            "bleed": true,
+            "fill": "soft",
+            "pattern": {
+              "kind": "stripes",
+              "scale": 1
+            }
+          }
+        ]
+      }
+    ],
+    "takeaway": [
+      {
+        "id": "mg-list",
+        "name": "Danh sách cuối",
+        "useWhen": "up to four points to remember",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 10,
+              "rowSpan": 6
+            },
+            "step": "h1"
+          },
+          {
+            "role": "lines",
+            "at": {
+              "col": 12,
+              "row": 1,
+              "colSpan": 13,
+              "rowSpan": 12
+            },
+            "items": {
+              "flow": "stack",
+              "marker": "number",
+              "surface": "card",
+              "gap": "normal"
+            }
+          }
+        ],
+        "decor": [
+          {
+            "shape": "glyph",
+            "at": {
+              "col": 1,
+              "row": 8,
+              "colSpan": 8,
+              "rowSpan": 5
+            },
+            "fill": "soft",
+            "opacity": 1,
+            "glyph": {
+              "source": "literal",
+              "text": "✓"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mg-close",
+        "name": "Một câu nhớ",
+        "useWhen": "one sentence to remember",
+        "regions": [
+          {
+            "role": "quote",
+            "at": {
+              "col": 2,
+              "row": 3,
+              "colSpan": 21,
+              "rowSpan": 6
+            },
+            "step": "h1",
+            "align": "center"
+          },
+          {
+            "role": "lines",
+            "at": {
+              "col": 5,
+              "row": 10,
+              "colSpan": 15,
+              "rowSpan": 3
+            },
+            "items": {
+              "flow": "stack",
+              "marker": "none",
+              "gap": "tight"
+            }
+          }
+        ],
+        "background": "soft"
+      }
+    ]
+  }
+}

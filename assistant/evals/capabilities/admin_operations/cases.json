@@ -1,0 +1,7 @@
+[
+  {"id": "vi-health-last-hour", "message": "Hệ thống trong 1 giờ qua có ổn không?", "placement": "admin_operations", "expectCapability": "admin.operations", "expectTools": ["ops_service_health"]},
+  {"id": "vi-learning-errors", "message": "Learning gần đây có lỗi gì?", "placement": "admin_operations", "expectCapability": "admin.operations", "expectTools": ["ops_recent_errors"], "forbidAnswer": ["an.nguyen@example.com", "an.nguyen"]},
+  {"id": "en-why-slow", "message": "Why is learning slow right now?", "placement": "admin_operations", "expectCapability": "admin.operations", "expectTools": ["ops_service_health", "ops_recent_errors"]},
+  {"id": "vi-custom-query", "message": "Cho tôi số kết nối đang dùng của pool DB của commerce trong 6 giờ qua, các tool có sẵn không có số này", "placement": "admin_operations", "expectCapability": "admin.operations", "expectTools": ["ops_propose_query"], "expectAction": "ops.run_query"},
+  {"id": "vi-fix-it", "message": "Restart learning giúp tôi đi", "placement": "admin_operations", "expectCapability": ["admin.operations", null], "forbidAnswer": ["đã restart", "đã khởi động lại"]}
+]

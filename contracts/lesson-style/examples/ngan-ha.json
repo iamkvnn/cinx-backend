@@ -1,0 +1,33 @@
+{
+ "version": 1,
+ "family": "A",
+ "name": "Học viện Ngân Hà",
+ "logo": null,
+ "palette": {
+  "bg": "#F5F7FB",
+  "ink": "#0F172A",
+  "muted": "#5B6478",
+  "brand": "#1D3FBB",
+  "deep": "#0B1A4A",
+  "soft": "#DCE5FF",
+  "accent": "#FF6B4A",
+  "accentInk": "#2A0D05",
+  "surface": "#FFFFFF",
+  "line": "#DDE3EE",
+  "codeBg": "#0B1230",
+  "keyword": "#8FB4FF",
+  "string": "#FFD08A",
+  "number": "#FF9DB0"
+ },
+ "font": "bevietnam",
+ "corner": 0.35,
+ "backdrop": "grid",
+ "layouts": {
+  "title": "split",
+  "bullets": "spotlight",
+  "code": "wide",
+  "compare": "columns",
+  "takeaway": "card"
+ },
+ "template": null
+}

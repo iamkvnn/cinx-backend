@@ -10,6 +10,7 @@ import time
 
 import httpx
 
+from app.core.http_clients import client_for
 from app.core.config import settings
 
 log = logging.getLogger(__name__)
@@ -43,9 +44,8 @@ class ContextWindows:
             self._fetched_at = self._clock()
             headers = {"Authorization": f"Bearer {settings.LLM_API_KEY}"} if settings.LLM_API_KEY else {}
             try:
-                async with httpx.AsyncClient(base_url=settings.LLM_BASE_URL, headers=headers, timeout=5.0,
-                                             transport=self._transport) as client:
-                    response = await client.get("/models")
+                async with client_for(settings.LLM_BASE_URL, self._transport) as client:
+                    response = await client.get("/models", headers=headers, timeout=5.0)
                     response.raise_for_status()
                     models = response.json().get("data", [])
             except (httpx.HTTPError, ValueError) as exc:

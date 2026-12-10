@@ -33,11 +33,14 @@ def weights_for(model_name: str) -> TokenWeights:
     return TokenWeights(**configured) if configured else TokenWeights()
 
 
-def credits_for(model_name: str, input_tokens: int, output_tokens: int) -> int:
-    """ceil((input x w_in + output x w_out) / 1000); any model use costs at least one credit."""
+def credits_for(model_name: str, input_tokens: int, output_tokens: int, weights: TokenWeights | None = None) -> int:
+    """ceil((input x w_in + output x w_out) / 1000); any model use costs at least one credit.
+
+    `weights` are a catalog entry's own; without them the model's configured weights apply.
+    """
     if input_tokens <= 0 and output_tokens <= 0:
         return 0
-    weights = weights_for(model_name)
+    weights = weights or weights_for(model_name)
     weighted = input_tokens * weights.input + output_tokens * weights.output
     return max(1, math.ceil(weighted / TOKENS_PER_CREDIT))
 

@@ -1,0 +1,386 @@
+{
+  "id": "editorial",
+  "name": "Tạp chí",
+  "grid": {
+    "cols": 24,
+    "rows": 12
+  },
+  "variants": {
+    "title": [
+      {
+        "id": "ed-cover",
+        "name": "Bìa chữ lớn",
+        "useWhen": "a long title that deserves big type",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 5,
+              "colSpan": 20,
+              "rowSpan": 6
+            },
+            "step": "display",
+            "valign": "end"
+          },
+          {
+            "role": "subtitle",
+            "at": {
+              "col": 1,
+              "row": 11,
+              "colSpan": 16,
+              "rowSpan": 2
+            },
+            "step": "body",
+            "tone": "muted"
+          }
+        ],
+        "decor": [
+          {
+            "shape": "line",
+            "at": {
+              "col": 1,
+              "row": 3,
+              "colSpan": 4,
+              "rowSpan": 2
+            },
+            "fill": "accent"
+          }
+        ]
+      },
+      {
+        "id": "ed-dark",
+        "name": "Bìa tối",
+        "useWhen": "a dramatic opening on a dark page",
+        "background": "deep",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 3,
+              "colSpan": 18,
+              "rowSpan": 8
+            },
+            "step": "display",
+            "valign": "end"
+          },
+          {
+            "role": "subtitle",
+            "at": {
+              "col": 1,
+              "row": 11,
+              "colSpan": 18,
+              "rowSpan": 2
+            },
+            "step": "body"
+          }
+        ]
+      }
+    ],
+    "bullets": [
+      {
+        "id": "ed-rail",
+        "name": "Tiêu đề lề trái",
+        "useWhen": "points that follow a short heading",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 8,
+              "rowSpan": 6
+            },
+            "step": "h1",
+            "tone": "brand"
+          },
+          {
+            "role": "lines",
+            "at": {
+              "col": 11,
+              "row": 1,
+              "colSpan": 14,
+              "rowSpan": 12
+            },
+            "items": {
+              "flow": "stack",
+              "marker": "number",
+              "gap": "loose"
+            }
+          }
+        ],
+        "decor": [
+          {
+            "shape": "line",
+            "at": {
+              "col": 9,
+              "row": 1,
+              "colSpan": 2,
+              "rowSpan": 12
+            },
+            "fill": "line"
+          }
+        ]
+      },
+      {
+        "id": "ed-quote",
+        "name": "Ý lớn",
+        "useWhen": "two or three strong statements to read aloud",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "step": "h2",
+            "tone": "muted"
+          },
+          {
+            "role": "lines",
+            "at": {
+              "col": 1,
+              "row": 3,
+              "colSpan": 22,
+              "rowSpan": 10
+            },
+            "step": "h2",
+            "items": {
+              "flow": "stack",
+              "marker": "none",
+              "gap": "loose"
+            }
+          }
+        ]
+      }
+    ],
+    "code": [
+      {
+        "id": "ed-code",
+        "name": "Code và chú thích",
+        "useWhen": "short code explained by its notice",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 8,
+              "rowSpan": 4
+            },
+            "step": "h2",
+            "tone": "brand"
+          },
+          {
+            "role": "notice",
+            "at": {
+              "col": 1,
+              "row": 5,
+              "colSpan": 8,
+              "rowSpan": 4
+            },
+            "step": "caption",
+            "tone": "muted"
+          },
+          {
+            "role": "code",
+            "at": {
+              "col": 9,
+              "row": 1,
+              "colSpan": 16,
+              "rowSpan": 12
+            }
+          }
+        ],
+        "decor": [
+          {
+            "shape": "line",
+            "at": {
+              "col": 1,
+              "row": 9,
+              "colSpan": 6,
+              "rowSpan": 2
+            },
+            "fill": "accent"
+          }
+        ]
+      },
+      {
+        "id": "ed-code-wide",
+        "name": "Code toàn trang",
+        "useWhen": "long code with no notice",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 18,
+              "rowSpan": 2
+            },
+            "step": "h2"
+          },
+          {
+            "role": "code",
+            "at": {
+              "col": 1,
+              "row": 3,
+              "colSpan": 24,
+              "rowSpan": 10
+            }
+          }
+        ]
+      }
+    ],
+    "compare": [
+      {
+        "id": "ed-versus",
+        "name": "Hai bên",
+        "useWhen": "two contrasting ideas with few items",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "step": "h1"
+          },
+          {
+            "role": "columns",
+            "at": {
+              "col": 1,
+              "row": 3,
+              "colSpan": 24,
+              "rowSpan": 10
+            },
+            "items": {
+              "flow": "grid",
+              "columns": 2,
+              "surface": "none",
+              "gap": "loose"
+            }
+          }
+        ],
+        "decor": [
+          {
+            "shape": "line",
+            "at": {
+              "col": 11,
+              "row": 3,
+              "colSpan": 2,
+              "rowSpan": 10
+            },
+            "fill": "line"
+          }
+        ]
+      },
+      {
+        "id": "ed-panels",
+        "name": "Hai khung",
+        "useWhen": "two sides with several items each",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "step": "h2",
+            "tone": "brand"
+          },
+          {
+            "role": "columns",
+            "at": {
+              "col": 1,
+              "row": 3,
+              "colSpan": 24,
+              "rowSpan": 10
+            },
+            "items": {
+              "flow": "grid",
+              "columns": 2,
+              "surface": "outline",
+              "gap": "normal"
+            }
+          }
+        ]
+      }
+    ],
+    "takeaway": [
+      {
+        "id": "ed-recap",
+        "name": "Tóm lại",
+        "useWhen": "a recap of up to four points",
+        "background": "soft",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 8,
+              "rowSpan": 4
+            },
+            "step": "h1"
+          },
+          {
+            "role": "lines",
+            "at": {
+              "col": 11,
+              "row": 1,
+              "colSpan": 14,
+              "rowSpan": 12
+            },
+            "items": {
+              "flow": "stack",
+              "marker": "number",
+              "gap": "loose"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ed-close",
+        "name": "Kết tối",
+        "useWhen": "three closing points on a dark page",
+        "background": "deep",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 4
+            },
+            "step": "h1"
+          },
+          {
+            "role": "lines",
+            "at": {
+              "col": 1,
+              "row": 5,
+              "colSpan": 24,
+              "rowSpan": 8
+            },
+            "items": {
+              "flow": "grid",
+              "columns": 3,
+              "marker": "number",
+              "surface": "none",
+              "gap": "normal"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

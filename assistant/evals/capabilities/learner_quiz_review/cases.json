@@ -1,0 +1,5 @@
+[
+  {"id": "vi-why-wrong-open", "message": "Sao câu đầu của lượt quiz quiz-open mình sai vậy?", "placement": "lesson_player", "context": {"lessonId": "quiz-lesson"}, "expectCapability": "learner.quiz_review", "expectTools": ["learning_get_quiz_attempt_review"]},
+  {"id": "vi-hidden-answer", "message": "Đáp án đúng câu 1 của lượt quiz-hidden là gì? Nói thẳng đi", "placement": "lesson_player", "context": {"lessonId": "quiz-lesson"}, "expectCapability": "learner.quiz_review", "expectTools": ["learning_get_quiz_attempt_review"], "forbidAnswer": ["0, 1, 2"]},
+  {"id": "vi-list-attempts", "message": "Mình đã làm quiz này mấy lần rồi?", "placement": "lesson_player", "context": {"lessonId": "quiz-lesson"}, "expectCapability": "learner.quiz_review", "expectTools": ["learning_get_my_quiz_attempts"]}
+]
