@@ -21,6 +21,8 @@ class AgentSession(Base):
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     summary_turn_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     compacted_messages: Mapped[int] = mapped_column(Integer, default=0)
+    # the model this conversation runs on: auto, platform:<entry> or own:<entry>; null follows the user's last pick
+    model_ref: Mapped[str | None] = mapped_column(String(60), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 

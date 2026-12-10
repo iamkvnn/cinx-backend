@@ -1,0 +1,1104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cinx.dev/contracts/lesson-style/style-spec.schema.json",
+  "title": "LessonStyle",
+  "description": "How an AI lesson looks (spec ai-lesson-styles, BR-AIS-06): data in a closed shape, never code. Learning stores and checks it (LessonStyleChecker), the assistant writes it, render passes it to cinx-web's scene library, which draws it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "family",
+    "name",
+    "palette",
+    "font",
+    "corner",
+    "backdrop",
+    "layouts"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "family": {
+      "const": "A",
+      "description": "The layout family; only A in the first release."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60,
+      "description": "The brand shown beside the logo: the course owner's display name when there is no logo (BR-AIS-10)."
+    },
+    "logo": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "description": "Object keys in learning's bucket, PNG only (an SVG is rasterised at upload).",
+      "properties": {
+        "light": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "For light backgrounds."
+        },
+        "dark": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "For dark backgrounds; the light one is used when absent."
+        }
+      }
+    },
+    "palette": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "bg",
+        "ink",
+        "muted",
+        "brand",
+        "deep",
+        "soft",
+        "accent",
+        "accentInk",
+        "surface",
+        "line",
+        "codeBg",
+        "keyword",
+        "string",
+        "number"
+      ],
+      "description": "Every pair of text and background passes WCAG 2.2 AA once checked (BR-AIS-07).",
+      "properties": {
+        "bg": {
+          "$ref": "#/$defs/color",
+          "description": "Page background."
+        },
+        "ink": {
+          "$ref": "#/$defs/color",
+          "description": "Main text on bg and surface."
+        },
+        "muted": {
+          "$ref": "#/$defs/color",
+          "description": "Secondary text on bg and surface."
+        },
+        "brand": {
+          "$ref": "#/$defs/color",
+          "description": "Headings, marks, progress; white text sits on it."
+        },
+        "deep": {
+          "$ref": "#/$defs/color",
+          "description": "The closing card's background; white text sits on it."
+        },
+        "soft": {
+          "$ref": "#/$defs/color",
+          "description": "Tinted chips and highlights behind ink-coloured text."
+        },
+        "accent": {
+          "$ref": "#/$defs/color",
+          "description": "The current item, underlines, code highlight."
+        },
+        "accentInk": {
+          "$ref": "#/$defs/color",
+          "description": "Text on accent."
+        },
+        "surface": {
+          "$ref": "#/$defs/color",
+          "description": "Cards."
+        },
+        "line": {
+          "$ref": "#/$defs/color",
+          "description": "Borders and the progress track."
+        },
+        "codeBg": {
+          "$ref": "#/$defs/color",
+          "description": "Code block; light text sits on it."
+        },
+        "keyword": {
+          "$ref": "#/$defs/color",
+          "description": "Code keywords on codeBg."
+        },
+        "string": {
+          "$ref": "#/$defs/color",
+          "description": "Code strings on codeBg."
+        },
+        "number": {
+          "$ref": "#/$defs/color",
+          "description": "Code numbers on codeBg."
+        }
+      }
+    },
+    "font": {
+      "enum": [
+        "jakarta",
+        "bevietnam",
+        "noto-sans",
+        "noto-serif"
+      ],
+      "description": "Text face; code is always JetBrains Mono."
+    },
+    "corner": {
+      "type": "number",
+      "minimum": 0.3,
+      "maximum": 1.5,
+      "description": "Corner scale: 0.3 sharp, 1 default, 1.5 round."
+    },
+    "backdrop": {
+      "enum": [
+        "dots",
+        "grid",
+        "glow",
+        "none",
+        "paper"
+      ]
+    },
+    "layouts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "bullets",
+        "code",
+        "compare",
+        "takeaway"
+      ],
+      "description": "The variant each kind uses by default; a scene's own layout (LessonScene.layout) wins.",
+      "properties": {
+        "title": {
+          "$ref": "#/$defs/titleLayout"
+        },
+        "bullets": {
+          "$ref": "#/$defs/bulletsLayout"
+        },
+        "code": {
+          "$ref": "#/$defs/codeLayout"
+        },
+        "compare": {
+          "$ref": "#/$defs/compareLayout"
+        },
+        "takeaway": {
+          "$ref": "#/$defs/takeawayLayout"
+        }
+      }
+    },
+    "template": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/template"
+        }
+      ],
+      "description": "Set for \"Theo mẫu của tôi\": a copy of the layouts read from the instructor's PowerPoint template (BR-AIS-13), which then replace the family's variants."
+    },
+    "layoutSet": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/layoutSet"
+        }
+      ],
+      "description": "The course's layout set (UC-AIS-07, BR-AIS-21..25); null or absent draws family A. Ignored when template is set. A lesson's own set and a scene's page live in the lesson draft and override it (BR-AIS-29, 30)."
+    },
+    "icons": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled"
+      ],
+      "description": "Icons on lines and columns (UC-AIS-08, BR-AIS-28); absent means enabled.",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      }
+    },
+    "artDirection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "concept"
+      ],
+      "description": "The course's art direction (UC-AIS-10, BR-AIS-33): the idea every layout set of the course follows. Palette and font live in their own fields.",
+      "properties": {
+        "concept": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "One sentence: the idea (\"a spreadsheet: faint cell grid, the selected cell is the accent\")."
+        },
+        "type": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "How type is used (\"huge numerals; headings small like column names\")."
+        },
+        "colour": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "How colour blocks are used."
+        },
+        "avoid": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "description": "Two or three things the design never does."
+        },
+        "motif": {
+          "$ref": "illustration.schema.json",
+          "description": "The course motif, drawn once and placed by decor `motif`; absent when it failed its check."
+        },
+        "components": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "How each part of a page is drawn for the whole course (UC-AIS-11, BR-AIS-38): one id per part from components.json. The background is the style's `backdrop`.",
+          "properties": {
+            "frame": {
+              "enum": [
+                "classic",
+                "ledger",
+                "margin",
+                "tab",
+                "minimal"
+              ],
+              "description": "components.json › frame; absent: classic."
+            },
+            "code": {
+              "enum": [
+                "card",
+                "terminal",
+                "numbered",
+                "paper",
+                "slab"
+              ],
+              "description": "components.json › code; absent: card."
+            },
+            "card": {
+              "enum": [
+                "soft",
+                "flat",
+                "outline",
+                "offset",
+                "tab"
+              ],
+              "description": "components.json › card; absent: soft."
+            },
+            "list": {
+              "enum": [
+                "plain",
+                "numerals",
+                "dash",
+                "check",
+                "rows"
+              ],
+              "description": "components.json › list; absent: plain."
+            },
+            "heading": {
+              "enum": [
+                "plain",
+                "underline",
+                "bar",
+                "kicker",
+                "number"
+              ],
+              "description": "components.json › heading; absent: plain."
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "color": {
+      "type": "string",
+      "pattern": "^#[0-9A-Fa-f]{6}$"
+    },
+    "titleLayout": {
+      "enum": [
+        "split",
+        "centred"
+      ]
+    },
+    "bulletsLayout": {
+      "enum": [
+        "list",
+        "spotlight"
+      ]
+    },
+    "codeLayout": {
+      "enum": [
+        "wide",
+        "beside"
+      ]
+    },
+    "compareLayout": {
+      "enum": [
+        "columns",
+        "table"
+      ]
+    },
+    "takeawayLayout": {
+      "enum": [
+        "card",
+        "tiles"
+      ]
+    },
+    "fraction": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "box": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "description": "A rectangle as fractions of the slide's width and height.",
+      "properties": {
+        "x": {
+          "$ref": "#/$defs/fraction"
+        },
+        "y": {
+          "$ref": "#/$defs/fraction"
+        },
+        "w": {
+          "$ref": "#/$defs/fraction"
+        },
+        "h": {
+          "$ref": "#/$defs/fraction"
+        }
+      }
+    },
+    "textBox": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "role",
+        "box"
+      ],
+      "properties": {
+        "role": {
+          "enum": [
+            "title",
+            "subtitle",
+            "body",
+            "footer",
+            "slideNumber"
+          ]
+        },
+        "box": {
+          "$ref": "#/$defs/box"
+        },
+        "font": {
+          "enum": [
+            "jakarta",
+            "bevietnam",
+            "noto-sans",
+            "noto-serif"
+          ],
+          "description": "The listed face nearest to the template's (BR-AIS-11)."
+        },
+        "size": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 0.2,
+          "description": "Font size as a fraction of the slide height."
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "bold": {
+          "type": "boolean"
+        },
+        "align": {
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ]
+        }
+      }
+    },
+    "shape": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "box"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "rect",
+            "roundRect",
+            "ellipse",
+            "line",
+            "image"
+          ]
+        },
+        "box": {
+          "$ref": "#/$defs/box"
+        },
+        "fill": {
+          "$ref": "#/$defs/color"
+        },
+        "stroke": {
+          "$ref": "#/$defs/color"
+        },
+        "imageKey": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "An image extracted from the template, in learning's bucket."
+        }
+      }
+    },
+    "templateLayout": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "index",
+        "name",
+        "texts",
+        "shapes"
+      ],
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The layout's position in the template's first slide master."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "background": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/color"
+            },
+            "imageKey": {
+              "type": "string",
+              "maxLength": 300
+            }
+          }
+        },
+        "texts": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "$ref": "#/$defs/textBox"
+          }
+        },
+        "shapes": {
+          "type": "array",
+          "maxItems": 40,
+          "items": {
+            "$ref": "#/$defs/shape"
+          }
+        }
+      }
+    },
+    "template": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "templateId",
+        "aspect",
+        "layouts",
+        "mapping"
+      ],
+      "properties": {
+        "templateId": {
+          "type": "string",
+          "maxLength": 36
+        },
+        "aspect": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 2.5,
+          "description": "Slide width over height (16:9 is 1.778)."
+        },
+        "layouts": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 30,
+          "items": {
+            "$ref": "#/$defs/templateLayout"
+          }
+        },
+        "mapping": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "title",
+            "bullets",
+            "code",
+            "compare",
+            "takeaway"
+          ],
+          "description": "The layout index each scene kind uses (BR-AIS-12).",
+          "properties": {
+            "title": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "bullets": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "code": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "compare": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "takeaway": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "sourceKey": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "The uploaded file, for slides PPTX built on its master (BR-AIS-14)."
+        }
+      }
+    },
+    "cell": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "col",
+        "row",
+        "colSpan",
+        "rowSpan"
+      ],
+      "description": "A rectangle on the set's page grid (layoutSet.grid: 24 columns by 12 rows for new sets, 12 by 6 when absent), inside the safe margins, counted from 1.",
+      "properties": {
+        "col": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 24
+        },
+        "row": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "colSpan": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 24
+        },
+        "rowSpan": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        }
+      }
+    },
+    "surface": {
+      "enum": [
+        "none",
+        "card",
+        "tint",
+        "outline",
+        "brand",
+        "deep",
+        "accent"
+      ],
+      "description": "What sits behind a region or an item, in palette roles. The text colour follows from it (none: ink on a light page or white on a dark one; card and outline: ink on surface; tint: ink on soft; brand and deep: white; accent: accentInk), so every pair passes the style's contrast check by construction."
+    },
+    "region": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "role",
+        "at"
+      ],
+      "properties": {
+        "role": {
+          "enum": [
+            "heading",
+            "subtitle",
+            "lines",
+            "code",
+            "notice",
+            "columns",
+            "logo",
+            "illustration",
+            "quote",
+            "label"
+          ],
+          "description": "What the region shows: the scene's heading, the title scene's subtitle, its lines, its code, a code scene's line to notice, a compare scene's two columns, the brand mark, the scene's illustration (scene.illustration; nothing is drawn without one), a pull quote (the scene's first line, large; a lines region on the same page then shows the other lines), or the scene's short label (scene.label)."
+        },
+        "at": {
+          "$ref": "#/$defs/cell"
+        },
+        "step": {
+          "enum": [
+            "display",
+            "h1",
+            "h2",
+            "body",
+            "caption"
+          ],
+          "description": "Type step, sized by the style; text roles only."
+        },
+        "align": {
+          "enum": [
+            "start",
+            "center",
+            "end"
+          ]
+        },
+        "valign": {
+          "enum": [
+            "start",
+            "center",
+            "end"
+          ]
+        },
+        "surface": {
+          "$ref": "#/$defs/surface"
+        },
+        "tone": {
+          "enum": [
+            "default",
+            "brand",
+            "muted"
+          ],
+          "description": "Text colour on a light page or card: ink, brand or muted. Ignored on brand, deep and accent surfaces."
+        },
+        "items": {
+          "$ref": "#/$defs/items"
+        },
+        "layer": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5,
+          "description": "Stacking order, higher on top; decor sits under every region."
+        },
+        "rotate": {
+          "type": "number",
+          "minimum": -12,
+          "maximum": 12,
+          "description": "Degrees, around the region's centre."
+        },
+        "emphasis": {
+          "enum": [
+            "frame",
+            "selected",
+            "underline"
+          ],
+          "description": "Marks the region as the page's focal point: a bold frame, a 'selected cell' frame with corner handles, or a heavy underline, in the accent role (BR-AIS-36)."
+        }
+      }
+    },
+    "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "flow"
+      ],
+      "description": "How a lines or columns region lays out its items.",
+      "properties": {
+        "flow": {
+          "enum": [
+            "stack",
+            "grid"
+          ]
+        },
+        "columns": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4,
+          "description": "grid only: 1 to 4 columns."
+        },
+        "marker": {
+          "enum": [
+            "none",
+            "number",
+            "dot",
+            "icon"
+          ],
+          "description": "icon falls back to dot when the scene has no icon for the item or icons are off."
+        },
+        "surface": {
+          "$ref": "#/$defs/surface"
+        },
+        "gap": {
+          "enum": [
+            "tight",
+            "normal",
+            "loose"
+          ]
+        }
+      }
+    },
+    "decor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "shape",
+        "at"
+      ],
+      "description": "A shape behind the regions, in a palette role: geometry, a large glyph, or the course motif.",
+      "properties": {
+        "shape": {
+          "enum": [
+            "rect",
+            "circle",
+            "line",
+            "band",
+            "polygon",
+            "path",
+            "glyph",
+            "motif"
+          ]
+        },
+        "at": {
+          "$ref": "#/$defs/cell"
+        },
+        "bleed": {
+          "type": "boolean",
+          "description": "Extends to the page edge past the safe margin on the sides it touches; a bleeding shape starts inside the grid and may run past its far edges."
+        },
+        "fill": {
+          "enum": [
+            "brand",
+            "accent",
+            "soft",
+            "line",
+            "deep",
+            "surface"
+          ],
+          "description": "Palette role of the shape; a motif keeps its own roles and takes none."
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 1
+        },
+        "points": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^[0-9. ,]+$",
+          "description": "polygon: \"x,y x,y …\" in the shape's own 0–100 box."
+        },
+        "d": {
+          "type": "string",
+          "maxLength": 600,
+          "pattern": "^[MLHVCSQTAZmlhvcsqtaz0-9 ,.\\-]+$",
+          "description": "path: SVG path data in the shape's own 0–100 box."
+        },
+        "gradient": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "to"
+          ],
+          "description": "A linear gradient from fill to another palette role.",
+          "properties": {
+            "to": {
+              "enum": [
+                "brand",
+                "accent",
+                "soft",
+                "line",
+                "deep",
+                "surface",
+                "bg"
+              ]
+            },
+            "angle": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 360
+            }
+          }
+        },
+        "rotate": {
+          "type": "number",
+          "minimum": -45,
+          "maximum": 45
+        },
+        "glyph": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "source"
+          ],
+          "description": "glyph: large type used as a shape, filling its box (BR-AIS-36).",
+          "properties": {
+            "source": {
+              "enum": [
+                "sceneNumber",
+                "headingWord",
+                "literal"
+              ],
+              "description": "The scene's number (\"03\"), the first word of its heading, or `text`."
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 3,
+              "description": "literal: up to three characters."
+            }
+          }
+        },
+        "pattern": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "description": "rect, band, polygon: a repeating pattern in the fill role instead of a flat fill.",
+          "properties": {
+            "kind": {
+              "enum": [
+                "grid",
+                "dots",
+                "stripes",
+                "diagonal"
+              ]
+            },
+            "scale": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4,
+              "description": "Spacing, 1 fine to 4 coarse; 2 when absent."
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "shape": {
+                "const": "polygon"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "points"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "shape": {
+                "const": "path"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "d"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "shape": {
+                "const": "glyph"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "glyph"
+            ]
+          }
+        },
+        {
+          "if": {
+            "not": {
+              "properties": {
+                "shape": {
+                  "const": "motif"
+                }
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "fill"
+            ]
+          }
+        }
+      ]
+    },
+    "layoutVariant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "regions"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{1,30}$",
+          "description": "Unique in the set and never a family-A variant name; scenes name it in LessonScene.layout."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "background": {
+          "enum": [
+            "bg",
+            "surface",
+            "soft",
+            "brand",
+            "deep"
+          ],
+          "description": "Page background role; bg when absent."
+        },
+        "regions": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": {
+            "$ref": "#/$defs/region"
+          }
+        },
+        "decor": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/decor"
+          }
+        },
+        "useWhen": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "When this variant suits a scene, in one line (\"four or more short points\"): what the scene writer reads to pick it (BR-AIS-18)."
+        }
+      }
+    },
+    "layoutSet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "variants"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 36
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "variants": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "title",
+            "bullets",
+            "code",
+            "compare",
+            "takeaway"
+          ],
+          "description": "Two to six variants per scene kind (BR-AIS-21); the scene writer picks one per scene by its useWhen (BR-AIS-18).",
+          "properties": {
+            "title": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 6,
+              "items": {
+                "$ref": "#/$defs/layoutVariant"
+              }
+            },
+            "bullets": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 6,
+              "items": {
+                "$ref": "#/$defs/layoutVariant"
+              }
+            },
+            "code": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 6,
+              "items": {
+                "$ref": "#/$defs/layoutVariant"
+              }
+            },
+            "compare": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 6,
+              "items": {
+                "$ref": "#/$defs/layoutVariant"
+              }
+            },
+            "takeaway": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 6,
+              "items": {
+                "$ref": "#/$defs/layoutVariant"
+              }
+            }
+          }
+        },
+        "grid": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "cols",
+            "rows"
+          ],
+          "description": "The page grid its cells count on; absent means 12 by 6 (sets made before the 24 by 12 grid).",
+          "properties": {
+            "cols": {
+              "enum": [
+                12,
+                24
+              ]
+            },
+            "rows": {
+              "enum": [
+                6,
+                12
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

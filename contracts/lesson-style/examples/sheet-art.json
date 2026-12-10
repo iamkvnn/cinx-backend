@@ -1,0 +1,714 @@
+{
+  "version": 1,
+  "family": "A",
+  "name": "Bảng tính",
+  "logo": null,
+  "palette": {
+    "bg": "#F6F8F5",
+    "ink": "#14201A",
+    "muted": "#56655C",
+    "brand": "#1A6B43",
+    "deep": "#0F3D27",
+    "soft": "#D7EEDF",
+    "accent": "#E8A33D",
+    "accentInk": "#241500",
+    "surface": "#FFFFFF",
+    "line": "#D5DED8",
+    "codeBg": "#12251B",
+    "keyword": "#7EE2A8",
+    "string": "#F6C76B",
+    "number": "#F49B8B"
+  },
+  "font": "jakarta",
+  "corner": 0.3,
+  "backdrop": "none",
+  "layouts": {
+    "title": "split",
+    "bullets": "list",
+    "code": "wide",
+    "compare": "columns",
+    "takeaway": "card"
+  },
+  "template": null,
+  "layoutSet": {
+    "id": "sheet",
+    "name": "Bảng tính",
+    "grid": {
+      "cols": 24,
+      "rows": 12
+    },
+    "variants": {
+      "title": [
+        {
+          "id": "sh-cell",
+          "name": "Ô đang chọn",
+          "useWhen": "an opening; the title in one large selected cell",
+          "regions": [
+            {
+              "role": "heading",
+              "at": {
+                "col": 3,
+                "row": 3,
+                "colSpan": 17,
+                "rowSpan": 5
+              },
+              "step": "display",
+              "valign": "center",
+              "surface": "card",
+              "emphasis": "selected"
+            },
+            {
+              "role": "subtitle",
+              "at": {
+                "col": 3,
+                "row": 9,
+                "colSpan": 14,
+                "rowSpan": 2
+              },
+              "step": "body",
+              "tone": "muted"
+            }
+          ],
+          "decor": [
+            {
+              "shape": "rect",
+              "at": {
+                "col": 1,
+                "row": 1,
+                "colSpan": 24,
+                "rowSpan": 12
+              },
+              "bleed": true,
+              "fill": "line",
+              "opacity": 0.35,
+              "pattern": {
+                "kind": "grid",
+                "scale": 2
+              }
+            },
+            {
+              "shape": "motif",
+              "at": {
+                "col": 20,
+                "row": 8,
+                "colSpan": 5,
+                "rowSpan": 4
+              }
+            }
+          ]
+        },
+        {
+          "id": "sh-column",
+          "name": "Cột số hàng",
+          "useWhen": "an opening with a strong brand column",
+          "regions": [
+            {
+              "role": "heading",
+              "at": {
+                "col": 7,
+                "row": 3,
+                "colSpan": 17,
+                "rowSpan": 5
+              },
+              "step": "display",
+              "valign": "end"
+            },
+            {
+              "role": "subtitle",
+              "at": {
+                "col": 7,
+                "row": 9,
+                "colSpan": 14,
+                "rowSpan": 2
+              },
+              "step": "body"
+            }
+          ],
+          "background": "deep",
+          "decor": [
+            {
+              "shape": "band",
+              "at": {
+                "col": 1,
+                "row": 1,
+                "colSpan": 5,
+                "rowSpan": 12
+              },
+              "bleed": true,
+              "fill": "brand"
+            },
+            {
+              "shape": "glyph",
+              "at": {
+                "col": 1,
+                "row": 2,
+                "colSpan": 5,
+                "rowSpan": 3
+              },
+              "fill": "soft",
+              "opacity": 0.9,
+              "glyph": {
+                "source": "literal",
+                "text": "A1"
+              }
+            }
+          ]
+        }
+      ],
+      "bullets": [
+        {
+          "id": "sh-rows",
+          "name": "Các hàng",
+          "useWhen": "three to six points read in order, like rows of a table",
+          "regions": [
+            {
+              "role": "heading",
+              "at": {
+                "col": 1,
+                "row": 1,
+                "colSpan": 19,
+                "rowSpan": 2
+              },
+              "step": "h1"
+            },
+            {
+              "role": "lines",
+              "at": {
+                "col": 1,
+                "row": 3,
+                "colSpan": 24,
+                "rowSpan": 10
+              },
+              "items": {
+                "flow": "stack",
+                "marker": "number",
+                "surface": "outline",
+                "gap": "tight"
+              }
+            }
+          ],
+          "decor": [
+            {
+              "shape": "glyph",
+              "at": {
+                "col": 20,
+                "row": 1,
+                "colSpan": 5,
+                "rowSpan": 2
+              },
+              "fill": "line",
+              "opacity": 0.6,
+              "glyph": {
+                "source": "sceneNumber"
+              }
+            }
+          ]
+        },
+        {
+          "id": "sh-tiles",
+          "name": "Thẻ có icon",
+          "useWhen": "four distinct ideas of equal weight",
+          "regions": [
+            {
+              "role": "heading",
+              "at": {
+                "col": 1,
+                "row": 1,
+                "colSpan": 7,
+                "rowSpan": 6
+              },
+              "step": "h1",
+              "tone": "brand",
+              "emphasis": "underline"
+            },
+            {
+              "role": "lines",
+              "at": {
+                "col": 9,
+                "row": 1,
+                "colSpan": 16,
+                "rowSpan": 12
+              },
+              "items": {
+                "flow": "grid",
+                "columns": 2,
+                "marker": "icon",
+                "surface": "card",
+                "gap": "normal"
+              }
+            }
+          ],
+          "decor": [
+            {
+              "shape": "motif",
+              "at": {
+                "col": 1,
+                "row": 9,
+                "colSpan": 6,
+                "rowSpan": 4
+              }
+            }
+          ]
+        },
+        {
+          "id": "sh-quote",
+          "name": "Một câu dẫn trang",
+          "useWhen": "one statement that leads, then two or three short points",
+          "regions": [
+            {
+              "role": "quote",
+              "at": {
+                "col": 1,
+                "row": 1,
+                "colSpan": 24,
+                "rowSpan": 4
+              },
+              "step": "h1",
+              "surface": "card",
+              "emphasis": "selected"
+            },
+            {
+              "role": "lines",
+              "at": {
+                "col": 1,
+                "row": 6,
+                "colSpan": 24,
+                "rowSpan": 7
+              },
+              "items": {
+                "flow": "stack",
+                "marker": "dot",
+                "gap": "normal"
+              }
+            }
+          ],
+          "decor": [
+            {
+              "shape": "rect",
+              "at": {
+                "col": 1,
+                "row": 1,
+                "colSpan": 24,
+                "rowSpan": 12
+              },
+              "bleed": true,
+              "fill": "line",
+              "opacity": 0.35,
+              "pattern": {
+                "kind": "grid",
+                "scale": 2
+              }
+            }
+          ]
+        }
+      ],
+      "code": [
+        {
+          "id": "sh-code-cell",
+          "name": "Code trong ô chọn",
+          "useWhen": "short code with one thing to notice",
+          "regions": [
+            {
+              "role": "heading",
+              "at": {
+                "col": 1,
+                "row": 1,
+                "colSpan": 24,
+                "rowSpan": 2
+              },
+              "step": "h2"
+            },
+            {
+              "role": "code",
+              "at": {
+                "col": 1,
+                "row": 3,
+                "colSpan": 16,
+                "rowSpan": 9
+              },
+              "emphasis": "selected"
+            },
+            {
+              "role": "notice",
+              "at": {
+                "col": 18,
+                "row": 3,
+                "colSpan": 7,
+                "rowSpan": 5
+              },
+              "step": "body",
+              "surface": "tint"
+            }
+          ],
+          "decor": [
+            {
+              "shape": "motif",
+              "at": {
+                "col": 18,
+                "row": 9,
+                "colSpan": 7,
+                "rowSpan": 4
+              }
+            }
+          ]
+        },
+        {
+          "id": "sh-code-wide",
+          "name": "Code rộng trên lưới",
+          "useWhen": "long code lines with a one-line notice",
+          "regions": [
+            {
+              "role": "heading",
+              "at": {
+                "col": 1,
+                "row": 1,
+                "colSpan": 20,
+                "rowSpan": 2
+              },
+              "step": "h2"
+            },
+            {
+              "role": "code",
+              "at": {
+                "col": 1,
+                "row": 3,
+                "colSpan": 24,
+                "rowSpan": 7
+              }
+            },
+            {
+              "role": "notice",
+              "at": {
+                "col": 1,
+                "row": 11,
+                "colSpan": 24,
+                "rowSpan": 2
+              },
+              "step": "caption",
+              "surface": "card",
+              "emphasis": "underline"
+            }
+          ],
+          "background": "soft",
+          "decor": [
+            {
+              "shape": "rect",
+              "at": {
+                "col": 1,
+                "row": 1,
+                "colSpan": 24,
+                "rowSpan": 12
+              },
+              "bleed": true,
+              "fill": "line",
+              "opacity": 0.3,
+              "pattern": {
+                "kind": "dots",
+                "scale": 2
+              }
+            }
+          ]
+        }
+      ],
+      "compare": [
+        {
+          "id": "sh-headers",
+          "name": "Hai cột có tên cột",
+          "useWhen": "two sides with several items each, like two columns of a table",
+          "regions": [
+            {
+              "role": "heading",
+              "at": {
+                "col": 1,
+                "row": 1,
+                "colSpan": 24,
+                "rowSpan": 2
+              },
+              "step": "h1"
+            },
+            {
+              "role": "columns",
+              "at": {
+                "col": 1,
+                "row": 4,
+                "colSpan": 24,
+                "rowSpan": 9
+              },
+              "items": {
+                "flow": "grid",
+                "columns": 2,
+                "surface": "outline",
+                "gap": "normal"
+              }
+            }
+          ],
+          "decor": [
+            {
+              "shape": "band",
+              "at": {
+                "col": 1,
+                "row": 3,
+                "colSpan": 24,
+                "rowSpan": 1
+              },
+              "fill": "soft"
+            },
+            {
+              "shape": "glyph",
+              "at": {
+                "col": 11,
+                "row": 7,
+                "colSpan": 4,
+                "rowSpan": 3
+              },
+              "fill": "line",
+              "opacity": 0.5,
+              "glyph": {
+                "source": "literal",
+                "text": "≠"
+              }
+            }
+          ]
+        },
+        {
+          "id": "sh-split",
+          "name": "Hai nửa",
+          "useWhen": "two contrasting ideas with few items",
+          "regions": [
+            {
+              "role": "heading",
+              "at": {
+                "col": 1,
+                "row": 1,
+                "colSpan": 11,
+                "rowSpan": 3
+              },
+              "step": "h1"
+            },
+            {
+              "role": "columns",
+              "at": {
+                "col": 1,
+                "row": 5,
+                "colSpan": 24,
+                "rowSpan": 8
+              },
+              "items": {
+                "flow": "grid",
+                "columns": 2,
+                "surface": "card",
+                "gap": "loose"
+              }
+            }
+          ],
+          "decor": [
+            {
+              "shape": "polygon",
+              "at": {
+                "col": 13,
+                "row": 1,
+                "colSpan": 12,
+                "rowSpan": 12
+              },
+              "bleed": true,
+              "fill": "soft",
+              "points": "20,0 100,0 100,100 0,100"
+            }
+          ]
+        }
+      ],
+      "takeaway": [
+        {
+          "id": "sh-selected-row",
+          "name": "Hàng được chọn",
+          "useWhen": "up to four points to remember, closing the lesson",
+          "regions": [
+            {
+              "role": "heading",
+              "at": {
+                "col": 1,
+                "row": 1,
+                "colSpan": 15,
+                "rowSpan": 3
+              },
+              "step": "h1"
+            },
+            {
+              "role": "lines",
+              "at": {
+                "col": 1,
+                "row": 5,
+                "colSpan": 24,
+                "rowSpan": 7
+              },
+              "items": {
+                "flow": "stack",
+                "marker": "number",
+                "surface": "card",
+                "gap": "tight"
+              },
+              "emphasis": "selected"
+            }
+          ],
+          "background": "deep",
+          "decor": [
+            {
+              "shape": "glyph",
+              "at": {
+                "col": 17,
+                "row": 1,
+                "colSpan": 8,
+                "rowSpan": 4
+              },
+              "fill": "brand",
+              "opacity": 0.4,
+              "glyph": {
+                "source": "sceneNumber"
+              }
+            }
+          ]
+        },
+        {
+          "id": "sh-recap-tiles",
+          "name": "Ba ô ghi nhớ",
+          "useWhen": "exactly three short things to remember",
+          "regions": [
+            {
+              "role": "heading",
+              "at": {
+                "col": 1,
+                "row": 1,
+                "colSpan": 24,
+                "rowSpan": 2
+              },
+              "step": "h1"
+            },
+            {
+              "role": "lines",
+              "at": {
+                "col": 1,
+                "row": 4,
+                "colSpan": 24,
+                "rowSpan": 6
+              },
+              "items": {
+                "flow": "grid",
+                "columns": 3,
+                "marker": "icon",
+                "surface": "card",
+                "gap": "normal"
+              }
+            }
+          ],
+          "decor": [
+            {
+              "shape": "motif",
+              "at": {
+                "col": 10,
+                "row": 10,
+                "colSpan": 5,
+                "rowSpan": 3
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "icons": {
+    "enabled": true
+  },
+  "artDirection": {
+    "concept": "Một bảng tính: lưới ô mờ phủ trang, ô đang chọn là điểm nhấn, số hàng làm nhịp.",
+    "type": "Số lớn như số hàng; tiêu đề đậm, gọn như tên cột.",
+    "colour": "Nền sáng, cột màu chính bên trái như cột số hàng; màu nhấn chỉ cho ô đang chọn.",
+    "avoid": [
+      "Không bo góc tròn",
+      "Không trang trí ngoài lưới và ô"
+    ],
+    "motif": {
+      "idea": "một ô bảng tính đang được chọn",
+      "aspect": 1.4,
+      "nodes": [
+        [
+          "rect",
+          {
+            "x": 4,
+            "y": 10,
+            "width": 92,
+            "height": 80,
+            "fill": "surface",
+            "stroke": "line",
+            "strokeWidth": 2
+          }
+        ],
+        [
+          "line",
+          {
+            "x1": 4,
+            "y1": 37,
+            "x2": 96,
+            "y2": 37,
+            "stroke": "line",
+            "strokeWidth": 2
+          }
+        ],
+        [
+          "line",
+          {
+            "x1": 4,
+            "y1": 63,
+            "x2": 96,
+            "y2": 63,
+            "stroke": "line",
+            "strokeWidth": 2
+          }
+        ],
+        [
+          "line",
+          {
+            "x1": 35,
+            "y1": 10,
+            "x2": 35,
+            "y2": 90,
+            "stroke": "line",
+            "strokeWidth": 2
+          }
+        ],
+        [
+          "line",
+          {
+            "x1": 66,
+            "y1": 10,
+            "x2": 66,
+            "y2": 90,
+            "stroke": "line",
+            "strokeWidth": 2
+          }
+        ],
+        [
+          "rect",
+          {
+            "x": 35,
+            "y": 37,
+            "width": 31,
+            "height": 26,
+            "fill": "soft",
+            "stroke": "brand",
+            "strokeWidth": 4
+          }
+        ],
+        [
+          "rect",
+          {
+            "x": 62,
+            "y": 59,
+            "width": 8,
+            "height": 8,
+            "fill": "brand"
+          }
+        ]
+      ]
+    }
+  }
+}

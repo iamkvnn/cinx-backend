@@ -1,0 +1,385 @@
+{
+  "id": "family-a",
+  "name": "Cinx (họ A)",
+  "grid": {
+    "cols": 24,
+    "rows": 12
+  },
+  "variants": {
+    "title": [
+      {
+        "id": "a-split",
+        "name": "Chia đôi",
+        "useWhen": "a title with a short subtitle; a calm opening",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 3,
+              "colSpan": 14,
+              "rowSpan": 6
+            },
+            "step": "display",
+            "valign": "end"
+          },
+          {
+            "role": "subtitle",
+            "at": {
+              "col": 1,
+              "row": 9,
+              "colSpan": 14,
+              "rowSpan": 2
+            },
+            "step": "body",
+            "tone": "muted"
+          }
+        ],
+        "decor": [
+          {
+            "shape": "band",
+            "at": {
+              "col": 17,
+              "row": 1,
+              "colSpan": 8,
+              "rowSpan": 12
+            },
+            "fill": "brand",
+            "bleed": true
+          }
+        ]
+      },
+      {
+        "id": "a-centred",
+        "name": "Giữa trang",
+        "useWhen": "a short title that reads well centred",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 3,
+              "row": 3,
+              "colSpan": 20,
+              "rowSpan": 6
+            },
+            "step": "display",
+            "align": "center",
+            "valign": "end"
+          },
+          {
+            "role": "subtitle",
+            "at": {
+              "col": 5,
+              "row": 9,
+              "colSpan": 16,
+              "rowSpan": 2
+            },
+            "step": "body",
+            "align": "center",
+            "tone": "muted"
+          }
+        ],
+        "decor": [
+          {
+            "shape": "line",
+            "at": {
+              "col": 11,
+              "row": 1,
+              "colSpan": 4,
+              "rowSpan": 2
+            },
+            "fill": "accent"
+          }
+        ]
+      }
+    ],
+    "bullets": [
+      {
+        "id": "a-list",
+        "name": "Danh sách",
+        "useWhen": "three to six points read in order",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "step": "h1"
+          },
+          {
+            "role": "lines",
+            "at": {
+              "col": 1,
+              "row": 3,
+              "colSpan": 20,
+              "rowSpan": 10
+            },
+            "items": {
+              "flow": "stack",
+              "marker": "number",
+              "gap": "normal"
+            }
+          }
+        ]
+      },
+      {
+        "id": "a-spotlight",
+        "name": "Từng ý một",
+        "useWhen": "two to four points worth a card each",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 10,
+              "rowSpan": 4
+            },
+            "step": "h1"
+          },
+          {
+            "role": "lines",
+            "at": {
+              "col": 11,
+              "row": 1,
+              "colSpan": 14,
+              "rowSpan": 12
+            },
+            "items": {
+              "flow": "stack",
+              "marker": "dot",
+              "surface": "card",
+              "gap": "normal"
+            }
+          }
+        ],
+        "decor": [
+          {
+            "shape": "rect",
+            "at": {
+              "col": 1,
+              "row": 7,
+              "colSpan": 10,
+              "rowSpan": 6
+            },
+            "fill": "soft",
+            "opacity": 0.6
+          }
+        ]
+      }
+    ],
+    "code": [
+      {
+        "id": "a-wide",
+        "name": "Code rộng",
+        "useWhen": "code of more than four lines or long lines",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "step": "h2"
+          },
+          {
+            "role": "code",
+            "at": {
+              "col": 1,
+              "row": 3,
+              "colSpan": 24,
+              "rowSpan": 8
+            }
+          },
+          {
+            "role": "notice",
+            "at": {
+              "col": 1,
+              "row": 11,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "step": "caption",
+            "tone": "muted"
+          }
+        ]
+      },
+      {
+        "id": "a-beside",
+        "name": "Code bên cạnh",
+        "useWhen": "short code with a notice worth reading beside it",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 8,
+              "rowSpan": 4
+            },
+            "step": "h2"
+          },
+          {
+            "role": "notice",
+            "at": {
+              "col": 1,
+              "row": 5,
+              "colSpan": 8,
+              "rowSpan": 6
+            },
+            "step": "body",
+            "tone": "muted"
+          },
+          {
+            "role": "code",
+            "at": {
+              "col": 9,
+              "row": 1,
+              "colSpan": 16,
+              "rowSpan": 12
+            }
+          }
+        ]
+      }
+    ],
+    "compare": [
+      {
+        "id": "a-columns",
+        "name": "Hai cột",
+        "useWhen": "two sides with two to four items each",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "step": "h1"
+          },
+          {
+            "role": "columns",
+            "at": {
+              "col": 1,
+              "row": 3,
+              "colSpan": 24,
+              "rowSpan": 10
+            },
+            "items": {
+              "flow": "grid",
+              "columns": 2,
+              "surface": "card",
+              "gap": "normal"
+            }
+          }
+        ]
+      },
+      {
+        "id": "a-table",
+        "name": "Bảng",
+        "useWhen": "two sides with many short items",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "step": "h1"
+          },
+          {
+            "role": "columns",
+            "at": {
+              "col": 1,
+              "row": 3,
+              "colSpan": 24,
+              "rowSpan": 10
+            },
+            "items": {
+              "flow": "grid",
+              "columns": 2,
+              "surface": "outline",
+              "gap": "tight"
+            }
+          }
+        ]
+      }
+    ],
+    "takeaway": [
+      {
+        "id": "a-card",
+        "name": "Thẻ ghi nhớ",
+        "useWhen": "a closing of up to three numbered points",
+        "background": "deep",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 3,
+              "row": 1,
+              "colSpan": 20,
+              "rowSpan": 4
+            },
+            "step": "h1",
+            "surface": "none"
+          },
+          {
+            "role": "lines",
+            "at": {
+              "col": 3,
+              "row": 5,
+              "colSpan": 20,
+              "rowSpan": 8
+            },
+            "items": {
+              "flow": "stack",
+              "marker": "number",
+              "gap": "normal"
+            }
+          }
+        ]
+      },
+      {
+        "id": "a-tiles",
+        "name": "Ô ghi nhớ",
+        "useWhen": "three ideas to remember, one each",
+        "regions": [
+          {
+            "role": "heading",
+            "at": {
+              "col": 1,
+              "row": 1,
+              "colSpan": 24,
+              "rowSpan": 2
+            },
+            "step": "h1"
+          },
+          {
+            "role": "lines",
+            "at": {
+              "col": 1,
+              "row": 3,
+              "colSpan": 24,
+              "rowSpan": 10
+            },
+            "items": {
+              "flow": "grid",
+              "columns": 3,
+              "marker": "icon",
+              "surface": "tint",
+              "gap": "normal"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

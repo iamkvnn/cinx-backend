@@ -1,0 +1,454 @@
+{
+  "version": 1,
+  "family": "A",
+  "name": "Cinx · Thẻ mềm",
+  "logo": null,
+  "palette": {
+    "bg": "#F4F8F7",
+    "ink": "#0E1B1A",
+    "muted": "#5A6B69",
+    "brand": "#0F766E",
+    "deep": "#0B3F3B",
+    "soft": "#D3F3EC",
+    "accent": "#F59E0B",
+    "accentInk": "#231400",
+    "surface": "#FFFFFF",
+    "line": "#DFE8E5",
+    "codeBg": "#0F201F",
+    "keyword": "#5EEAD4",
+    "string": "#FCD34D",
+    "number": "#FDA4AF"
+  },
+  "font": "jakarta",
+  "corner": 1,
+  "backdrop": "dots",
+  "layouts": {
+    "title": "split",
+    "bullets": "list",
+    "code": "wide",
+    "compare": "columns",
+    "takeaway": "card"
+  },
+  "template": null,
+  "layoutSet": {
+    "id": "cards",
+    "name": "Thẻ mềm",
+    "variants": {
+      "title": [
+        {
+          "id": "cd-hero",
+          "name": "Thẻ mở đầu",
+          "background": "soft",
+          "regions": [
+            {
+              "role": "heading",
+              "at": {
+                "col": 2,
+                "row": 2,
+                "colSpan": 10,
+                "rowSpan": 3
+              },
+              "step": "display",
+              "align": "center",
+              "valign": "center",
+              "surface": "card"
+            },
+            {
+              "role": "subtitle",
+              "at": {
+                "col": 3,
+                "row": 5,
+                "colSpan": 8,
+                "rowSpan": 1
+              },
+              "step": "body",
+              "align": "center",
+              "tone": "muted"
+            }
+          ],
+          "decor": [
+            {
+              "shape": "circle",
+              "at": {
+                "col": 10,
+                "row": 1,
+                "colSpan": 3,
+                "rowSpan": 3
+              },
+              "fill": "accent",
+              "opacity": 0.25,
+              "bleed": true
+            },
+            {
+              "shape": "circle",
+              "at": {
+                "col": 1,
+                "row": 4,
+                "colSpan": 3,
+                "rowSpan": 3
+              },
+              "fill": "brand",
+              "opacity": 0.15,
+              "bleed": true
+            }
+          ]
+        },
+        {
+          "id": "cd-split",
+          "name": "Thẻ chia đôi",
+          "regions": [
+            {
+              "role": "heading",
+              "at": {
+                "col": 1,
+                "row": 2,
+                "colSpan": 6,
+                "rowSpan": 3
+              },
+              "step": "display",
+              "valign": "end"
+            },
+            {
+              "role": "subtitle",
+              "at": {
+                "col": 1,
+                "row": 5,
+                "colSpan": 6,
+                "rowSpan": 1
+              },
+              "step": "body",
+              "tone": "muted"
+            }
+          ],
+          "decor": [
+            {
+              "shape": "rect",
+              "at": {
+                "col": 8,
+                "row": 1,
+                "colSpan": 5,
+                "rowSpan": 6
+              },
+              "fill": "brand",
+              "opacity": 0.9,
+              "bleed": true
+            }
+          ]
+        }
+      ],
+      "bullets": [
+        {
+          "id": "cd-grid",
+          "name": "Lưới thẻ",
+          "background": "soft",
+          "regions": [
+            {
+              "role": "heading",
+              "at": {
+                "col": 1,
+                "row": 1,
+                "colSpan": 12,
+                "rowSpan": 1
+              },
+              "step": "h1"
+            },
+            {
+              "role": "lines",
+              "at": {
+                "col": 1,
+                "row": 2,
+                "colSpan": 12,
+                "rowSpan": 5
+              },
+              "items": {
+                "flow": "grid",
+                "columns": 2,
+                "marker": "icon",
+                "surface": "card",
+                "gap": "normal"
+              }
+            }
+          ]
+        },
+        {
+          "id": "cd-stack",
+          "name": "Thẻ xếp dọc",
+          "background": "soft",
+          "regions": [
+            {
+              "role": "heading",
+              "at": {
+                "col": 1,
+                "row": 1,
+                "colSpan": 5,
+                "rowSpan": 2
+              },
+              "step": "h1",
+              "tone": "brand"
+            },
+            {
+              "role": "lines",
+              "at": {
+                "col": 6,
+                "row": 1,
+                "colSpan": 7,
+                "rowSpan": 6
+              },
+              "items": {
+                "flow": "stack",
+                "marker": "icon",
+                "surface": "card",
+                "gap": "tight"
+              }
+            }
+          ]
+        },
+        {
+          "id": "cd-three",
+          "name": "Ba thẻ ngang",
+          "background": "soft",
+          "regions": [
+            {
+              "role": "heading",
+              "at": {
+                "col": 1,
+                "row": 1,
+                "colSpan": 12,
+                "rowSpan": 1
+              },
+              "step": "h1"
+            },
+            {
+              "role": "lines",
+              "at": {
+                "col": 1,
+                "row": 3,
+                "colSpan": 12,
+                "rowSpan": 4
+              },
+              "items": {
+                "flow": "grid",
+                "columns": 3,
+                "marker": "icon",
+                "surface": "card",
+                "gap": "normal"
+              }
+            }
+          ]
+        }
+      ],
+      "code": [
+        {
+          "id": "cd-code",
+          "name": "Code trong thẻ",
+          "background": "soft",
+          "regions": [
+            {
+              "role": "heading",
+              "at": {
+                "col": 1,
+                "row": 1,
+                "colSpan": 12,
+                "rowSpan": 1
+              },
+              "step": "h2"
+            },
+            {
+              "role": "code",
+              "at": {
+                "col": 1,
+                "row": 2,
+                "colSpan": 8,
+                "rowSpan": 5
+              }
+            },
+            {
+              "role": "notice",
+              "at": {
+                "col": 9,
+                "row": 2,
+                "colSpan": 4,
+                "rowSpan": 3
+              },
+              "step": "body",
+              "surface": "card"
+            }
+          ]
+        },
+        {
+          "id": "cd-code-wide",
+          "name": "Code rộng",
+          "regions": [
+            {
+              "role": "heading",
+              "at": {
+                "col": 1,
+                "row": 1,
+                "colSpan": 12,
+                "rowSpan": 1
+              },
+              "step": "h2"
+            },
+            {
+              "role": "code",
+              "at": {
+                "col": 1,
+                "row": 2,
+                "colSpan": 12,
+                "rowSpan": 4
+              }
+            },
+            {
+              "role": "notice",
+              "at": {
+                "col": 1,
+                "row": 6,
+                "colSpan": 12,
+                "rowSpan": 1
+              },
+              "step": "caption",
+              "surface": "tint"
+            }
+          ]
+        }
+      ],
+      "compare": [
+        {
+          "id": "cd-pair",
+          "name": "Hai thẻ",
+          "background": "soft",
+          "regions": [
+            {
+              "role": "heading",
+              "at": {
+                "col": 1,
+                "row": 1,
+                "colSpan": 12,
+                "rowSpan": 1
+              },
+              "step": "h1"
+            },
+            {
+              "role": "columns",
+              "at": {
+                "col": 1,
+                "row": 2,
+                "colSpan": 12,
+                "rowSpan": 5
+              },
+              "items": {
+                "flow": "grid",
+                "columns": 2,
+                "surface": "card",
+                "gap": "loose"
+              }
+            }
+          ]
+        },
+        {
+          "id": "cd-pair-accent",
+          "name": "Thẻ nhấn",
+          "regions": [
+            {
+              "role": "heading",
+              "at": {
+                "col": 1,
+                "row": 1,
+                "colSpan": 12,
+                "rowSpan": 1
+              },
+              "step": "h1",
+              "tone": "brand"
+            },
+            {
+              "role": "columns",
+              "at": {
+                "col": 2,
+                "row": 2,
+                "colSpan": 10,
+                "rowSpan": 5
+              },
+              "items": {
+                "flow": "grid",
+                "columns": 2,
+                "surface": "tint",
+                "gap": "normal"
+              }
+            }
+          ]
+        }
+      ],
+      "takeaway": [
+        {
+          "id": "cd-tiles",
+          "name": "Ba ô",
+          "background": "soft",
+          "regions": [
+            {
+              "role": "heading",
+              "at": {
+                "col": 1,
+                "row": 1,
+                "colSpan": 12,
+                "rowSpan": 1
+              },
+              "step": "h1"
+            },
+            {
+              "role": "lines",
+              "at": {
+                "col": 1,
+                "row": 2,
+                "colSpan": 12,
+                "rowSpan": 5
+              },
+              "items": {
+                "flow": "grid",
+                "columns": 3,
+                "marker": "icon",
+                "surface": "card",
+                "gap": "normal"
+              }
+            }
+          ]
+        },
+        {
+          "id": "cd-brand",
+          "name": "Thẻ thương hiệu",
+          "background": "brand",
+          "regions": [
+            {
+              "role": "heading",
+              "at": {
+                "col": 2,
+                "row": 1,
+                "colSpan": 10,
+                "rowSpan": 2
+              },
+              "step": "h1",
+              "align": "center"
+            },
+            {
+              "role": "lines",
+              "at": {
+                "col": 2,
+                "row": 3,
+                "colSpan": 10,
+                "rowSpan": 4
+              },
+              "items": {
+                "flow": "stack",
+                "marker": "number",
+                "surface": "card",
+                "gap": "tight"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "icons": {
+    "enabled": true
+  }
+}

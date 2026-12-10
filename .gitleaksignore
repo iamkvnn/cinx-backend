@@ -1,3 +1,4 @@
 # False positives: a fixed test trace id and an empty example variable
 8b0db9fac9d3e2501ce4ccdfd64e9155444bb523:env/dev/vllm.env.example:generic-api-key:1
 9944d2c37ce37a7f3163755d7ecb7cccdc47eeb2:common/src/test/java/com/cinx/common/logging/FeignCorrelationConfigTest.java:generic-api-key:20
+assistant/tests/support.py:generic-api-key:185

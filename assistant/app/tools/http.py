@@ -3,6 +3,7 @@ from typing import Any
 
 import httpx
 
+from app.core.http_clients import client_for
 from app.core.config import settings
 from app.core.logging import outbound_trace_headers
 from app.core.problem import ProblemDetailException
@@ -61,11 +62,10 @@ class ServiceClient:
         headers = {"Authorization": f"Bearer {token}", "Accept": "application/json", **outbound_trace_headers()}
         if idempotency_key:
             headers["Idempotency-Key"] = idempotency_key
-        async with httpx.AsyncClient(
-            base_url=upstream.base_url, timeout=timeout or settings.TOOL_HTTP_TIMEOUT_SECONDS, transport=self._transport
-        ) as client:
+        async with client_for(upstream.base_url, self._transport) as client:
             try:
-                response = await client.request(method, path, params=_drop_none(params), json=json, headers=headers)
+                response = await client.request(method, path, params=_drop_none(params), json=json, headers=headers,
+                                                timeout=timeout or settings.TOOL_HTTP_TIMEOUT_SECONDS)
             except httpx.HTTPError as exc:
                 raise ToolHttpError(503, "UPSTREAM_UNAVAILABLE", f"{upstream.name} is unreachable", True) from exc
         if response.status_code >= 400:

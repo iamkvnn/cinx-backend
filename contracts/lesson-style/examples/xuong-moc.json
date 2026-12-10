@@ -1,0 +1,33 @@
+{
+ "version": 1,
+ "family": "A",
+ "name": "Xưởng Mộc",
+ "logo": null,
+ "palette": {
+  "bg": "#FAF5EC",
+  "ink": "#2B2118",
+  "muted": "#6F6256",
+  "brand": "#9A3412",
+  "deep": "#4A1D0A",
+  "soft": "#F6DEC9",
+  "accent": "#2F6B4F",
+  "accentInk": "#FFFFFF",
+  "surface": "#FFFDF8",
+  "line": "#E9DFD0",
+  "codeBg": "#2B2118",
+  "keyword": "#F6B26B",
+  "string": "#B7E3C3",
+  "number": "#FF9DB0"
+ },
+ "font": "noto-sans",
+ "corner": 1.5,
+ "backdrop": "none",
+ "layouts": {
+  "title": "split",
+  "bullets": "list",
+  "code": "wide",
+  "compare": "columns",
+  "takeaway": "card"
+ },
+ "template": null
+}

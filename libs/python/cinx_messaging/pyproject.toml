@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cinx-messaging"
+version = "0.1.0"
+description = "RabbitMQ retry and dead-letter handling shared by the Python consumers"
+requires-python = ">=3.11"
+dependencies = ["aio-pika>=9.5"]
+
+[tool.setuptools]
+packages = ["cinx_messaging"]

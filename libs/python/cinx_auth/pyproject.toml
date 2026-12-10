@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cinx-auth"
+version = "0.1.0"
+description = "CINX access-token rules shared by the Python services"
+requires-python = ">=3.11"
+dependencies = ["PyJWT[crypto]"]
+
+[tool.setuptools]
+packages = ["cinx_auth"]

@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cinx-llm"
+version = "0.1.0"
+description = "OpenAI-compatible client factory and JSON answer parsing shared by the Python services that call a hosted model"
+requires-python = ">=3.11"
+# `openai` is imported on first use: the service that builds a client lists it in its own requirements.
+dependencies = []
+
+[tool.setuptools]
+packages = ["cinx_llm"]

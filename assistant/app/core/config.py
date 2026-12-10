@@ -30,6 +30,12 @@ class Settings(BaseSettings):
     LLM_FAST_MODEL: str = "openai/gpt-oss-20b"
     LLM_TIMEOUT_SECONDS: float = 60.0
     LLM_MAX_OUTPUT_TOKENS: int = 4096
+    # Seals API keys at rest (the platform's provider keys and users' own): base64 of 32 bytes. Empty: no key can be stored.
+    ASSISTANT_VAULT_KEY: str = ""
+    # An admin-added OpenAI-compatible server on a private or loopback address (Ollama in dev) is refused unless set.
+    MODEL_ALLOW_PRIVATE_ENDPOINTS: bool = False
+    # one cheap call to the provider when a key is saved
+    MODEL_KEY_PROBE_SECONDS: float = 10.0
     # Any OpenAI-compatible /v1/embeddings; empty base URL means the LLM endpoint serves it too.
     EMBEDDING_BASE_URL: str = ""
     EMBEDDING_MODEL: str = "bge-m3"
@@ -64,6 +70,10 @@ class Settings(BaseSettings):
     ENTITLEMENT_ROUTING_KEY: str = "commerce.subscription.entitlements.changed"
     TRANSCRIPT_QUEUE: str = "assistant.transcripts.queue"
     TRANSCRIPT_DLQ: str = "assistant.transcripts.dead.queue"
+    # a deleted lesson takes its AI draft with it (BR-AIC-21)
+    LESSON_DELETED_ROUTING_KEY: str = "learning.lesson.deleted"
+    LESSON_DELETED_QUEUE: str = "assistant.lesson-deleted.queue"
+    LESSON_DELETED_DLQ: str = "assistant.lesson-deleted.dead.queue"
     TRANSCRIPT_ROUTING_KEY: str = "learning.course.transcripts.changed"
     LEARNING_EVENTS_EXCHANGE: str = "learning.events.exchange"
     SUGGESTION_QUEUE: str = "assistant.suggestions.queue"
@@ -95,6 +105,16 @@ class Settings(BaseSettings):
     # output tokens per call, reasoning included: a statement, a solution, ten cases and hints
     LAB_DRAFT_MAX_OUTPUT_TOKENS: int = 8192
     LAB_DRAFT_REASONING_EFFORT: str = ""
+    # The first lesson draft (an outline when it has none, then one call per scene) on LESSON_DRAFT_MODEL, the
+    # default model when empty; the deadline bounds the outline call
+    LESSON_DRAFT_MODEL: str = ""
+    LESSON_DRAFT_DEADLINE_SECONDS: float = 600.0
+    # as PRACTICE_REASONING_EFFORT: a thinking self-hosted model spends a scene's whole output budget on thinking
+    LESSON_DRAFT_REASONING_EFFORT: str = ""
+    # held per draft, charged by what the model used: a 10-minute lesson is about 4k tokens in and 6k out
+    LESSON_DRAFT_CREDIT_CAP: int = 60
+    # contracts/lesson-style (icon packs, layout metrics and guide); empty finds the repository's or the image's own
+    LESSON_STYLE_CONTRACT_DIR: str = ""
     # A study reminder's wording: learning waits 5 s and then sends its template, so the model gets less.
     REMINDER_DEADLINE_SECONDS: float = 4.5
     REMINDER_REASONING_EFFORT: str = ""
@@ -107,11 +127,11 @@ class Settings(BaseSettings):
     OPS_MAX_RANGE_HOURS: int = 24
     OPS_MAX_LOG_LINES: int = 500
 
-    KEYCLOAK_ISSUER_URI: str = "http://localhost:8180/realms/cinx"
-    KEYCLOAK_JWK_SET_URI: str = "http://localhost:8180/realms/cinx/protocol/openid-connect/certs"
-    KEYCLOAK_TOKEN_URI: str = "http://keycloak:8080/realms/cinx/protocol/openid-connect/token"
+    AUTH_ISSUER_URI: str = "http://localhost:8888"
+    AUTH_JWK_SET_URI: str = "http://localhost:8888/.well-known/jwks.json"
+    AUTH_TOKEN_URI: str = "http://auth:8888/oauth/token"
     # Audience a user token must carry to be accepted here and exchanged.
-    KEYCLOAK_AUDIENCE: str = "cinx-assistant"
+    AUTH_AUDIENCE: str = "cinx-assistant"
     # Exchanges user tokens; it has no service account, so it can never mint a token of its own.
     TOKEN_EXCHANGE_CLIENT_ID: str = "cinx-assistant"
     TOKEN_EXCHANGE_CLIENT_SECRET: str = Field(

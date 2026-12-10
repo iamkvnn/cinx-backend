@@ -1,11 +1,33 @@
+import jwt
+
+
 class AuthorizationClaimError(ValueError):
     pass
 
 
+ACCESS_TOKEN_TYP = "at+jwt"
+
+
+def require_access_token_type(token: str) -> None:
+    """RFC 9068: only a token whose header says ``typ: at+jwt`` is an access token."""
+    typ = jwt.get_unverified_header(token).get("typ")
+    if not isinstance(typ, str) or typ.lower() != ACCESS_TOKEN_TYP:
+        raise jwt.InvalidTokenError("Unexpected token type")
+
+
+def is_user_token(payload: dict) -> bool:
+    return bool(payload.get("sid"))
+
+
+def is_service_token(payload: dict) -> bool:
+    client_id = payload.get("client_id")
+    return bool(client_id) and payload.get("sub") == client_id and not payload.get("sid")
+
+
 def validate_authorization_claims(payload: dict) -> None:
     """The CINX claims every user token carries; same rules as the Java resource servers."""
-    if payload.get("token_kind") != "user":
-        raise AuthorizationClaimError("Unexpected token kind")
+    if not is_user_token(payload) or not payload.get("client_id"):
+        raise AuthorizationClaimError("Not a user token")
     try:
         int(payload["iat"])
     except (KeyError, TypeError, ValueError) as exc:

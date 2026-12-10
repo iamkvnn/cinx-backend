@@ -4,6 +4,7 @@ import time
 
 import httpx
 
+from app.core.http_clients import shared_client
 from app.core.config import settings
 from app.core.problem import ProblemDetailException
 
@@ -13,7 +14,7 @@ ACCESS_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:access_token"
 
 
 class TokenExchanger:
-    """Keycloak standard token exchange (RFC 8693): the user's token for one scoped to a target audience.
+    """The auth service's token exchange (RFC 8693): the user's token for one scoped to a target audience.
 
     The user's own token never leaves this service. Exchanged tokens live only in
     process memory, keyed by a hash of the subject token, and are never persisted.
@@ -50,17 +51,13 @@ class TokenExchanger:
             "client_secret": settings.TOKEN_EXCHANGE_CLIENT_SECRET,
             "subject_token": subject_token,
             "subject_token_type": ACCESS_TOKEN_TYPE,
-            "requested_token_type": ACCESS_TOKEN_TYPE,
             "audience": audience,
         }
-        client = self._http or httpx.AsyncClient(timeout=settings.AUTH_INTERNAL_TIMEOUT_SECONDS)
+        client = self._http or shared_client()
         try:
-            response = await client.post(settings.KEYCLOAK_TOKEN_URI, data=form)
+            response = await client.post(settings.AUTH_TOKEN_URI, data=form, timeout=settings.AUTH_INTERNAL_TIMEOUT_SECONDS)
         except httpx.HTTPError as exc:
             raise ProblemDetailException(502, "TOKEN_EXCHANGE_FAILED", "Identity provider unreachable", retryable=True) from exc
-        finally:
-            if self._http is None:
-                await client.aclose()
         if response.status_code in (400, 401, 403):
             # An expired or revoked subject token: the caller must sign in again.
             raise ProblemDetailException(401, "TOKEN_EXCHANGE_FAILED", "The session can no longer act for this user")

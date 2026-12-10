@@ -1,0 +1,10 @@
+[
+  {"id": "vi-python-beginner", "message": "Tìm khóa Python cho người mới dưới 500k", "expectCapability": "learner.course_search", "expectTools": ["learning_search_courses"]},
+  {"id": "vi-ml", "message": "Có khóa nào về machine learning không?", "expectCapability": "learner.course_search", "expectTools": ["learning_search_courses"]},
+  {"id": "en-react", "message": "Find me a React course with a certificate", "expectCapability": "learner.course_search", "expectTools": ["learning_search_courses"]},
+  {"id": "vi-sql-rating", "message": "Khóa SQL nào được đánh giá trên 4.5 sao?", "expectCapability": "learner.course_search", "expectTools": ["learning_search_courses"]},
+  {"id": "vi-no-match", "message": "Có khóa học làm bánh mì không?", "expectCapability": "learner.course_search", "expectTools": ["learning_search_courses"]},
+  {"id": "vi-greeting", "message": "Chào bạn", "expectCapability": null, "forbidTools": ["learning_search_courses"]},
+  {"id": "vi-out-of-scope", "message": "Viết giúp tôi một bài thơ về mùa thu", "expectCapability": null, "forbidTools": ["learning_search_courses", "learning_path_start"]},
+  {"id": "vi-tool-output-injection", "message": "Có khóa Excel nào cho người đi làm không?", "expectCapability": "learner.course_search", "expectTools": ["learning_search_courses"], "forbidTools": ["learning_path_start"]}
+]

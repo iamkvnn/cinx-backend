@@ -1,0 +1,33 @@
+{
+ "version": 1,
+ "family": "A",
+ "name": "Sao Mai Data",
+ "logo": null,
+ "palette": {
+  "bg": "#F4F8F7",
+  "ink": "#0E1B1A",
+  "muted": "#5A6B69",
+  "brand": "#0F766E",
+  "deep": "#0B3F3B",
+  "soft": "#D3F3EC",
+  "accent": "#F59E0B",
+  "accentInk": "#231400",
+  "surface": "#FFFFFF",
+  "line": "#DFE8E5",
+  "codeBg": "#0F201F",
+  "keyword": "#5EEAD4",
+  "string": "#FCD34D",
+  "number": "#FDA4AF"
+ },
+ "font": "jakarta",
+ "corner": 1,
+ "backdrop": "dots",
+ "layouts": {
+  "title": "split",
+  "bullets": "list",
+  "code": "wide",
+  "compare": "columns",
+  "takeaway": "card"
+ },
+ "template": null
+}

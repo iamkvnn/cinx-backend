@@ -15,9 +15,9 @@ import httpx
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.http_clients import internal_get as _internal_get
 from app.billing.projection import InvalidSnapshot, apply_snapshot
 from app.core.config import settings
-from app.core.logging import outbound_trace_headers
 from app.security.service_token import service_access_token
 
 
@@ -40,14 +40,12 @@ async def fetch_from_commerce(user_id: str, transport: httpx.AsyncBaseTransport 
         token = await service_access_token(COMMERCE_INTERNAL_AUDIENCE)
     except (httpx.HTTPError, KeyError) as exc:
         raise SnapshotUnavailable("no service token for commerce") from exc
-    async with httpx.AsyncClient(base_url=settings.COMMERCE_SERVICE_BASE_URL, transport=transport,
-                                 timeout=settings.COMMERCE_INTERNAL_TIMEOUT_SECONDS) as client:
-        try:
-            response = await client.get(f"/internal/entitlements/users/{quote(user_id, safe='')}",
-                                        headers={"Authorization": f"Bearer {token}", "Accept": "application/json",
-                                                 **outbound_trace_headers()})
-        except httpx.HTTPError as exc:
-            raise SnapshotUnavailable("commerce is unreachable") from exc
+    try:
+        response = await _internal_get(settings.COMMERCE_SERVICE_BASE_URL, token,
+                                       f"/internal/entitlements/users/{quote(user_id, safe='')}", transport=transport,
+                                       timeout=settings.COMMERCE_INTERNAL_TIMEOUT_SECONDS)
+    except httpx.HTTPError as exc:
+        raise SnapshotUnavailable("commerce is unreachable") from exc
     if response.status_code >= 400:
         raise SnapshotUnavailable(f"commerce answered {response.status_code}")
     try:
