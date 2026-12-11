@@ -26,7 +26,7 @@ from app.lesson_drafts.contract import contract_dir, load_json
 from app.lesson_drafts.illustrations import ILLUSTRATOR, ROLES, check_illustration, guide_section, to_illustration
 from app.lesson_drafts.layout_check import metrics
 from app.lesson_drafts.layout_writer import style_summary
-from app.llm.gateway import writer_settings
+from app.llm.gateway import scaled_writer_settings
 from app.security.untrusted import untrusted
 
 
@@ -229,7 +229,7 @@ async def design_art_direction(topic: str, request: str, style: dict[str, Any], 
     """The course's art direction: one answer, checked by `verify` (the palette) and sent back once with what was wrong.
     The brand colour, when given, is the palette's `brand` whatever the model wrote. `seed` (the course id) fixes the
     order the styles are listed in; `used` holds the parts of the instructor's other courses."""
-    run_settings = writer_settings(model, IDEA_MAX_OUTPUT_TOKENS, IDEA_DEADLINE_SECONDS,
+    run_settings = scaled_writer_settings(model, IDEA_MAX_OUTPUT_TOKENS, IDEA_DEADLINE_SECONDS,
                                    settings.LESSON_DRAFT_REASONING_EFFORT)
     problems: list[str] = []
     last: dict[str, Any] | None = None
@@ -269,7 +269,7 @@ def motif_prompt(concept: str, idea: str, problems: list[str] | None = None) -> 
 async def draw_motif(concept: str, idea: str, model: Model, usage: RunUsage) -> tuple[dict[str, Any] | None, list[str]]:
     """The course motif as an illustration within the motif's node limit, or None and what was wrong with the last try.
     A failure never fails the art direction (BR-AIS-35)."""
-    run_settings = writer_settings(model, MOTIF_MAX_OUTPUT_TOKENS, MOTIF_DEADLINE_SECONDS,
+    run_settings = scaled_writer_settings(model, MOTIF_MAX_OUTPUT_TOKENS, MOTIF_DEADLINE_SECONDS,
                                    settings.LESSON_DRAFT_REASONING_EFFORT)
     limit = metrics()["motif"]["maxNodes"]
     problems: list[str] = []

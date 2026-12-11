@@ -109,8 +109,10 @@ class Settings(BaseSettings):
     # default model when empty; the deadline bounds the outline call
     LESSON_DRAFT_MODEL: str = ""
     LESSON_DRAFT_DEADLINE_SECONDS: float = 600.0
-    # as PRACTICE_REASONING_EFFORT: a thinking self-hosted model spends a scene's whole output budget on thinking
-    LESSON_DRAFT_REASONING_EFFORT: str = ""
+    # reasoning_effort of every lesson-draft call on the configured model; empty sends none (for a model that refuses it)
+    LESSON_DRAFT_REASONING_EFFORT: str = "medium"
+    # one scene call's output at low effort; medium doubles it and high quadruples it (gateway.scaled_tokens)
+    LESSON_DRAFT_MAX_OUTPUT_TOKENS: int = 2000
     # held per draft, charged by what the model used: a 10-minute lesson is about 4k tokens in and 6k out
     LESSON_DRAFT_CREDIT_CAP: int = 60
     # contracts/lesson-style (icon packs, layout metrics and guide); empty finds the repository's or the image's own
