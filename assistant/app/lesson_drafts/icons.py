@@ -59,7 +59,8 @@ class IconLibrary:
         best = hits = 0.0
         for tag in icon.tags:
             parts = tag.split()
-            if re.search(rf"(?<![a-z0-9]){re.escape(tag)}(?![a-z0-9])", text):
+            # text and tags are folded words joined by single spaces, so a padded substring is a whole-word match
+            if f" {tag} " in text:
                 # the whole tag is in the text; a longer tag is a more specific hit
                 value = 4.0 + 2.0 * len(parts)
             elif any(len(p) >= 3 and p in words and p not in _STOP for p in parts):
@@ -76,7 +77,8 @@ class IconLibrary:
         words = set(folded.split())
         if not words:
             return []
-        scored = [(self._score(icon, folded, words), icon.id) for icon in self.icons.values()]
+        padded = f" {folded} "
+        scored = [(self._score(icon, padded, words), icon.id) for icon in self.icons.values()]
         ranked = sorted((s for s in scored if s[0] > 0), key=lambda s: (-s[0], s[1]))
         return [self.icons[icon_id] for _, icon_id in ranked[:max(0, n)]]
 

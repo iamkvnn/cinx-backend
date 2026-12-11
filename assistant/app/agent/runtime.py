@@ -169,7 +169,7 @@ async def remember(ctx: RunContext[AgentDeps], kind: str, text: str) -> dict[str
 
     Args:
         kind: GOAL, PREFERENCE or BACKGROUND.
-        text: One short sentence in the learner's language, e.g. "Muốn làm backend Java trong 6 tháng".
+        text: One short sentence in the learner's language, e.g. "Become a Java backend developer in 6 months".
     """
     if not ctx.deps.memory_enabled or ctx.deps.propose_memory is None:
         return "Memory is off for this learner. Do not offer to remember things."

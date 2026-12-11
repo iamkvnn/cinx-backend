@@ -1,0 +1,1 @@
+ALTER TABLE `club_ban` ADD `user_name` varchar(64);

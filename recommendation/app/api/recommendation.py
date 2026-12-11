@@ -60,7 +60,6 @@ def search_courses(
     """Hybrid course search (semantic and BM25 fused) for the catalog, guests included, and the AI assistant.
 
     Without a token it is a guest search: nothing about a learner is read and the access flags are left out.
-    Calls no model unless AGENT_SEARCH_RERANK_ENABLED turns the LLM rerank on.
     """
     learner = load_learner_context(db, user.user_id if user else None)
     filters = CourseFilters(category_id=category_id, price_from=min_price, price_to=max_price, min_rating=min_rating,

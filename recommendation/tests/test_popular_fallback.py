@@ -68,32 +68,5 @@ class TopPopularTest(unittest.TestCase):
         self.assertEqual([(p.course.id, p.source, p.reason) for p in picks], [("a", "POPULAR_FALLBACK", "POPULAR")])
 
 
-class RerankCacheTest(unittest.TestCase):
-    def setUp(self):
-        course_search._rerank_cache.clear()
-        self.addCleanup(course_search._rerank_cache.clear)
-
-    def test_the_same_prompt_is_answered_once(self):
-        course_search._store_rerank("p", {"courseIds": ["c1"]})
-        self.assertEqual(course_search._cached_rerank("p"), {"courseIds": ["c1"]})
-        self.assertIsNone(course_search._cached_rerank("another prompt"))
-
-    def test_an_answer_expires(self):
-        course_search._store_rerank("p", {"courseIds": []})
-        with mock.patch.object(course_search.time, "monotonic", return_value=1e12):
-            self.assertIsNone(course_search._cached_rerank("p"))
-
-    def test_the_cache_can_be_switched_off(self):
-        with mock.patch.object(course_search.settings, "AGENT_SEARCH_RERANK_CACHE_SECONDS", 0):
-            course_search._store_rerank("p", {"courseIds": []})
-        self.assertIsNone(course_search._cached_rerank("p"))
-
-    def test_the_oldest_entry_goes_first(self):
-        for i in range(course_search.RERANK_CACHE_SIZE + 1):
-            course_search._store_rerank(f"p{i}", {"i": i})
-        self.assertIsNone(course_search._cached_rerank("p0"))
-        self.assertEqual(course_search._cached_rerank("p1"), {"i": 1})
-
-
 if __name__ == "__main__":
     unittest.main()

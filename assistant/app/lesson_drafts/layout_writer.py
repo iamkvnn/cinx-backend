@@ -23,7 +23,7 @@ from app.lesson_drafts.layout_check import (KINDS, Checked, LayoutSetDraft, Vari
                                             check_layout_set, check_variant, code_room, grid_size, metrics,
                                             new_page_id, new_set_id, on_fine_grid, sample_of)
 from app.core.config import settings
-from app.llm.gateway import writer_settings
+from app.llm.gateway import scaled_writer_settings
 from app.security.untrusted import untrusted
 
 
@@ -239,7 +239,7 @@ async def design_set(request: str, topic: str, style: dict[str, Any], scenes: li
                      model: Model, usage: RunUsage, art_direction: dict[str, Any] | None = None) -> Designed:
     """A new layout set (for a course or a lesson), checked; `layout_set` is None when no answer passed. With an
     `art_direction` the prompt leads with it, and a motif decor is allowed only when the art direction has a motif."""
-    run_settings = writer_settings(model, SET_MAX_OUTPUT_TOKENS, DEADLINE_SECONDS, settings.LESSON_DRAFT_REASONING_EFFORT)
+    run_settings = scaled_writer_settings(model, SET_MAX_OUTPUT_TOKENS, DEADLINE_SECONDS, settings.LESSON_DRAFT_REASONING_EFFORT)
     last: dict[str, Any] | None = None
     font = style.get("font", "jakarta")
     cols, rows = grid_size(metrics())
@@ -265,7 +265,7 @@ async def revise_variant(kind: str, variant_id: str, request: str, current: dict
                          usage: RunUsage) -> Designed:
     """The set with one variant redone, the whole set checked again. The variant keeps its id: scenes may name it. A
     set on the older 12 x 6 grid is carried to the 24 x 12 one first."""
-    run_settings = writer_settings(model, VARIANT_MAX_OUTPUT_TOKENS, DEADLINE_SECONDS, settings.LESSON_DRAFT_REASONING_EFFORT)
+    run_settings = scaled_writer_settings(model, VARIANT_MAX_OUTPUT_TOKENS, DEADLINE_SECONDS, settings.LESSON_DRAFT_REASONING_EFFORT)
     current = on_fine_grid(current)
     old = next(v for v in current["variants"][kind] if v["id"] == variant_id)
     font = style.get("font", "jakarta")
@@ -322,7 +322,7 @@ async def design_page(kind: str, request: str, scene: dict[str, Any], topic: str
     """One page for one scene (BR-AIS-29): a single variant fitted to the scene's own text, checked; `layout_set` holds
     the variant (not a set) when it passed. A page for a scene without an illustration may not have an illustration
     region."""
-    run_settings = writer_settings(model, VARIANT_MAX_OUTPUT_TOKENS, DEADLINE_SECONDS, settings.LESSON_DRAFT_REASONING_EFFORT)
+    run_settings = scaled_writer_settings(model, VARIANT_MAX_OUTPUT_TOKENS, DEADLINE_SECONDS, settings.LESSON_DRAFT_REASONING_EFFORT)
     font = style.get("font", "jakarta")
     last: dict[str, Any] | None = None
 

@@ -18,7 +18,7 @@ from pydantic_ai.models import Model
 from app.core.config import settings
 from app.lesson_drafts.contract import contract_dir, load_json
 from app.lesson_drafts.layout_check import metrics
-from app.llm.gateway import writer_settings
+from app.llm.gateway import scaled_writer_settings
 from app.security.untrusted import untrusted
 
 
@@ -216,7 +216,7 @@ def draw_prompt(idea: str, scene: dict[str, Any], problems: list[str] | None = N
 async def draw(idea: str, scene: dict[str, Any], model: Model, usage: RunUsage) -> tuple[dict[str, Any] | None, list[str]]:
     """The illustration for a scene, or None and what was wrong with the last attempt. One send-back; every attempt is
     charged through `usage`."""
-    run_settings = writer_settings(model, MAX_OUTPUT_TOKENS, DEADLINE_SECONDS, settings.LESSON_DRAFT_REASONING_EFFORT)
+    run_settings = scaled_writer_settings(model, MAX_OUTPUT_TOKENS, DEADLINE_SECONDS, settings.LESSON_DRAFT_REASONING_EFFORT)
     problems: list[str] = []
     for _ in range(ATTEMPTS):
         try:

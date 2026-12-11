@@ -15,7 +15,7 @@ from app.lesson_drafts.beats import compose
 from app.lesson_drafts.icons import library, shortlist_text
 from app.lesson_drafts.layouts import family_a_hints, slot_for
 from app.lesson_drafts.schemas import ICON_MAX, MAX_SCENE_LABEL, Column, Scene, SceneSource, Short, estimate_seconds
-from app.llm.gateway import ModelTier, model_for, model_named, writer_settings
+from app.llm.gateway import ModelTier, model_for, model_named, scaled_writer_settings
 from app.security.untrusted import untrusted
 
 
@@ -23,8 +23,6 @@ MAX_BRIEF_CHARS = 2000
 MAX_PASSAGE_CHARS = 1200
 # the first call, then one retry that shows the model what was wrong
 ATTEMPTS = 2
-# one scene is at most 1500 characters of narration plus its on-screen text and the JSON around its beats
-SCENE_MAX_OUTPUT_TOKENS = 2000
 LOCATOR = re.compile(r"\[([^\[\]\n]{1,40})\]")
 
 
@@ -159,7 +157,7 @@ SCENE_WRITER = Agent(
         "line to notice, a short code sample in `code`, never left out, its walk and highlights), compare (exactly two "
         "columns, each a title, two to five items and its words), takeaway (up to three points to remember). "
         "On-screen text is short; the spoken words explain it in full sentences, spoken style, no Markdown, and follow "
-        "on from the scene before without repeating it. After the content you also choose how the scene looks, as the "
+        "on from the scene before without repeating it or any earlier scene, and no sentence is said twice. After the content you also choose how the scene looks, as the "
         "prompt describes: the page variant that suits what the scene says (`slot`), an illustration idea only when its "
         "content has a shape worth drawing (`illustrate`), and an optional short `label`. " + BEATS_RULE +
         "Ground every claim in the numbered course passages: cite each passage the scene follows by its ref (P1, P2…) "
@@ -270,6 +268,23 @@ def variants_text(options: list[dict], illustrations_left: int) -> str:
     return text + f"`label` is an optional tag of at most {MAX_SCENE_LABEL} characters.\n\n"
 
 
+MAX_COVERED_CHARS = 1500
+
+
+def covered(outline: list[dict], index: int) -> str:
+    """The on-screen lines and columns of the scenes written before `index`: what the next scene must not say again."""
+    rows = []
+    for number, scene in enumerate(outline[:index], 1):
+        if scene.get("pending"):
+            continue
+        shown = list(scene.get("lines") or [])
+        for column in scene.get("columns") or []:
+            shown += [f"{column.get('title')}: {item}" for item in column.get("items") or []]
+        if shown:
+            rows.append(f"{number}. {scene.get('heading') or ''}: " + "; ".join(str(s) for s in shown))
+    return "\n".join(rows)
+
+
 def scene_prompt(brief: str, language: str, lesson_type: str, outline: list[dict], index: int, previous: str,
                  passages: list[Passage], problems: list[str] | None = None, options: list[dict] | None = None,
                  illustrations_left: int = 0) -> str:
@@ -297,6 +312,16 @@ def scene_prompt(brief: str, language: str, lesson_type: str, outline: list[dict
     if shown_code and target["kind"] == "code":
         prompt += ("Code the earlier scenes showed (keep the same table and column names):\n"
                    f"{untrusted(shown_code, 'earlier_code', 800)}\n\n")
+    made = covered(outline, index)
+    if made and target["kind"] == "takeaway":
+        prompt += ("What the earlier scenes put on screen:\n" f"{untrusted(made, 'earlier_points', MAX_COVERED_CHARS)}\n\n"
+                   "Sum these up: one short line per main point, each said once and not explained again.\n\n")
+    elif made:
+        prompt += ("What the earlier scenes already put on screen:\n"
+                   f"{untrusted(made, 'earlier_points', MAX_COVERED_CHARS)}\n\n"
+                   "Do not make any of these points again, in the same words or others. Write what this scene's heading "
+                   "adds: a reason, a case, an example, a consequence. With nothing new in the passages, keep the scene "
+                   "short rather than repeat.\n\n")
     if previous:
         prompt += f"The scene before it ended with:\n{untrusted(previous[-400:], 'previous_scene', 400)}\n\n"
     shown = "\n\n".join(f"{p.ref} · {p.file}\n{untrusted(p.content, 'material', MAX_PASSAGE_CHARS)}" for p in passages)
@@ -315,7 +340,7 @@ async def write_scene(brief: str, language: str, lesson_type: str, outline: list
     """One scene of an approved outline, or None and the problems of the last attempt, and the idea the model gave for an
     illustration (only while `illustrations_left` allows one). One retry; a scene worded off its screen is sent back
     once and kept if the retry is no better. `options` are the applicable variants of the scene's kind."""
-    run_settings = writer_settings(model, SCENE_MAX_OUTPUT_TOKENS, timeout, settings.LESSON_DRAFT_REASONING_EFFORT)
+    run_settings = scaled_writer_settings(model, settings.LESSON_DRAFT_MAX_OUTPUT_TOKENS, timeout, settings.LESSON_DRAFT_REASONING_EFFORT)
     target = outline[index]
     problems: list[str] = []
     usable: tuple[Scene, int, str | None] | None = None

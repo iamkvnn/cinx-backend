@@ -149,6 +149,35 @@ def writer_settings(model: Model, max_tokens: int, timeout: float | None = None,
     return chosen
 
 
+# output budget per reasoning level, as a multiple of a writer's base budget (which fits an answer with little thinking)
+_EFFORT_SCALE = {"none": 1, "off": 1, "minimal": 1, "low": 1, "medium": 2, "high": 4}
+# a provider's default thinking is unknown: budget it as medium
+_DEFAULT_SCALE = 2
+MAX_SCALED_TOKENS = 32000
+
+
+def effort_of(model: Model, effort: str = "") -> str | None:
+    """The reasoning level a writer's call runs at, as writer_settings sends it; None when the provider's default applies."""
+    if effort and not getattr(model, "_cinx_hosted", False):
+        return effort
+    chosen = getattr(model, "_settings", None) or {}
+    level = chosen.get("openai_reasoning_effort", chosen.get("thinking"))
+    if level is False:
+        return "none"
+    return level if isinstance(level, str) else None
+
+
+def scaled_tokens(model: Model, max_tokens: int, effort: str = "") -> int:
+    """A writer's output budget raised with its reasoning level: thinking and answer share max_tokens."""
+    scale = _EFFORT_SCALE.get(effort_of(model, effort) or "", _DEFAULT_SCALE)
+    return min(max_tokens * scale, max(max_tokens, MAX_SCALED_TOKENS))
+
+
+def scaled_writer_settings(model: Model, max_tokens: int, timeout: float | None = None, effort: str = "") -> ModelSettings:
+    """writer_settings with `max_tokens` as the budget at little thinking, raised for the level the call runs at."""
+    return writer_settings(model, scaled_tokens(model, max_tokens, effort), timeout, effort)
+
+
 def model_settings() -> ModelSettings:
     return ModelSettings(
         max_tokens=settings.LLM_MAX_OUTPUT_TOKENS,

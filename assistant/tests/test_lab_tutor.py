@@ -113,14 +113,14 @@ class LabTutorTurnTest(unittest.IsolatedAsyncioTestCase):
         events = await self.run_turn(["Xem dòng 9.", "Xem dòng 2: máy trả 502."])
 
         self.assertEqual(events[-1]["data"]["answer"], "Xem dòng 2: máy trả 502.")
-        self.assertIn("dòng 9", (await self.retry_prompts())[0])
+        self.assertIn("line 9", (await self.retry_prompts())[0])
 
     async def test_an_answer_about_an_excerpt_must_point_at_it_but_stands_after_the_last_retry(self):
         events = await self.run_turn(["Đây là lỗi kết nối.", "Đây là lỗi kết nối.", "Đây là lỗi kết nối."])
 
         self.assertEqual(events[-1]["event"], "done")
         self.assertEqual(events[-1]["data"]["answer"], "Đây là lỗi kết nối.")
-        self.assertIn("(dòng N)", (await self.retry_prompts())[0])
+        self.assertIn("(line N)", (await self.retry_prompts())[0])
 
     async def test_without_an_excerpt_no_citation_is_required(self):
         events = await self.run_turn(["Bài này yêu cầu đặt nginx trước ứng dụng."], attachments=[])
