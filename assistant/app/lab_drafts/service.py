@@ -55,8 +55,10 @@ WRITER = Agent(
     # a malformed answer is handled by write_draft, which owns the single retry
     retries=0,
     instructions=(
-        "You propose a coding lab for an instructor, from a short description. Write the statement in Vietnamese, as "
-        "Markdown with the sections Đề bài, Đầu vào, Đầu ra and one Ví dụ (an input and its output). "
+        "You propose a coding lab for an instructor, from a short description. Write the statement, the hints and "
+        "every comment in the language the description asks for, else the language it is written in, as Markdown "
+        "with the sections Problem, Input, Output and one Example (an input and its output), their headings in "
+        "that language. "
         "The reference solution must be correct and efficient, and the answer to every case must be unique and "
         "deterministic: if several answers are valid, change the task (sorted output, smallest index) so one remains. "
         "Give no expected outputs: they are computed by running your solution. "
