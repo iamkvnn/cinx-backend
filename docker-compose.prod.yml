@@ -1,8 +1,9 @@
-# Production stack for the single 4 vCPU / 8 GB VPS: the core services and notification (mail).
+# Production stack for the 4 vCPU / 8 GB VPS: the core services, notification (mail), reporting, campus with LiveKit voice,
+# recommendation, and the assistant with its Postgres. Model servers (LLM, embeddings) and the heavy AI workers run on other machines.
 # Images come from the registry (built by CI), env files from ./env/prod/ (never committed; copy the .env.example templates).
 # Run: docker compose --env-file tags.env -f docker-compose.prod.yml up -d, where tags.env holds IMAGE_PREFIX=<registry>/
 # and one <SERVICE>_TAG=<git sha> per service; CI rewrites only the tags of the services a change rebuilt.
-# Memory limits sum to about 5.3 GB, leaving room for nginx, the OS and a later reporting service.
+# Memory limits sum to about 8.3 GB, above the 7.9 GB of RAM: no service reaches its limit (Java uses about 70%), so real use stays near 6 GB.
 
 x-java: &java
   restart: unless-stopped
@@ -117,7 +118,7 @@ services:
       start_period: 90s
     deploy:
       resources:
-        limits: {memory: 512m}
+        limits: {memory: 640m}
 
   user:
     <<: *java
@@ -173,7 +174,7 @@ services:
       start_period: 90s
     deploy:
       resources:
-        limits: {memory: 640m}
+        limits: {memory: 768m}
 
   notification:
     <<: *java
@@ -194,6 +195,122 @@ services:
       resources:
         limits: {memory: 512m}
 
+  reporting:
+    <<: *java
+    image: ${IMAGE_PREFIX}cinx-reporting:${REPORTING_TAG:-latest}
+    container_name: reporting-service
+    env_file: [./env/prod/common.env, ./env/prod/reporting.env]
+    depends_on:
+      mysql: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+      eureka: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "(wget -qO- http://localhost:8091/actuator/health || curl -s http://localhost:8091/actuator/health) | grep -q UP"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 90s
+    deploy:
+      resources:
+        limits: {memory: 512m}
+
+  # Course search and recommendations. Embeddings come from the GPU machine; the schema is migrated before uvicorn.
+  recommendation:
+    image: ${IMAGE_PREFIX}cinx-recommendation:${RECOMMENDATION_TAG:-latest}
+    container_name: recommendation-service
+    restart: unless-stopped
+    networks: [cinx-network]
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8090"]
+    env_file: [./env/prod/common.env, ./env/prod/recommendation.env]
+    depends_on:
+      mysql: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8090/metrics', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    deploy:
+      resources:
+        limits: {memory: 512m}
+
+  # Campus realtime (Colyseus). The gateway proxies /campus/** and /api/v1/campus/** to it; it publishes no port.
+  campus:
+    image: ${IMAGE_PREFIX}cinx-campus:${CAMPUS_TAG:-latest}
+    container_name: campus-service
+    restart: unless-stopped
+    networks: [cinx-network]
+    env_file: [./env/prod/common.env, ./env/prod/campus.env]
+    depends_on:
+      mysql: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+      auth: {condition: service_started}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:2567/health >/dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    deploy:
+      resources:
+        limits: {memory: 384m}
+
+  # Campus voice. nginx proxies signalling (wss) to 127.0.0.1:7880; media goes straight to 7881/tcp and 7882/udp.
+  livekit:
+    image: livekit/livekit-server:v1.13.11
+    container_name: livekit
+    restart: unless-stopped
+    networks: [cinx-network]
+    command: ["--config", "/etc/livekit.yaml"]
+    ports: ["127.0.0.1:7880:7880", "7881:7881", "7882:7882/udp"]
+    volumes:
+      - ./livekit/livekit.prod.yaml:/etc/livekit.yaml:ro
+    env_file: [./env/prod/livekit.env]
+    deploy:
+      resources:
+        limits: {memory: 256m}
+
+  # Assistant store: sessions, pending actions, audit, DBOS workflow state and pgvector.
+  postgres:
+    image: pgvector/pgvector:pg17
+    container_name: postgres
+    restart: unless-stopped
+    networks: [cinx-network]
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    env_file: [./env/prod/postgres.env]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits: {memory: 384m}
+
+  # The image never changes its own schema, so migrations run before uvicorn.
+  assistant:
+    image: ${IMAGE_PREFIX}cinx-assistant:${ASSISTANT_TAG:-latest}
+    container_name: assistant-service
+    restart: unless-stopped
+    networks: [cinx-network]
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8092"]
+    env_file: [./env/prod/common.env, ./env/prod/assistant.env]
+    depends_on:
+      postgres: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+      auth: {condition: service_started}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8092/health/ready', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    deploy:
+      resources:
+        limits: {memory: 768m}
+
 networks:
   cinx-network:
     name: cinx-network
@@ -201,3 +318,4 @@ networks:
 volumes:
   mysql-data:
   rabbitmq-data:
+  postgres-data:

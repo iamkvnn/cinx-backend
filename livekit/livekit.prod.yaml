@@ -1,0 +1,13 @@
+# LiveKit for campus voice on the VPS. API keys come from LIVEKIT_KEYS (env/prod/livekit.env).
+# Signalling goes through nginx (wss); media uses 7881/tcp and 7882/udp, which the firewall must let in.
+port: 7880
+rtc:
+  tcp_port: 7881
+  udp_port: 7882
+  # advertise the VPS public address, found over STUN, so browsers can reach the media ports
+  use_external_ip: true
+room:
+  auto_create: true
+  empty_timeout: 60
+logging:
+  level: info

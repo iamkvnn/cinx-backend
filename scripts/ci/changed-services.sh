@@ -4,7 +4,9 @@
 # Writes modules=, services= (JSON matrix) and deploy= to $GITHUB_OUTPUT, or to stdout when run by hand.
 set -euo pipefail
 
-SERVICES="eureka gateway auth user commerce learning notification"
+SERVICES="eureka gateway auth user commerce learning notification reporting recommendation campus assistant"
+# built by Maven; the others build their image from source
+MAVEN="eureka gateway auth user commerce learning notification reporting"
 base="${1:-}"
 all=false
 files=""
@@ -21,10 +23,13 @@ for f in $files; do
   case "$f" in
     pom.xml|.github/workflows/ci.yml|.github/workflows/deploy.yml|scripts/ci/*) all=true ;;
     # common-security is used by gateway and by common; common by the domain services
-    common-security/*) for s in gateway auth user commerce learning notification; do hit[$s]=1; done ;;
-    common/*) for s in auth user commerce learning notification; do hit[$s]=1; done ;;
-    eureka/*|gateway/*|auth/*|user/*|commerce/*|learning/*|notification/*) hit[${f%%/*}]=1 ;;
-    docker-compose.prod.yml|mysql-init/*) deploy=true ;;
+    common-security/*) for s in gateway auth user commerce learning notification reporting; do hit[$s]=1; done ;;
+    common/*) for s in auth user commerce learning notification reporting; do hit[$s]=1; done ;;
+    libs/node/*) hit[campus]=1 ;;
+    libs/python/*) hit[assistant]=1; hit[recommendation]=1 ;;
+    contracts/lesson-style/*) hit[assistant]=1 ;;
+    eureka/*|gateway/*|auth/*|user/*|commerce/*|learning/*|notification/*|reporting/*|recommendation/*|campus/*|assistant/*) hit[${f%%/*}]=1 ;;
+    docker-compose.prod.yml|mysql-init/*|livekit/*) deploy=true ;;
   esac
 done
 if $all; then for s in $SERVICES; do hit[$s]=1; done; deploy=true; fi
@@ -33,12 +38,15 @@ list=()
 for s in $SERVICES; do [ -n "${hit[$s]:-}" ] && list+=("$s"); done
 [ ${#list[@]} -gt 0 ] && deploy=true
 
-modules=$(IFS=,; echo "${list[*]}")
+mvn=()
+for s in "${list[@]}"; do [[ " $MAVEN " == *" $s "* ]] && mvn+=("$s"); done
+modules=$(IFS=,; echo "${mvn[*]}")
 matrix="["
 for s in "${list[@]}"; do
-  # commerce and learning copy files from the repository root, the rest build from their own folder
-  case "$s" in commerce|learning) ctx="." ;; *) ctx="./$s" ;; esac
-  matrix+="{\"service\":\"$s\",\"context\":\"$ctx\",\"file\":\"./$s/Dockerfile\"},"
+  # these copy files from the repository root, the rest build from their own folder
+  case "$s" in commerce|learning|reporting|recommendation|campus|assistant) ctx="." ;; *) ctx="./$s" ;; esac
+  java=false; [[ " $MAVEN " == *" $s "* ]] && java=true
+  matrix+="{\"service\":\"$s\",\"context\":\"$ctx\",\"file\":\"./$s/Dockerfile\",\"java\":$java},"
 done
 matrix="${matrix%,}]"
 

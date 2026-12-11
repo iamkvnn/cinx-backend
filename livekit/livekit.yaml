@@ -1,0 +1,11 @@
+# LiveKit for campus voice, local only. API keys come from LIVEKIT_KEYS (env/dev/livekit.env).
+port: 7880
+rtc:
+  tcp_port: 7881
+  udp_port: 7882
+  use_external_ip: false
+room:
+  auto_create: true
+  empty_timeout: 60
+logging:
+  level: info
