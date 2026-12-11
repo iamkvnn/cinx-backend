@@ -103,6 +103,19 @@ class TurnRunnerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((turn.status, turn.error_code), ("FAILED", "CANCELLED"))
         self.assertFalse(runner.cancel(turn_id))
 
+    async def test_a_cancel_before_the_stream_starts_still_ends_the_turn(self):
+        from app.sessions.entities import AgentTurn
+
+        turn_id = await self.running_turn()
+        runner = self.runner(ScriptedChat([ev("session"), ev("done", answer="never")]))
+        runner.start(self.user, SimpleNamespace(turn_id=turn_id))
+        await asyncio.sleep(0)
+        self.assertTrue(runner.cancel(turn_id))
+        events = await asyncio.wait_for(self.collect(runner, turn_id), 5)
+        self.assertEqual(events[-1]["data"]["code"], "CANCELLED")
+        async with self.sessions() as db:
+            self.assertEqual((await db.get(AgentTurn, turn_id)).status, "FAILED")
+
     async def test_turns_left_running_by_a_stopped_process_end_interrupted_at_start(self):
         from app.sessions.entities import AgentTurn
 
