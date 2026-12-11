@@ -43,7 +43,8 @@ async def file_store(test) -> async_sessionmaker:
     from sqlalchemy.pool import NullPool
 
     import_entities()
-    folder = tempfile.TemporaryDirectory()
+    # Windows cannot delete a file a cancelled connect left open; the folder is then left behind
+    folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
     test.addCleanup(folder.cleanup)
     engine = create_async_engine(f"sqlite+aiosqlite:///{folder.name}/store.db", poolclass=NullPool)
     test.addAsyncCleanup(engine.dispose)
