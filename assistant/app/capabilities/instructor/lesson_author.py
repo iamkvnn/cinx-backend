@@ -444,7 +444,7 @@ async def update_course_style(ctx: RunContext[AgentDeps], changes: StyleChanges)
     """Change the look of the course's lessons as the instructor asked, from the catalogue in your instructions: a
     palette (a catalogue id, or colours of your own), darker or lighter, the font, the corners, the backdrop, the layout
     of one kind of scene, the icons on or off for the whole course, or the style of a page part (the frame, code block,
-    cards, list markers, heading accent: "khối code kiểu terminal", "bỏ thanh tiến độ"). Use it only when the instructor
+    cards, list markers, heading accent: "a terminal-style code block", "no progress bar"). Use it only when the instructor
     asks for such a change. The instructor sees the look before and after.
 
     Args:

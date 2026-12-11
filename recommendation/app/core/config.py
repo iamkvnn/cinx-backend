@@ -53,19 +53,8 @@ class Settings(BaseSettings):
     RECONCILE_BATCH_SIZE: int = 100
     INTERACTION_THRESHOLD_FOR_CONTENT_BASED: int = 3
 
-    DIGITALOCEAN_MODEL_ACCESS_KEY: str
-    DIGITALOCEAN_INFERENCE_BASE_URL: str
-    DIGITALOCEAN_LLM_MODEL: str
-    DIGITALOCEAN_LLM_TIMEOUT_SECONDS: float
-    DIGITALOCEAN_LLM_MAX_COMPLETION_TOKENS: int = 4096
-    # Transport retries (429/5xx/timeouts) are left to the OpenAI SDK's backoff.
-    DIGITALOCEAN_LLM_MAX_RETRIES: int = 2
     # Budget for every model call of one agent turn together.
     AGENT_TURN_DEADLINE_SECONDS: float = 90.0
-    AGENT_STREAMING_ENABLED: bool = True
-    AGENT_SEARCH_RERANK_ENABLED: bool = False
-    # How long a rerank answer is reused for the same query, filters and candidates; 0 turns the cache off.
-    AGENT_SEARCH_RERANK_CACHE_SECONDS: int = 300
     # Cosine floor for semantic course candidates; calibrate with evals/search.py.
     AGENT_SEARCH_MIN_SCORE: float = 0.35
     AGENT_POLICY_MIN_SCORE: float = 0.3
@@ -78,8 +67,14 @@ class Settings(BaseSettings):
     RECOMMENDATION_SLATE_RETENTION_DAYS: int = 30
     # Worker threads for sync endpoints and SSE streams (anyio's default is 40).
     THREADPOOL_SIZE: int = 100
-    EMBEDDING_MODEL_NAME: str = "microsoft/harrier-oss-v1-270m"
-    EMBEDDING_QUERY_PROMPT_NAME: str = "web_search_query"
+    # Embeddings come from an OpenAI-compatible server; changing the model's vector size re-embeds every chunk on start.
+    EMBEDDING_BASE_URL: str = "http://localhost:11434/v1"
+    EMBEDDING_MODEL_NAME: str = "bge-m3"
+    EMBEDDING_API_KEY: str = ""
+    EMBEDDING_TIMEOUT_SECONDS: float = 30.0
+    EMBEDDING_BATCH_SIZE: int = 32
+    # Instruction-tuned models want one on queries; bge-m3 does not.
+    EMBEDDING_QUERY_INSTRUCTION: str = ""
     AUTH_ISSUER_URI: str = "http://localhost:8888"
     AUTH_JWK_SET_URI: str = "http://localhost:8888/.well-known/jwks.json"
     AUTH_AUDIENCE: str = "cinx-api"

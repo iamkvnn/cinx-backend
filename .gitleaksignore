@@ -5,3 +5,4 @@ assistant/tests/support.py:generic-api-key:185
 # Placeholder LiveKit secrets in env templates
 env/dev/campus.env.example:generic-api-key:24
 env/local.env.example:generic-api-key:48
+fe5141ee9502808cb181e81ab3b2fc8d7bdbe649:env/prod/campus.env.example:generic-api-key:22

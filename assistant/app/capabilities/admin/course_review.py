@@ -105,7 +105,7 @@ course_review = registry.register(
         description="A checklist of policy, completeness and subtitle quality for the course under review.",
         instructions=(
             "Read the submission, the curriculum and the policies, and check a sample of video lessons' subtitles. "
-            "Answer as a checklist: each item Đạt / Cần sửa / Chưa rõ, with the evidence (field, lesson, policy title). "
+            "Answer as a checklist: each item Pass / Needs changes / Unclear (in the reviewer's language), with the evidence (field, lesson, policy title). "
             "Flag what a reviewer should open themselves. You never approve or reject: the reviewer decides in the admin "
             "screen with MFA. Do not judge teaching quality beyond what the policies say."
         ),

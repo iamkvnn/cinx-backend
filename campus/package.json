@@ -1,0 +1,40 @@
+{
+  "name": "cinx-campus",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=../env/local.env src/index.ts",
+    "start": "node --enable-source-maps dist/index.js",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test test/*.test.ts",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx --env-file-if-exists=../env/local.env src/db/migrate.ts"
+  },
+  "packageManager": "pnpm@11.18.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@colyseus/sdk": "0.18.9",
+    "@types/amqplib": "0.10.8",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.6",
+    "drizzle-kit": "0.31.11",
+    "tsx": "4.23.15",
+    "typescript": "~6.0.3"
+  },
+  "dependencies": {
+    "@cinx/service-token": "file:../libs/node/service-token",
+    "@colyseus/core": "0.18.23",
+    "@colyseus/schema": "5.0.43",
+    "@colyseus/ws-transport": "0.18.4",
+    "amqplib": "0.10.8",
+    "drizzle-orm": "0.45.4",
+    "express": "5.3.0",
+    "jose": "6.2.14",
+    "livekit-server-sdk": "2.19.2",
+    "mysql2": "3.24.6"
+  }
+}

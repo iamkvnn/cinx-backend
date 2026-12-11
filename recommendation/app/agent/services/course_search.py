@@ -1,8 +1,3 @@
-import hashlib
-import json
-import threading
-import time
-from collections import OrderedDict
 from dataclasses import asdict, replace
 from typing import Any
 
@@ -16,56 +11,24 @@ from app.entities.course import Course
 from app.repositories.course_repository import CourseFilters, CourseRepository
 from app.services.embedding_model import embed_query
 from app.services.lexical_index import lexical_course_index
-from app.services.llm_client import DigitalOceanLLMClient
 from app.services.rag_index import rag_index
 
 
 RRF_K = 60
 CANDIDATE_POOL = 30
-RERANK_POOL = 15
 # the catalog page shows up to 24; the assistant asks for its default of 5
 MAX_RESULTS = 24
 RANKER_VERSION = "hybrid-search-v1"
-RERANK_CACHE_SIZE = 256
-
-_rerank_cache: OrderedDict[str, tuple[float, dict]] = OrderedDict()
-_rerank_cache_lock = threading.Lock()
-
-
-def _cached_rerank(prompt: str) -> dict | None:
-    """A recent model answer to this exact rerank prompt; the key is a hash, so no query text is kept."""
-    key = hashlib.sha256(prompt.encode("utf-8")).hexdigest()
-    with _rerank_cache_lock:
-        entry = _rerank_cache.get(key)
-        if entry is None or entry[0] < time.monotonic():
-            _rerank_cache.pop(key, None)
-            return None
-        _rerank_cache.move_to_end(key)
-        return entry[1]
-
-
-def _store_rerank(prompt: str, parsed: dict) -> None:
-    ttl = settings.AGENT_SEARCH_RERANK_CACHE_SECONDS
-    if ttl <= 0:
-        return
-    key = hashlib.sha256(prompt.encode("utf-8")).hexdigest()
-    with _rerank_cache_lock:
-        _rerank_cache[key] = (time.monotonic() + ttl, parsed)
-        _rerank_cache.move_to_end(key)
-        while len(_rerank_cache) > RERANK_CACHE_SIZE:
-            _rerank_cache.popitem(last=False)
 
 
 class CourseSearchService:
     def __init__(
         self,
         db: Session,
-        llm_client: DigitalOceanLLMClient | None = None,
         learner: LearnerContext | None = None,
     ):
         self.db = db
         self.course_repo = CourseRepository(db)
-        self.llm = llm_client or DigitalOceanLLMClient()
         self.learner = learner or LearnerContext()
 
     def search(
@@ -118,8 +81,6 @@ class CourseSearchService:
                 for course in _sorted(self.course_repo.search_published_courses(replace(filters, query=None), limit=CANDIDATE_POOL), sort)
                 if _matches_filters(course, filters)
             ]
-        if settings.AGENT_SEARCH_RERANK_ENABLED and topic_matched and sort == "relevance" and len(results) > top_k:
-            results = self._rerank_filter_results(query, filters, results[:RERANK_POOL])
         results = results[:top_k]
         _rank(results, topic_matched)
         citations = [
@@ -144,77 +105,6 @@ class CourseSearchService:
             self.course_repo.list_published_categories(),
         )
         return replace(filters, query=filters.query or query, category_id=category_id, category_name=category_name)
-
-    def _rerank_filter_results(self, query: str, filters: CourseFilters, results: list[dict]) -> list[dict]:
-        if len(results) <= 1:
-            return results
-
-        candidate_by_id = {result["courseId"]: result for result in results if result.get("courseId")}
-        prompt_candidates = [
-            {
-                "courseId": result["courseId"],
-                "title": result.get("title"),
-                "description": _short_text(result.get("description"), 500),
-                "categoryName": result.get("categoryName"),
-                "instructorName": result.get("instructorName"),
-                "rating": result.get("rating"),
-                "price": result.get("price"),
-                "discountedPrice": result.get("discountedPrice"),
-                "duration": result.get("duration"),
-                "hasCertificate": result.get("hasCertificate"),
-            }
-            for result in results
-        ]
-        prompt = f"""
-Filter and rerank these course search candidates for relevance to the user request.
-
-Return strict JSON only:
-{{
-  "courseIds": ["course id to keep, in best order"]
-}}
-
-Rules:
-- Keep only courses directly relevant to the user request and filters.
-- Use only courseIds from candidates.
-- Return at most 5 courseIds.
-- Return an empty list when none are relevant.
-
-User request:
-{query}
-
-Extracted filters:
-{json.dumps(filters_to_dict(filters), ensure_ascii=False)}
-
-Candidates:
-{json.dumps(prompt_candidates, ensure_ascii=False)}
-"""
-        parsed = _cached_rerank(prompt)
-        if parsed is None:
-            try:
-                parsed = self.llm.generate_json_required(
-                    prompt,
-                    system="You rerank course search candidates. Return strict JSON only.",
-                    temperature=0.0,
-                    label="course_search_rerank",
-                )
-            except Exception:
-                return results
-            _store_rerank(prompt, parsed)
-
-        selected_ids = parsed.get("courseIds", parsed.get("course_ids"))
-        if not isinstance(selected_ids, list):
-            # Unusable output keeps the fused order rather than dropping everything.
-            return results
-        reranked = []
-        seen = set()
-        for course_id in selected_ids:
-            course_id = str(course_id)
-            if course_id in candidate_by_id and course_id not in seen:
-                reranked.append(candidate_by_id[course_id])
-                seen.add(course_id)
-            if len(reranked) >= 5:
-                break
-        return reranked
 
     def _semantic_course_scores(self, query: str, top_k: int) -> dict[str, float]:
         """Courses whose best chunk clears the relevance floor, best first."""
