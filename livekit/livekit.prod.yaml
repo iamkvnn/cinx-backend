@@ -4,8 +4,8 @@ port: 7880
 rtc:
   tcp_port: 7881
   udp_port: 7882
-  # advertise the VPS public address, found over STUN, so browsers can reach the media ports
-  use_external_ip: true
+  # the address browsers reach the media ports on is NODE_IP (env/prod/livekit.env): finding it over STUN times out on the VPS
+  use_external_ip: false
 room:
   auto_create: true
   empty_timeout: 60
