@@ -102,6 +102,25 @@ class TurnRunner:
         await asyncio.gather(*tasks, return_exceptions=True)
 
     async def _run(self, user: RequestUser, prepared: PreparedTurn) -> None:
+        try:
+            await self._stream(user, prepared)
+        except asyncio.CancelledError:
+            # stopped before the stream began (opening the session, clearing an earlier log): end the turn here
+            await self._end_if_running(prepared.turn_id)
+        finally:
+            self._cancelled.discard(prepared.turn_id)
+
+    async def _end_if_running(self, turn_id: str) -> None:
+        code = "CANCELLED" if turn_id in self._cancelled else "INTERRUPTED"
+        detail = "Stopped by the learner" if code == "CANCELLED" else "The assistant stopped before it finished"
+        async with self.session_factory() as db:
+            turn = await db.get(AgentTurn, turn_id)
+            if turn is not None and turn.status == "RUNNING":
+                await self.end(db, turn, code, detail, code == "INTERRUPTED")
+                await db.commit()
+        self._notify(turn_id)
+
+    async def _stream(self, user: RequestUser, prepared: PreparedTurn) -> None:
         seq = 0
         text: list[str] = []
         flushed = time.monotonic()
