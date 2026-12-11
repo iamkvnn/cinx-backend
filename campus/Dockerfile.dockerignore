@@ -1,0 +1,8 @@
+*
+!campus/package.json
+!campus/pnpm-lock.yaml
+!campus/pnpm-workspace.yaml
+!campus/tsconfig.json
+!campus/src
+!campus/drizzle
+!libs/node
