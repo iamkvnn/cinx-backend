@@ -1,0 +1,121 @@
+# The GCP worker machine: the lesson render worker, VieNeu (Vietnamese TTS on CPU), the lab runner and LiveKit (campus voice).
+# Run from /opt/cinx-worker: docker compose --env-file env/prod/tailnet.env --env-file tags.env -f docker-compose.worker.yml up -d
+# RabbitMQ, auth and learning live on the VPS and are reached over Tailscale at VPS_TAILNET_IP (env/prod/tailnet.env);
+# common.env is the VPS's own, so only their addresses are overridden here.
+
+x-on-vps: &on-vps
+  RABBITMQ_HOST: ${VPS_TAILNET_IP:?set VPS_TAILNET_IP in env/prod/tailnet.env}
+  AUTH_TOKEN_URI: http://${VPS_TAILNET_IP}:8888/oauth/token
+
+services:
+  render:
+    image: ${IMAGE_PREFIX}cinx-render:${RENDER_TAG:-latest}
+    container_name: render-service
+    restart: unless-stopped
+    networks: [cinx-network]
+    env_file: [./env/prod/common.env, ./env/prod/render.env]
+    environment:
+      <<: *on-vps
+      VIENEU_URL: http://vieneu:8000
+    # Chrome keeps its page memory in /dev/shm
+    shm_size: 1gb
+    depends_on:
+      vieneu: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8095/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    deploy:
+      resources:
+        limits: {memory: 4g}
+
+  # VieNeu-TTS v3 Turbo, the speech server behind render's voices. Upstream publishes no image: built on this machine from
+  # the pinned tag (docker compose ... build vieneu). The model (about 1 GB) is fetched into vieneu-hf-cache on first start.
+  vieneu:
+    image: cinx-vieneu:3.8.5
+    build:
+      context: https://github.com/pnnbao97/VieNeu-TTS.git#v3.8.5
+      dockerfile: docker/Dockerfile.cpu
+    container_name: vieneu-service
+    restart: unless-stopped
+    networks: [cinx-network]
+    command: ["python", "-m", "apps.openai_speech"]
+    environment:
+      HF_HOME: /home/app/.cache/huggingface
+      PYTHONUNBUFFERED: "1"
+      HOST: 0.0.0.0
+      PORT: "8000"
+      VIENEU_BACKEND: onnx
+      VIENEU_PRECISION: fp32
+      VIENEU_QUEUE: "4"
+      VIENEU_QUEUE_TIMEOUT: "10"
+    volumes:
+      # mounted at the home folder: the image has no .cache, so a volume there would be root-owned and unwritable for app
+      - vieneu-hf-cache:/home/app
+    # its memory grows with every request and is not given back: the cap restarts it before it starves the machine
+    mem_limit: 4g
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).status == 200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 180s
+
+  # Build the runtime, stack and lab-machine images on this machine first: runner/images/build.sh and build.sh env.
+  # The gateway on the VPS reaches it on this machine's Tailscale address only.
+  runner:
+    image: ${IMAGE_PREFIX}cinx-runner:${RUNNER_TAG:-latest}
+    container_name: runner-service
+    restart: unless-stopped
+    networks: [cinx-network, cinx-lab-egress]
+    ports:
+      - "${WORKER_TAILNET_IP:?set WORKER_TAILNET_IP in env/prod/tailnet.env}:8094:8094"
+    env_file: [./env/prod/common.env, ./env/prod/runner.env]
+    environment:
+      <<: *on-vps
+      LEARNING_BASE_URL: http://${VPS_TAILNET_IP}:8084
+      RUNNER_LAB_PROXY_HOST: lab-proxy
+      RUNNER_LAB_PROXY_PORT: "3129"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    group_add:
+      - "${DOCKER_SOCKET_GID:?set DOCKER_SOCKET_GID in env/prod/tailnet.env}"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8094/health >/dev/null || node -e \"fetch('http://127.0.0.1:8094/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))\""]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    deploy:
+      resources:
+        limits: {memory: 2g}
+
+  # Campus voice, here because the VPS provider drops inbound UDP. nginx on the VPS proxies signalling (wss) to 7880 over
+  # Tailscale, and campus calls it there too; browsers send media straight to this machine's public 7881/tcp and 7882/udp.
+  livekit:
+    image: livekit/livekit-server:v1.13.11
+    container_name: livekit
+    restart: unless-stopped
+    networks: [cinx-network]
+    command: ["--config", "/etc/livekit.yaml"]
+    ports: ["${WORKER_TAILNET_IP}:7880:7880", "7881:7881", "7882:7882/udp"]
+    volumes:
+      - ./livekit/livekit.prod.yaml:/etc/livekit.yaml:ro
+    env_file: [./env/prod/livekit.env]
+    deploy:
+      resources:
+        limits: {memory: 256m}
+
+networks:
+  cinx-network:
+    name: cinx-network
+  # The lab proxy's way out; the runner adopts a network of this name and creates it when it comes up first.
+  cinx-lab-egress:
+    name: cinx-lab-egress
+    labels:
+      cinx.runner.lab: "1"
+
+volumes:
+  vieneu-hf-cache:
