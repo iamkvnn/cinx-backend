@@ -1,0 +1,37 @@
+{
+  "acronyms": [
+    "SQL",
+    "API",
+    "CPU",
+    "GPU",
+    "HTTP",
+    "HTTPS",
+    "JSON",
+    "HTML",
+    "CSS",
+    "URL",
+    "JWT",
+    "SDK",
+    "IDE",
+    "CLI",
+    "RAM",
+    "SSD",
+    "AWS",
+    "CI",
+    "CD"
+  ],
+  "replacements": {
+    "vi": {
+      "B-Tree": "bi tri",
+      "B-tree": "bi tri",
+      "PostgreSQL": "Postgres sequel",
+      "Postgresql": "Postgres sequel"
+    },
+    "en": {
+      "B-Tree": "bee tree",
+      "B-tree": "bee tree",
+      "PostgreSQL": "Postgres sequel",
+      "Postgresql": "Postgres sequel"
+    }
+  }
+}
