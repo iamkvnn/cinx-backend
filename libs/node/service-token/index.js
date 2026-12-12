@@ -2,7 +2,7 @@
 // CinxServiceTokenRequestInterceptor does in Java. Plain JavaScript on purpose: nothing to build.
 
 /**
- * @param {{ tokenUri: string, clientId: string, clientSecret: string, fetchImpl?: typeof fetch, now?: () => number }} options
+ * @param {{ tokenUri: string, clientId: string, clientSecret: string, audience: string, fetchImpl?: typeof fetch, now?: () => number }} options
  */
 export function createServiceToken(options) {
   // the global is looked up at call time, so a test that replaces it is honoured
@@ -16,6 +16,8 @@ export function createServiceToken(options) {
       grant_type: "client_credentials",
       client_id: options.clientId,
       client_secret: options.clientSecret,
+      // auth issues one token per target service and refuses a request without it
+      audience: options.audience,
     });
     const res = await doFetch(options.tokenUri, { method: "POST", body, signal: AbortSignal.timeout(5000) });
     if (!res.ok) throw new Error(`service token request failed: ${res.status}`);

@@ -8,6 +8,7 @@ const serviceToken = createServiceToken({
   tokenUri: config.auth.tokenUri,
   clientId: config.auth.clientId,
   clientSecret: config.auth.clientSecret,
+  audience: "cinx-learning-internal",
 });
 
 /** A failure the caller should not retry: the release does not exist, or the runner may not read it. */

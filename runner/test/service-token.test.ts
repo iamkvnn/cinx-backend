@@ -10,7 +10,7 @@ function tokens(expiresIn = 300) {
     return new Response(JSON.stringify({ access_token: `t${calls}`, expires_in: expiresIn }), { status: 200 });
   }) as typeof fetch;
   let clock = 1_000_000;
-  const token = createServiceToken({ tokenUri: "http://auth/oauth/token", clientId: "c", clientSecret: "s", fetchImpl, now: () => clock });
+  const token = createServiceToken({ tokenUri: "http://auth/oauth/token", clientId: "c", clientSecret: "s", audience: "cinx-learning-internal", fetchImpl, now: () => clock });
   return { token, calls: () => calls, advance: (ms: number) => (clock += ms) };
 }
 
