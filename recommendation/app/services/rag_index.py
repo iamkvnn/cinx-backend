@@ -6,6 +6,7 @@ from functools import lru_cache
 
 import faiss
 import numpy as np
+from openai import OpenAIError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -57,7 +58,11 @@ class RAGIndex:
     def rebuild(self, db: Session) -> None:
         course_chunks = db.execute(select(CourseChunk)).scalars().all()
         knowledge_chunks = db.execute(select(KnowledgeChunk)).scalars().all()
-        self._refresh_embeddings_if_needed(db, course_chunks, knowledge_chunks)
+        try:
+            self._refresh_embeddings_if_needed(db, course_chunks, knowledge_chunks)
+        except OpenAIError as error:
+            # Stored vectors still index; a chunk without one is embedded by a later rebuild.
+            logger.warning("RAG embeddings not refreshed: %s", error)
 
         grouped: dict[str, tuple[list[IndexedChunk], list[list[float]]]] = {}
         for chunk in course_chunks:
