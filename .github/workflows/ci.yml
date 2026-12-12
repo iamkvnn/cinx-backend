@@ -1,15 +1,22 @@
 name: CI
 
-# Every pull request into dev or main: build, test and analyse on SonarCloud the core services the change touches,
-# with the modules they depend on, and scan the history for secrets. Main only packages and deploys what passed here.
+# Every pull request into dev or main checks only what the change touches: Java modules are built and tested,
+# Python services compiled and tested, Node services typechecked and tested, one job per service. One SonarCloud
+# pull request analysis then covers all of it, and the history is scanned for secrets.
+# sonar.yml calls this workflow on main with no base commit: every service is then checked, and the analysis is
+# the branch's full one, the figures SonarCloud shows.
 
 on:
   pull_request:
     branches: ["main", "dev"]
+  workflow_call:
 
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   changes:
@@ -17,9 +24,9 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       modules: ${{ steps.diff.outputs.modules }}
-      services: ${{ steps.diff.outputs.services }}
-      names: ${{ steps.diff.outputs.names }}
-      deploy: ${{ steps.diff.outputs.deploy }}
+      python: ${{ steps.diff.outputs.python }}
+      node: ${{ steps.diff.outputs.node }}
+      sonar: ${{ steps.diff.outputs.sonar }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -27,13 +34,13 @@ jobs:
       - id: diff
         name: Compare with the base commit
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           bash scripts/ci/changed-services.sh "$BASE"
           cat "$GITHUB_OUTPUT"
 
-  build-test:
-    name: Build, test and analyse
+  java:
+    name: Java (build and test)
     runs-on: ubuntu-latest
     needs: changes
     if: needs.changes.outputs.modules != ''
@@ -41,8 +48,6 @@ jobs:
       MODULES: ${{ needs.changes.outputs.modules }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          fetch-depth: 0
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           java-version: "21"
@@ -55,18 +60,139 @@ jobs:
           restore-keys: maven-${{ runner.os }}-
       - name: Build, test and measure coverage
         run: mvn -B clean verify -pl "$MODULES" -am
-      - name: Static analysis (SonarCloud)
-        # a fork's pull request gets no SONAR_TOKEN
-        if: github.event.pull_request.head.repo.full_name == github.repository
+      # the analysis reads the compiled classes and the JaCoCo reports
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: java
+          path: |
+            */target/classes
+            */target/site/jacoco/jacoco.xml
+          retention-days: 1
+
+  python:
+    name: Python (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.python != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.python) }}
+    defaults:
+      run:
+        working-directory: ${{ matrix.service }}
+    # Settings require these; locally they come from env/local.env, which CI does not have. No test connects.
+    env:
+      DB_HOST: localhost
+      DB_PORT: "3306"
+      DB_NAME: ci
+      DB_USER: ci
+      DB_PASSWORD: ci
+      RABBITMQ_HOST: localhost
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USERNAME: ci
+      RABBITMQ_PASSWORD: ci
+      AWS_REGION: us-east-1
+      AWS_S3_BUCKET: ci
+      AWS_S3_CDN_URL: https://cdn.invalid
+      DIGITALOCEAN_LLM_MODEL: ci
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: ${{ matrix.service }}/requirements*.txt
+      - name: Install dependencies
+        run: pip install -r ${{ matrix.requirements }} coverage
+      - name: Compile
+        run: python -m compileall -q ${{ matrix.compile }}
+      - name: Unit tests
+        run: |
+          coverage run --source=app -m unittest discover -s tests -p 'test_*.py'
+          coverage xml -o coverage.xml
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: coverage-${{ matrix.service }}
+          path: ${{ matrix.service }}/coverage.xml
+          retention-days: 1
+
+  node:
+    name: Node (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.node != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.node) }}
+    defaults:
+      run:
+        working-directory: ${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          package_json_file: ${{ matrix.service }}/package.json
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: ${{ matrix.service }}/pnpm-lock.yaml
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck
+        run: pnpm typecheck
+      # the package's test script with coverage written as lcov beside the usual report
+      - name: Tests
+        run: >
+          node --import tsx --test --experimental-test-coverage
+          --test-reporter=spec --test-reporter-destination=stdout
+          --test-reporter=lcov --test-reporter-destination=lcov.info
+          test/*.test.ts
+      # lcov names files from the service folder; the analysis reads them from the repository root
+      - name: Root the coverage paths
+        run: sed -i 's#^SF:#SF:${{ matrix.service }}/#' lcov.info
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: coverage-${{ matrix.service }}
+          path: ${{ matrix.service }}/lcov.info
+          retention-days: 1
+
+  sonar:
+    name: SonarCloud
+    runs-on: ubuntu-latest
+    needs: [changes, java, python, node]
+    # runs when a test job failed too, so the analysis still reports; a fork's pull request gets no SONAR_TOKEN
+    if: >
+      !cancelled() && needs.changes.outputs.sonar != ''
+      && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: needs.java.result == 'success'
+        with:
+          name: java
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: coverage-*
+          path: coverage
+      - id: props
+        name: Point the analysis at the changed code and its reports
+        env:
+          SOURCES: ${{ needs.changes.outputs.sonar }}
+        run: bash scripts/ci/sonar-args.sh "$SOURCES"
+      # the quality gate is not waited for: SonarCloud reports it as its own check, and only a failed scan fails here
+      - uses: SonarSource/sonarqube-scan-action@2f77a1ec69fb1d595b06f35ab27e97605bdef703 # v5
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-        run: >
-          mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:sonar
-          -pl "$MODULES" -am
-          -Dsonar.host.url=https://sonarcloud.io
-          -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
-          -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }}
-          -Dsonar.qualitygate.wait=true
+        with:
+          args: >
+            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
+            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }}
+            ${{ steps.props.outputs.args }}
 
   secrets-scan:
     name: Secret scan (Gitleaks)
