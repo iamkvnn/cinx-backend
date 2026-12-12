@@ -2,6 +2,8 @@ export interface ServiceTokenOptions {
   tokenUri: string;
   clientId: string;
   clientSecret: string;
+  /** The service the token is for, e.g. `cinx-learning-internal`. */
+  audience: string;
   fetchImpl?: typeof fetch;
   now?: () => number;
 }
