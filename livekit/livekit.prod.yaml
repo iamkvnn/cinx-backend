@@ -1,10 +1,10 @@
-# LiveKit for campus voice on the VPS. API keys come from LIVEKIT_KEYS (env/prod/livekit.env).
-# Signalling goes through nginx (wss); media uses 7881/tcp and 7882/udp, which the firewall must let in.
+# LiveKit for campus voice on the GCP worker machine. API keys come from LIVEKIT_KEYS (env/prod/livekit.env).
+# Signalling goes through nginx on the VPS (wss); media uses 7881/tcp and 7882/udp, which the GCP firewall must let in.
 port: 7880
 rtc:
   tcp_port: 7881
   udp_port: 7882
-  # the address browsers reach the media ports on is NODE_IP (env/prod/livekit.env): finding it over STUN times out on the VPS
+  # the address browsers reach the media ports on is NODE_IP (env/prod/livekit.env), so a start never waits on STUN
   use_external_ip: false
 room:
   auto_create: true

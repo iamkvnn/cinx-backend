@@ -1,0 +1,38 @@
+{
+  "name": "cinx-render",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=../env/local.env --env-file-if-exists=.env src/index.ts",
+    "start": "node --enable-source-maps dist/index.js",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "test": "node --import tsx --test test/*.test.ts",
+    "test:browser": "RENDER_BROWSER_TESTS=1 node --import tsx --test --test-timeout=300000 test/browser.test.ts",
+    "browser": "node --import tsx src/browser-install.ts"
+  },
+  "packageManager": "pnpm@11.18.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@types/amqplib": "0.10.8",
+    "@types/node": "^26.6.6",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "tsx": "4.23.15",
+    "typescript": "~6.0.3",
+    "yaml": "2.9.1"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "3.1176.0",
+    "@prometheus-io/client": "0.16.1",
+    "@remotion/renderer": "4.0.546",
+    "amqplib": "0.10.8",
+    "fast-xml-parser": "5.12.0",
+    "jszip": "3.10.2",
+    "pptxgenjs": "4.0.1",
+    "puppeteer-core": "25.18.1"
+  }
+}

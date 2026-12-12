@@ -1,0 +1,9 @@
+*
+!render/package.json
+!render/pnpm-lock.yaml
+!render/pnpm-workspace.yaml
+!render/tsconfig.json
+!render/src
+!contracts/lesson-style/layout-metrics.json
+!contracts/lesson-style/components.json
+!contracts/lesson-style/icons/*.json

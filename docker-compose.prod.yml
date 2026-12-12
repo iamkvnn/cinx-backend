@@ -1,9 +1,9 @@
-# Production stack for the 4 vCPU / 8 GB VPS: the core services, notification (mail), reporting, campus with LiveKit voice,
+# Production stack for the 4 vCPU / 8 GB VPS: the core services, notification (mail), reporting, campus (its LiveKit voice server runs on the worker),
 # recommendation, and the assistant with its Postgres. Model servers (LLM, embeddings) and the heavy AI workers run on other machines.
 # Images come from the registry (built by CI), env files from ./env/prod/ (never committed; copy the .env.example templates).
 # Run: docker compose --env-file tags.env -f docker-compose.prod.yml up -d, where tags.env holds IMAGE_PREFIX=<registry>/
 # and one <SERVICE>_TAG=<git sha> per service; CI rewrites only the tags of the services a change rebuilt.
-# Memory limits sum to about 8.3 GB, above the 7.9 GB of RAM: no service reaches its limit (Java uses about 70%), so real use stays near 6 GB.
+# Memory limits sum to about 8 GB, above the 7.9 GB of RAM: no service reaches its limit (Java uses about 70%), so real use stays near 6 GB.
 
 x-java: &java
   restart: unless-stopped
@@ -35,6 +35,8 @@ services:
     container_name: rabbitmq
     restart: unless-stopped
     networks: [cinx-network]
+    # render and runner on the GCP worker consume over Tailscale; without env/prod/tailnet.env it stays on localhost
+    ports: ["${VPS_TAILNET_IP:-127.0.0.1}:5672:5672"]
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
     env_file: [./env/prod/rabbitmq.env]
@@ -101,6 +103,8 @@ services:
     <<: *java
     image: ${IMAGE_PREFIX}cinx-auth:${AUTH_TAG:-latest}
     container_name: auth-service
+    # the runner on the GCP worker fetches its service token over Tailscale
+    ports: ["${VPS_TAILNET_IP:-127.0.0.1}:8888:8888"]
     env_file: [./env/prod/common.env, ./env/prod/auth.env]
     # the token signing key, made by scripts/auth-keys.sh on the VPS
     volumes:
@@ -161,6 +165,8 @@ services:
     <<: *java
     image: ${IMAGE_PREFIX}cinx-learning:${LEARNING_TAG:-latest}
     container_name: learning-service
+    # the runner on the GCP worker reads lab release bundles over Tailscale
+    ports: ["${VPS_TAILNET_IP:-127.0.0.1}:8084:8084"]
     env_file: [./env/prod/common.env, ./env/prod/learning.env]
     depends_on:
       mysql: {condition: service_healthy}
@@ -255,21 +261,6 @@ services:
     deploy:
       resources:
         limits: {memory: 384m}
-
-  # Campus voice. nginx proxies signalling (wss) to 127.0.0.1:7880; media goes straight to 7881/tcp and 7882/udp.
-  livekit:
-    image: livekit/livekit-server:v1.13.11
-    container_name: livekit
-    restart: unless-stopped
-    networks: [cinx-network]
-    command: ["--config", "/etc/livekit.yaml"]
-    ports: ["127.0.0.1:7880:7880", "7881:7881", "7882:7882/udp"]
-    volumes:
-      - ./livekit/livekit.prod.yaml:/etc/livekit.yaml:ro
-    env_file: [./env/prod/livekit.env]
-    deploy:
-      resources:
-        limits: {memory: 256m}
 
   # Assistant store: sessions, pending actions, audit, DBOS workflow state and pgvector.
   postgres:
