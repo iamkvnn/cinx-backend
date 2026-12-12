@@ -6,6 +6,7 @@ from functools import lru_cache
 
 import faiss
 import numpy as np
+from openai import OpenAIError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -42,6 +43,33 @@ def _embedding_dimension() -> int:
     return len(embed_documents(["embedding dimension probe"])[0])
 
 
+def _build_indices(
+    grouped: dict[str, tuple[list[IndexedChunk], list[list[float]]]],
+) -> dict[str, tuple[faiss.Index, list[IndexedChunk]]]:
+    indices: dict[str, tuple[faiss.Index, list[IndexedChunk]]] = {}
+    for source_type, (chunks, vectors) in grouped.items():
+        matrix = np.array(vectors, dtype="float32")
+        if matrix.ndim != 2:
+            logger.warning("RAG FAISS index skipped source_type=%s due to invalid embedding shape", source_type)
+            continue
+        faiss.normalize_L2(matrix)
+        index = faiss.IndexFlatIP(matrix.shape[1])
+        index.add(matrix)
+        indices[source_type] = (index, chunks)
+    return indices
+
+
+def _course_maps(chunks: list[IndexedChunk]) -> tuple[dict[str, list[int]], dict[str, str]]:
+    """Rows of each course in the course index, and the course each lesson belongs to."""
+    course_positions: dict[str, list[int]] = {}
+    lesson_courses: dict[str, str] = {}
+    for position, chunk in enumerate(chunks):
+        course_positions.setdefault(chunk.course_id, []).append(position)
+        for lesson_id in chunk.lesson_ids:
+            lesson_courses[lesson_id] = chunk.course_id
+    return course_positions, lesson_courses
+
+
 class RAGIndex:
     """One FAISS index per source type, so a search never scans another type's chunks."""
 
@@ -57,7 +85,11 @@ class RAGIndex:
     def rebuild(self, db: Session) -> None:
         course_chunks = db.execute(select(CourseChunk)).scalars().all()
         knowledge_chunks = db.execute(select(KnowledgeChunk)).scalars().all()
-        self._refresh_embeddings_if_needed(db, course_chunks, knowledge_chunks)
+        try:
+            self._refresh_embeddings_if_needed(db, course_chunks, knowledge_chunks)
+        except OpenAIError as error:
+            # Stored vectors still index; a chunk without one is embedded by a later rebuild.
+            logger.warning("RAG embeddings not refreshed: %s", error)
 
         grouped: dict[str, tuple[list[IndexedChunk], list[list[float]]]] = {}
         for chunk in course_chunks:
@@ -95,23 +127,8 @@ class RAGIndex:
             )
             vectors.append(chunk.embedding)
 
-        indices: dict[str, tuple[faiss.Index, list[IndexedChunk]]] = {}
-        for source_type, (chunks, vectors) in grouped.items():
-            matrix = np.array(vectors, dtype="float32")
-            if matrix.ndim != 2:
-                logger.warning("RAG FAISS index skipped source_type=%s due to invalid embedding shape", source_type)
-                continue
-            faiss.normalize_L2(matrix)
-            index = faiss.IndexFlatIP(matrix.shape[1])
-            index.add(matrix)
-            indices[source_type] = (index, chunks)
-
-        course_positions: dict[str, list[int]] = {}
-        lesson_courses: dict[str, str] = {}
-        for position, chunk in enumerate(indices.get("course", (None, []))[1]):
-            course_positions.setdefault(chunk.course_id, []).append(position)
-            for lesson_id in chunk.lesson_ids:
-                lesson_courses[lesson_id] = chunk.course_id
+        indices = _build_indices(grouped)
+        course_positions, lesson_courses = _course_maps(indices.get("course", (None, []))[1])
 
         with self._lock:
             self._indices = indices

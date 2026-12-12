@@ -1,12 +1,17 @@
+import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from openai import OpenAIError
 from sqlalchemy.orm import Session
 from sqlalchemy import case, func, or_, select, delete
 from app.entities.course import Course
 from app.entities.course_chunk import CourseChunk
 from app.services.embedding_model import embed_documents
 import uuid
+
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -131,7 +136,12 @@ class CourseRepository:
 
         stored = {chunk.content: chunk.embedding for chunk in existing if chunk.embedding}
         missing = [chunk for chunk in chunks if chunk.content not in stored]
-        embeddings = embed_documents([chunk.content for chunk in missing]) if missing else []
+        try:
+            embeddings = embed_documents([chunk.content for chunk in missing]) if missing else []
+        except OpenAIError as error:
+            # The course must still be saved for keyword search; the next rebuild embeds what is missing.
+            logger.warning("Course %s saved without embeddings: %s", course_id, error)
+            embeddings = []
         for chunk, embedding in zip(missing, embeddings):
             chunk.embedding = embedding
         for chunk in chunks:

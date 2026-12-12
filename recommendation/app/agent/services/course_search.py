@@ -1,6 +1,8 @@
+import logging
 from dataclasses import asdict, replace
 from typing import Any
 
+from openai import OpenAIError
 from sqlalchemy.orm import Session
 
 from app.agent.links import course_url
@@ -13,6 +15,8 @@ from app.services.embedding_model import embed_query
 from app.services.lexical_index import lexical_course_index
 from app.services.rag_index import rag_index
 
+
+logger = logging.getLogger(__name__)
 
 RRF_K = 60
 CANDIDATE_POOL = 30
@@ -108,7 +112,11 @@ class CourseSearchService:
 
     def _semantic_course_scores(self, query: str, top_k: int) -> dict[str, float]:
         """Courses whose best chunk clears the relevance floor, best first."""
-        query_embedding = embed_query(query)
+        try:
+            query_embedding = embed_query(query)
+        except OpenAIError as error:
+            logger.warning("Query embedding failed, searching by keyword only: %s", error)
+            return {}
         results = rag_index.search(query_embedding, top_k, source_type="course")
 
         scores: dict[str, float] = {}
