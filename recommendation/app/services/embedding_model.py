@@ -18,6 +18,8 @@ def get_embedding_client() -> OpenAI:
 
 
 QUERY_CACHE_SIZE = 512
+# A caller is waiting on a query and can do without it, so it gets one short attempt.
+QUERY_TIMEOUT_SECONDS = 5.0
 
 
 def embed_query(text: str) -> list[float]:
@@ -39,6 +41,8 @@ def embed_texts(texts: Iterable[str], is_query: bool = False) -> list[list[float
     if is_query and settings.EMBEDDING_QUERY_INSTRUCTION:
         values = [f"Instruct: {settings.EMBEDDING_QUERY_INSTRUCTION}\nQuery: {value}" for value in values]
     client = get_embedding_client()
+    if is_query:
+        client = client.with_options(max_retries=0, timeout=QUERY_TIMEOUT_SECONDS)
     vectors: list[list[float]] = []
     size = max(1, settings.EMBEDDING_BATCH_SIZE)
     for start in range(0, len(values), size):
