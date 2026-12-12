@@ -72,6 +72,7 @@ test("the service token is a client-credentials grant against AUTH_TOKEN_URI", a
     const form = new URLSearchParams(seen[0].body);
     assert.equal(form.get("grant_type"), "client_credentials");
     assert.equal(form.get("client_id"), config.auth.clientId);
+    assert.equal(form.get("audience"), "cinx-learning-internal");
   } finally {
     globalThis.fetch = realFetch;
   }
