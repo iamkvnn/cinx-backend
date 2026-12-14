@@ -15,6 +15,28 @@ import java.math.BigDecimal;
 import java.util.List;
 
 interface CourseJpaRepository extends JpaRepository<CourseJpaEntity, String> {
+    String PUBLISHED_FILTER = """
+        WHERE c.status = com.cinx.learning.shared.domain.CourseStatus.PUBLISHED
+            AND (:query IS NULL OR
+                c.title LIKE %:query%
+                OR c.description LIKE %:query%)
+            AND (:categoryId IS NULL OR c.category.id = :categoryId)
+            AND (:instructorId IS NULL OR c.instructorId = :instructorId
+                OR EXISTS (
+                    SELECT m.id FROM CourseInstructorMembership m
+                    WHERE m.courseId = c.id
+                      AND m.instructorId = :instructorId
+                      AND m.status = com.cinx.learning.shared.domain.CourseMembershipStatus.ACTIVE
+                ))
+            AND (:rating IS NULL OR c.rating >= :rating)
+            AND (:priceFrom IS NULL OR COALESCE(c.discountedPrice, c.price) >= :priceFrom)
+            AND (:priceTo IS NULL OR COALESCE(c.discountedPrice, c.price) <= :priceTo)
+            AND (:hasCertificate IS NULL OR c.hasCertificate = :hasCertificate)
+            AND (:onSale IS NULL OR (:onSale = TRUE AND c.discountRate > 0) OR (:onSale = FALSE AND (c.discountRate IS NULL OR c.discountRate = 0)))
+            AND (:durationFrom IS NULL OR c.duration >= :durationFrom)
+            AND (:durationTo IS NULL OR c.duration < :durationTo)
+    """;
+
     @Query("""
         SELECT c
         FROM Course c
@@ -53,31 +75,9 @@ interface CourseJpaRepository extends JpaRepository<CourseJpaEntity, String> {
             Pageable pageable
     );
 
-    @Query("""
-        SELECT c
-        FROM Course c
-        LEFT JOIN c.category cat
-        WHERE c.status = com.cinx.learning.shared.domain.CourseStatus.PUBLISHED
-            AND (:query IS NULL OR
-                c.title LIKE %:query%
-                OR c.description LIKE %:query%)
-            AND (:categoryId IS NULL OR cat.id = :categoryId)
-            AND (:instructorId IS NULL OR c.instructorId = :instructorId
-                OR EXISTS (
-                    SELECT m.id FROM CourseInstructorMembership m
-                    WHERE m.courseId = c.id
-                      AND m.instructorId = :instructorId
-                      AND m.status = com.cinx.learning.shared.domain.CourseMembershipStatus.ACTIVE
-                ))
-            AND (:rating IS NULL OR c.rating >= :rating)
-            AND (:priceFrom IS NULL OR COALESCE(c.discountedPrice, c.price) >= :priceFrom)
-            AND (:priceTo IS NULL OR COALESCE(c.discountedPrice, c.price) <= :priceTo)
-            AND (:hasCertificate IS NULL OR c.hasCertificate = :hasCertificate)
-            AND (:onSale IS NULL OR (:onSale = TRUE AND c.discountRate > 0) OR (:onSale = FALSE AND (c.discountRate IS NULL OR c.discountRate = 0)))
-            AND (:durationFrom IS NULL OR c.duration >= :durationFrom)
-            AND (:durationTo IS NULL OR c.duration < :durationTo)
-    """)
-    Page<CourseJpaEntity> searchPublished(
+    /** The page only; the total is counted apart, so it can be cached. */
+    @Query("SELECT c FROM Course c\n" + PUBLISHED_FILTER)
+    List<CourseJpaEntity> searchPublished(
             @Param("query") String query,
             @Param("categoryId") String categoryId,
             @Param("instructorId") String instructorId,
@@ -89,6 +89,20 @@ interface CourseJpaRepository extends JpaRepository<CourseJpaEntity, String> {
             @Param("durationFrom") Long durationFrom,
             @Param("durationTo") Long durationTo,
             Pageable pageable
+    );
+
+    @Query("SELECT COUNT(c.id) FROM Course c\n" + PUBLISHED_FILTER)
+    long countPublished(
+            @Param("query") String query,
+            @Param("categoryId") String categoryId,
+            @Param("instructorId") String instructorId,
+            @Param("rating") Integer rating,
+            @Param("priceFrom") BigDecimal priceFrom,
+            @Param("priceTo") BigDecimal priceTo,
+            @Param("hasCertificate") Boolean hasCertificate,
+            @Param("onSale") Boolean onSale,
+            @Param("durationFrom") Long durationFrom,
+            @Param("durationTo") Long durationTo
     );
 
     @Query("""
