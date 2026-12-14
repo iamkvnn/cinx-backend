@@ -6,7 +6,7 @@ The CINX AI assistant: one agent loop serving learners, instructors and staff fr
 
 | Path | What it holds |
 |---|---|
-| `app/agent/` | Capability registry, persona resolution, the Pydantic AI agent loop, prompts |
+| `app/agent/` | Capability registry, persona resolution, the Pydantic AI agent loop, prompts, the router and the two lanes |
 | `app/capabilities/<persona>/` | One module per capability: its tools, instructions and any action types it may propose |
 | `app/actions/` | Pending actions: proposal, approval rules, audit, DBOS execution |
 | `app/sessions/` | Sessions, turns, the chat orchestration and SSE events; `runner.py` runs each turn apart from its request and logs its events |
@@ -28,6 +28,39 @@ The CINX AI assistant: one agent loop serving learners, instructors and staff fr
 | `learner.quiz_review` | lesson player, course | Explains submitted attempts; never reveals answers the course hides |
 
 Policies published before the assistant ran are loaded with `python scripts/backfill_policies.py`.
+
+## Lanes
+
+Code does part of the work before the agent loop:
+
+| Lane | What it does |
+|---|---|
+| Grounded (`app/agent/grounded.py`) | The router (`app/agent/router.py`) picks the capability from example phrases (`Capability.examples`, embeddings), else where the conversation is, the page, or one model call. A policy question is searched by code and answered in one call; a question about the lesson on screen starts with its transcript, a course search with its results, a progress question with the learning overview, a quiz question with the latest attempt |
+| Planned (`app/agent/planned.py`) | A new learning path is planned in two model calls and written by code; the limits the learner stated are part of the plan and checked |
+
+A conversation that stays in its capability, and anything that fails to route or to plan, runs the agent unchanged.
+`assistant_turn_route_total{how}` counts how turns were routed and
+`assistant_turn_route_overridden_total{routed,final}` the ones that ended in another capability. `python -m evals.router` measures the router against the
+embedding server; its margin (0.06) belongs to `bge-m3`.
+
+A capability with an answer check sends its text once, after it passed, instead of streaming text that may be taken
+back.
+
+A run is held to the step limit of the capability it chose (past it, the model gets no more tools).
+`assistant_model_retries_total{capability,reason}` counts why the model had to redo an answer and
+`assistant_tools_withdrawn_total{reason}` how often tools were taken away (a repeated call, the step limit).
+
+## Instructor writing
+
+The lesson chat's look, layout and drawing tools and their catalogue appear only after the model opens them with
+`open_look_tools`, so a content edit sends much less.
+
+A lab draft has `LAB_DRAFT_MAX_OUTPUT_TOKENS` (24000, reasoning included) per call. Practice questions of one job are
+written three at a time and recorded in order.
+
+**Switching the embedding model.** Search reads only rows of the configured model, so it finds nothing until they are
+rebuilt: change the settings, then run `python scripts/backfill_policies.py` and `python scripts/requeue_transcripts.py`
+in one sitting, and measure the router and the score floors again.
 
 ## Turns and what the page sees
 
@@ -198,5 +231,8 @@ Set `OTEL_EXPORTER_OTLP_ENDPOINT` (for example `http://localhost:4318`, Tempo fr
 ```bash
 python -m evals.harness --suite learner_course_search --k 3
 ```
+
+`--out runs.json` keeps every answer with its time and tokens. `python -m evals.conversations --out chats.json` runs
+multi-turn conversations for a person or a grader to read, and `python -m evals.router` measures the router.
 
 The harness drives the real agent against the configured model, with a fixed catalog in place of learning. A case passes only if all `k` runs pass (pass^k). The suite fails below `EVAL_PASS_K_THRESHOLD` (default 0.9).

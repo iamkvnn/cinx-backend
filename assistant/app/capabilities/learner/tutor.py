@@ -79,8 +79,8 @@ async def learning_get_lesson_transcript(
 
 
 async def learning_search_course_transcripts(ctx: RunContext[AgentDeps], query: str) -> dict[str, Any]:
-    """Find where in this course's videos something is said, across all its lessons. Each excerpt opens with its
-    [mm:ss]; cite it with the lesson title. matchedBy "keyword" means the excerpt shares a word with the query but
+    """Find where in this course's videos something is said, across all its lessons. Each excerpt carries
+    [mm:ss] marks; cite the mark right before the sentence you use, with the lesson title. matchedBy "keyword" means the excerpt shares a word with the query but
     not its meaning: check that it really answers before citing it.
 
     Args:
@@ -148,6 +148,9 @@ toolset = FunctionToolset([learning_get_lesson_transcript, learning_search_cours
 lesson_tutor = registry.register(
     Capability(
         id="learner.lesson_tutor",
+        examples=("giải thích đoạn này", "tóm tắt bài này", "bài nào trong khoá nói về", "đoạn nào nói về",
+                  "gợi ý cho mình", "kiểm tra xem mình hiểu chưa", "explain this part", "cho ví dụ",
+                  "hai cái này khác nhau thế nào", "tại sao lại như vậy"),
         persona=Persona.LEARNER,
         title="Tutor for this lesson",
         description="Explain, summarise or quiz the learner on the lesson they are watching, grounded in what it says.",

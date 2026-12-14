@@ -109,6 +109,9 @@ toolset = FunctionToolset([learning_get_lab_context, learning_search_course_tran
 lab_tutor = registry.register(
     Capability(
         id="learner.lab_tutor",
+        examples=("giải thích lỗi trong bài lab", "vì sao test case này không qua", "bài lab này cần kiến thức gì",
+                  "chương trình của mình chạy bị lỗi", "what does this error in my lab mean",
+                  "container không khởi động được"),
         persona=Persona.LEARNER,
         title="Tutor for this lab",
         description="Explain the course knowledge behind this lab and what an error or a failed check means.",

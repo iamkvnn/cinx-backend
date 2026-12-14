@@ -312,9 +312,12 @@ toolset = FunctionToolset(
 progress_coach = registry.register(
     Capability(
         id="learner.progress_coach",
+        examples=("tiến độ học tuần này", "hôm nay nên học gì", "how am I doing", "đặt lịch học trong tuần",
+                  "mình bị chậm so với kế hoạch", "chuỗi ngày học", "lấy lại động lực học", "what to study today"),
         persona=Persona.LEARNER,
         title="Coach my progress",
-        description="Say what to study today, how the week is going and how to get back on track, from real progress; "
+        description="Say what to study today or which lesson to open next, how the week is going and how to get "
+                    "back on track, from real progress; "
                     "set up or change the weekly study schedule (free days, minutes a day).",
         instructions=(
             "Base advice only on the overview. Lead with one concrete next step: the lesson to open now and why. "
@@ -329,8 +332,7 @@ progress_coach = registry.register(
             "their approval and that approving replaces the current plan and restarts it from today. When the "
             "learner's goal or level would change the advice (why this step matters, how big a step to take), read "
             "learner_get_profile; never recite the profile back, and respect it when it says personalization is off. "
-            "When they ask where they are in their learning path, read learning_get_my_paths and offer the path "
-            "with share_link."
+            "Where they are in their learning path, or what is left of it, is the learning path capability's job."
         ),
         toolset=toolset,
         placements=frozenset({Placement.HOME.value, Placement.LEARNING_PATH.value, Placement.COURSE_PAGE.value}),

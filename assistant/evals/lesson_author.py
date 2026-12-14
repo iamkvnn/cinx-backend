@@ -118,7 +118,7 @@ async def judged(scenes: list[Scene], model: Model, usage: RunUsage) -> tuple[in
                  for at, line in enumerate(stored["lines"]) if cues[at] is not None]
         prompt = "\n\n".join(f"{n}. Line: {line}\n   Spoken: {spoken}" for n, (line, spoken) in enumerate(pairs, 1))
         result = await JUDGE.run(prompt, model=model, usage=usage,
-                                 model_settings=writer_settings(model, 400, 120, settings.LESSON_DRAFT_REASONING_EFFORT))
+                                 model_settings=writer_settings(model, 4000, 120, settings.LESSON_DRAFT_REASONING_EFFORT))
         says = result.output.says
         if len(says) != len(pairs):
             # an answer that does not fit is no verdict: those lines count as missed, never as passed

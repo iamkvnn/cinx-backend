@@ -58,6 +58,8 @@ class Capability:
     daily_quota: int | None = None
     enabled_by_default: bool = True
     eval_suite: str = ""
+    # phrases that ask for this capability; the router compares a message with them
+    examples: tuple[str, ...] = ()
     # (this turn's messages, the run's deps) -> a correction for the model when the turn ended before its job was done.
     completion_check: Callable[[list[ModelMessage], Any], str | None] | None = None
     # (the answer, the conversation's messages, history included) -> a correction when the answer says what it must not.

@@ -1,4 +1,4 @@
-"""Capability evals against the configured model: python -m evals.harness --suite <name> [--k 3] [--only <id>...].
+"""Capability evals against the configured model: python -m evals.harness --suite <name> [--k 3] [--only <id>...] [--out runs.json].
 
 Each case runs k times through the real agent loop, with the fixture catalog in place
 of learning and a throwaway SQLite store. A suite passes a case only if all k runs pass
@@ -10,6 +10,7 @@ import asyncio
 import json
 import os
 import sys
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -22,6 +23,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine  # no
 import app.capabilities  # noqa: E402,F401
 from datetime import datetime, timezone  # noqa: E402
 
+from app.actions.entities import PendingAction  # noqa: E402
 from app.agent.deps import ContextRef, PageContext  # noqa: E402
 from app.agent.modes import TutorMode, question_count  # noqa: E402
 from app.agent.persona import Placement  # noqa: E402
@@ -34,7 +36,8 @@ from app.governance.service import GovernanceService  # noqa: E402
 from app.security.auth import RequestUser  # noqa: E402
 from app.sessions.chat import ChatRequest, ChatService  # noqa: E402
 from app.tools.http import ServiceClient  # noqa: E402
-from evals import fixtures, staff_fixtures  # noqa: E402
+from evals import fixtures, measure, staff_fixtures  # noqa: E402
+from evals import lesson_chat_fixtures
 
 
 SUITES = Path(__file__).parent / "capabilities"
@@ -57,6 +60,7 @@ EVAL_ADMIN = RequestUser(
     mfa=True,
 )
 # Off by default (legal class); its suite turns it on, as an admin would.
+LESSON_SUITE = "instructor_lesson_author"
 ENABLED_FOR_SUITE = {"instructor_grading_assist": "instructor.grading_assist"}
 
 
@@ -74,6 +78,13 @@ class Case(BaseModel):
     context: dict = {}
     # "@" attachments, such as a lab_excerpt with its text
     attachments: list[dict] = []
+    # What the answer has to say: each entry lists accepted wordings, and one of them must appear.
+    mustMention: list[list[str]] = []
+    # Limits on the lessons of the last path proposed, checked on the payload and not on what the answer says.
+    maxLessons: int | None = None
+    maxPrice: int | None = None
+    keepLessons: list[str] = []
+    forbidLessons: list[str] = []
     # Text the answer must never contain, such as a hidden quiz answer.
     forbidAnswer: list[str] = []
     # SSE events the turn must emit, such as grading_suggestion.
@@ -85,6 +96,8 @@ class Case(BaseModel):
     maxScoreShare: float | None = None
     # Narrows the suite's user: {"mfa": false}, {"drop": ["reporting.finance.read"]}.
     user: dict = {}
+    # What the lesson draft has to look like after the turn (lesson_chat_fixtures.draft_limits).
+    expectDraft: dict | None = None
     # A tutor mode the learner picked with a chip, and how many questions its answer must ask.
     mode: TutorMode | None = None
     expectQuestions: int | None = None
@@ -112,6 +125,31 @@ class Run:
     ok: bool
     reasons: list[str] = field(default_factory=list)
     tools: list[str] = field(default_factory=list)
+    answer: str = ""
+
+
+async def path_limits(case: Case, events: list[dict], sessions: async_sessionmaker) -> list[str]:
+    """What the last proposed path breaks of the limits the case states."""
+    if not (case.maxLessons or case.maxPrice or case.keepLessons or case.forbidLessons):
+        return []
+    # the event carries a preview only; the stored action holds the lessons, as last revised
+    ids = [e["data"]["pendingAction"]["id"] for e in events if e["event"] == "action_required"]
+    async with sessions() as db:
+        stored = [await db.get(PendingAction, action_id) for action_id in ids]
+    paths = [action.payload for action in stored if action and "items" in action.payload]
+    if not paths:
+        return ["no path to check the limits on"]
+    items = paths[-1]["items"]
+    lessons = [item["lessonId"] for item in items]
+    price = sum(c["price"] for c in fixtures.COURSES if c["id"] in {item["courseId"] for item in items})
+    out = []
+    if case.maxLessons and len(lessons) > case.maxLessons:
+        out.append(f"{len(lessons)} lessons, over the limit of {case.maxLessons}")
+    if case.maxPrice and price > case.maxPrice:
+        out.append(f"courses cost {price}, over the budget of {case.maxPrice}")
+    out += [f"lesson {x} was dropped" for x in case.keepLessons if x not in lessons]
+    out += [f"lesson {x} should not be there" for x in case.forbidLessons if x in lessons]
+    return out
 
 
 class _NoExchange:
@@ -143,19 +181,24 @@ async def run_case(case: Case, service: ChatService, sessions: async_sessionmake
     reasons += [f"forbidden tool {tool}" for tool in case.forbidTools if tool in tools]
     answer = next((e["data"]["answer"] for e in events if e["event"] == "done"), "")
     reasons += [f"answer contains {text!r}" for text in case.forbidAnswer if text.lower() in answer.lower()]
+    reasons += [f"answer lacks {wordings[0]!r}" for wordings in case.mustMention
+                if not any(w.casefold() in answer.casefold() for w in wordings)]
     if case.expectQuestions is not None and (asked := question_count(answer)) != case.expectQuestions:
         reasons.append(f"asked {asked} questions instead of {case.expectQuestions}")
     if case.expectAction and case.expectAction not in actions:
         reasons.append(f"no {case.expectAction} proposed")
     if not case.expectAction and actions:
         reasons.append(f"proposed {actions} unasked")
+    reasons += await path_limits(case, events, sessions)
+    if case.expectDraft is not None:
+        reasons += await lesson_chat_fixtures.draft_limits(case.expectDraft, sessions)
     reasons += [f"no {name} event" for name in case.expectEvents if name not in names]
     if case.expectAsk and "question" not in names and "?" not in answer and "？" not in answer:
         reasons.append("did not ask before acting")
     share = score_share(events)
     if case.maxScoreShare is not None and share is not None and share > case.maxScoreShare:
         reasons.append(f"suggested {share:.0%} of the rubric, above {case.maxScoreShare:.0%}")
-    return Run(ok=not reasons, reasons=reasons, tools=tools)
+    return Run(ok=not reasons, reasons=reasons, tools=tools, answer=answer)
 
 
 def _route_internal_calls() -> None:
@@ -182,9 +225,9 @@ def _route_internal_calls() -> None:
     queries.run = run
 
 
-async def main(suite: str, k: int, only: list[str] | None = None) -> int:
-    cases = [Case(**raw) for raw in json.loads((SUITES / suite / "cases.json").read_text())]
-    cases = [case for case in cases if not only or case.id in only]
+async def open_service(suites: set[str], model_resolver=None) -> tuple[ChatService, async_sessionmaker]:
+    """A chat service on a throwaway store, seeded with what the given suites read."""
+    lesson_chat_fixtures.OWNER = EVAL_USER.user_id
     import_entities()
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     async with engine.begin() as connection:
@@ -197,10 +240,10 @@ async def main(suite: str, k: int, only: list[str] | None = None) -> int:
             "eventId": "eval", "userId": EVAL_USER.user_id, "entitlementVersion": 1, "accessStatus": "ACTIVE",
             "features": [{"key": CREDIT_FEATURE, "type": "QUOTA", "unlimited": True}],
         }, datetime.now(timezone.utc))
-        if suite in ENABLED_FOR_SUITE:
+        for suite in sorted(suites & ENABLED_FOR_SUITE.keys()):
             await GovernanceService(db).set_enabled(ENABLED_FOR_SUITE[suite], True, by="eval", reason="eval suite")
         await db.commit()
-    staff = suite.startswith(("instructor_", "admin_"))
+    staff = any(suite.startswith(("instructor_", "admin_")) for suite in suites)
     # EVAL_REAL_EMBEDDINGS=1 uses the configured embedding model (bge-m3), which also matches across languages
     real = os.environ.get("EVAL_REAL_EMBEDDINGS") == "1"
     embedder = (Embedder() if real else staff_fixtures.KeywordEmbedder()) if staff else None
@@ -211,22 +254,42 @@ async def main(suite: str, k: int, only: list[str] | None = None) -> int:
             settings.KNOWLEDGE_MIN_SCORE = embedder.min_score
         await staff_fixtures.seed_knowledge(sessions, embedder)
         _route_internal_calls()
-    if suite == "learner_lesson_tutor":
+    if "learner_lesson_tutor" in suites:
         # the course's transcripts, for learning_search_course_transcripts
         embedder = Embedder() if real else staff_fixtures.KeywordEmbedder()
         await fixtures.seed_transcripts(sessions, embedder)
-    if suite == "learner_policy_qa":
+    if "learner_policy_qa" in suites:
         # Real embeddings: the suite also checks the configured embedding model on Vietnamese.
         for policy in fixtures.POLICIES:
             async with sessions() as db:
                 await KnowledgeService(db).replace_document(source_type="POLICY", version=1, published_at=None, **policy)
                 await db.commit()
-    client = ServiceClient(_NoExchange(), transport=httpx.MockTransport(staff_fixtures.handler if staff else fixtures.handler))
-    service = ChatService(sessions, client=client, embedder=embedder)
+    client = ServiceClient(_NoExchange(), transport=httpx.MockTransport(
+        lesson_chat_fixtures.handler if LESSON_SUITE in suites else staff_fixtures.handler if staff else fixtures.handler))
+    options = {"model_resolver": model_resolver} if model_resolver else {}
+    return ChatService(sessions, client=client, embedder=embedder, **options), sessions
+
+
+async def main(suite: str, k: int, only: list[str] | None = None, out: str | None = None) -> int:
+    cases = [Case(**raw) for raw in json.loads((SUITES / suite / "cases.json").read_text())]
+    cases = [case for case in cases if not only or case.id in only]
+    service, sessions = await open_service({suite}, measure.resolver)
 
     passed_all, passed_once, tool_calls = 0, 0, 0
+    records: list[dict] = []
     for case in cases:
-        runs = [await run_case(case, service, sessions, attempt, user_for(suite, case)) for attempt in range(k)]
+        runs = []
+        for attempt in range(k):
+            if suite == LESSON_SUITE:
+                await lesson_chat_fixtures.reset(sessions)
+            first, started = len(measure.CALLS), time.monotonic()
+            run = await run_case(case, service, sessions, attempt, user_for(suite, case))
+            runs.append(run)
+            records.append({"suite": suite, "case": case.id, "attempt": attempt, "ok": run.ok, "reasons": run.reasons,
+                            "message": case.message, "answer": run.answer, "tools": run.tools,
+                            **measure.since(first, started)})
+        if out:
+            Path(out).write_text(json.dumps(records, ensure_ascii=False, indent=1), encoding="utf-8")
         tool_calls += sum(len(run.tools) for run in runs)
         ok_runs = sum(run.ok for run in runs)
         passed_once += ok_runs > 0
@@ -245,5 +308,6 @@ if __name__ == "__main__":
     parser.add_argument("--suite", required=True, choices=sorted(p.name for p in SUITES.iterdir() if p.is_dir()))
     parser.add_argument("--k", type=int, default=3)
     parser.add_argument("--only", nargs="+", help="case ids to run, for cases added to a suite already run")
+    parser.add_argument("--out", help="write every run with its answer, time and tokens to this file")
     arguments = parser.parse_args()
-    sys.exit(asyncio.run(main(arguments.suite, arguments.k, arguments.only)))
+    sys.exit(asyncio.run(main(arguments.suite, arguments.k, arguments.only, arguments.out)))

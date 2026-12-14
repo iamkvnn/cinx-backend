@@ -910,9 +910,10 @@ class IconSwitchTest(StyleToolsBase):
 class InstructionsTest(unittest.TestCase):
     def test_the_capability_offers_the_layout_tools_only_when_asked_and_not_for_templates(self):
         from app.agent.registry import registry
+        from app.capabilities.instructor.lesson_author import LOOK_INSTRUCTIONS
 
         capability = registry.get("instructor.lesson_author")
-        text = capability.instructions
+        text = LOOK_INSTRUCTIONS
         for expected in ("design_course_layouts", "revise_course_layout", "only when the instructor asks",
                          "PowerPoint template", "owner or a manager", "palette of your own"):
             self.assertIn(expected.lower(), text.lower())

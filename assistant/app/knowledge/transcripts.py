@@ -5,6 +5,7 @@ whole course is read back from learning's internal API and reconciled: unchanged
 changed ones embedded again, and tracks that are gone, or a course no longer published, are dropped.
 """
 
+import hashlib
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -25,6 +26,9 @@ from app.security.service_token import service_access_token
 
 logger = logging.getLogger(__name__)
 SOURCE_TYPE = "TRANSCRIPT"
+STAMP_EVERY_MS = 15_000
+# part of each document's hash: raise it when passages() changes, so that tracks already indexed are embedded again
+PASSAGE_FORMAT = 2
 LEARNING_INTERNAL_AUDIENCE = "cinx-learning-internal"
 # a course that keeps failing is retried with growing waits, then left for the next change event
 MAX_ATTEMPTS = 5
@@ -47,7 +51,8 @@ def lesson_of(document: str) -> str | None:
 
 
 def passages(vtt: str, max_chars: int | None = None) -> list[str]:
-    """Consecutive cues joined up to `max_chars`, each passage opened by its start as `[mm:ss]` for citations."""
+    """Consecutive cues joined up to `max_chars`, opened by the start as `[mm:ss]` and marked again every
+    STAMP_EVERY_MS, so a citation points at the sentence and not at the top of the passage."""
     limit = max_chars or settings.TRANSCRIPT_PASSAGE_CHARS
     out: list[str] = []
     start, texts, size = None, [], 0
@@ -56,7 +61,10 @@ def passages(vtt: str, max_chars: int | None = None) -> list[str]:
             out.append(f"[{subtitles.clock(start)}] {' '.join(texts)}")
             start, texts, size = None, [], 0
         if start is None:
-            start = cue.start_ms
+            start = stamped = cue.start_ms
+        elif cue.start_ms - stamped >= STAMP_EVERY_MS:
+            stamped = cue.start_ms
+            texts.append(f"[{subtitles.clock(stamped)}]")
         texts.append(cue.text)
         size += len(cue.text) + 1
     if start is not None:
@@ -105,7 +113,8 @@ class TranscriptIndexer:
             for lesson in data.get("lessons") or []:
                 for track in lesson.get("tracks") or []:
                     wanted[document_id(course_id, str(lesson["lessonId"]), str(track["trackId"]))] = (lesson, track)
-        changed = {doc: pair for doc, pair in wanted.items() if existing.get(doc) != pair[1].get("sha256")}
+        changed = {doc: pair for doc, pair in wanted.items()
+                   if existing.get(doc) != self._content_hash(pair[1].get("sha256"))}
         # embed every changed track before the write transaction opens: no network call while it holds rows
         embedded: list[tuple[str, dict, dict, list[str], list[list[float]]]] = []
         for doc, (lesson, track) in changed.items():
@@ -118,10 +127,16 @@ class TranscriptIndexer:
                 await service.write_embedded(
                     document_id=doc, source_type=SOURCE_TYPE, title=str(lesson.get("title") or ""),
                     source_url=f"/learning/{course_id}?lessonId={lesson['lessonId']}", namespace=course_id,
-                    content_hash=track.get("sha256"), pieces=pieces, vectors=vectors)
+                    content_hash=self._content_hash(track.get("sha256")), pieces=pieces, vectors=vectors)
             await service.drop_documents(gone)
             await db.commit()
         return ReindexResult(embedded=len(embedded), kept=len(wanted) - len(embedded), dropped=len(gone))
+
+    def _content_hash(self, track_sha: str | None) -> str | None:
+        """What a stored document was built from: the track, the passage format and the model that embedded it."""
+        if track_sha is None:
+            return None
+        return hashlib.sha256(f"{PASSAGE_FORMAT}:{self.embedder.model}:{track_sha}".encode()).hexdigest()
 
 
 async def request_reindex(db: AsyncSession, course_id: str, now: datetime) -> None:

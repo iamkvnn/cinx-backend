@@ -33,22 +33,12 @@ class DraftPhasesTest(unittest.TestCase):
 
 
 class ProposalPhasesTest(unittest.TestCase):
-    """What the assistant proposes: every lesson phased, 3 to 8 phases, fewer only for a shorter path."""
+    """A change the assistant proposes: every lesson phased, in as many phases as the learner wants."""
 
-    def test_three_to_eight_phases_pass(self):
-        _check_phases(items("A", "B", "C"))
-        _check_phases(items(*"ABCDEFGH"))
-
-    def test_two_phases_on_a_long_path_are_sent_back(self):
-        with self.assertRaises(ModelRetry):
-            _check_phases(items("A", "A", "B", "B"))
-
-    def test_nine_phases_are_sent_back(self):
-        with self.assertRaises(ModelRetry):
-            _check_phases(items(*"ABCDEFGHI"))
-
-    def test_a_short_path_may_have_fewer_phases(self):
-        _check_phases(items("A", "B"))
+    def test_any_number_of_phases_passes(self):
+        _check_phases(items("A", "A", "A"))
+        _check_phases(items("A", "A", "B", "B"))
+        _check_phases(items(*"ABCDEFGHI"))
 
     def test_a_lesson_without_a_phase_is_sent_back(self):
         with self.assertRaises(ModelRetry):

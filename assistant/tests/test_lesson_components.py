@@ -288,9 +288,7 @@ class ComponentsPatchTest(StyleToolsBase):
         self.assertIn("Only the course owner or a manager can change the look", self.told(seen))
 
     def test_the_instructions_list_the_parts_and_tell_how_to_drop_the_progress_bar(self):
-        from app.agent.registry import registry
-
-        text = registry.get("instructor.lesson_author").instructions
+        from app.capabilities.instructor.lesson_author import LOOK_INSTRUCTIONS as text
         for word in ("terminal: A terminal window", "numerals", "kicker", "[progress: none]", "only `components`",
                      "a frame whose progress is none"):
             self.assertIn(word, text)

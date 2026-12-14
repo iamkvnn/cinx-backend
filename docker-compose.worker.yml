@@ -1,4 +1,5 @@
-# The GCP worker machine: the lesson render worker, VieNeu (Vietnamese TTS on CPU), the lab runner and LiveKit (campus voice).
+# The GCP worker machine: the lesson render worker, VieNeu (Vietnamese TTS on CPU), the lab runner, LiveKit (campus voice) and
+# Ollama (the assistant's embeddings).
 # Run from /opt/cinx-worker: docker compose --env-file env/prod/tailnet.env --env-file tags.env -f docker-compose.worker.yml up -d
 # RabbitMQ, auth and learning live on the VPS and are reached over Tailscale at VPS_TAILNET_IP (env/prod/tailnet.env);
 # common.env is the VPS's own, so only their addresses are overridden here.
@@ -63,6 +64,28 @@ services:
       retries: 3
       start_period: 180s
 
+  # bge-m3 for the assistant's policy and transcript search and its router, on CPU. The assistant on the VPS reaches it on
+  # this machine's Tailscale address only. Once after the first start: docker exec ollama-service ollama pull bge-m3
+  ollama:
+    image: ollama/ollama:0.40.22
+    container_name: ollama-service
+    restart: unless-stopped
+    networks: [cinx-network]
+    ports: ["${WORKER_TAILNET_IP}:11434:11434"]
+    environment:
+      OLLAMA_KEEP_ALIVE: 24h
+    volumes:
+      - ollama-models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    deploy:
+      resources:
+        limits: {memory: 3g}
+
   # Build the runtime, stack and lab-machine images on this machine first: runner/images/build.sh and build.sh env.
   # The gateway on the VPS reaches it on this machine's Tailscale address only.
   runner:
@@ -118,4 +141,5 @@ networks:
       cinx.runner.lab: "1"
 
 volumes:
+  ollama-models:
   vieneu-hf-cache:

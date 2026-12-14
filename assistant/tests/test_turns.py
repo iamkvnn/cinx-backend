@@ -70,3 +70,74 @@ class ReadableToolErrorsTest(unittest.IsolatedAsyncioTestCase):
         told = explain([{"loc": ("items", i), "msg": "Field required", "type": "missing"} for i in range(20)])
         self.assertTrue(told.startswith("20 problem(s)"))
         self.assertEqual(told.count("\n- "), MAX_PROBLEMS)
+
+
+class StopAtStepLimitTest(unittest.IsolatedAsyncioTestCase):
+    async def test_the_chosen_capability_gets_one_last_request_without_tools(self):
+        from types import SimpleNamespace
+
+        from pydantic_ai import Agent
+        from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
+        from pydantic_ai.models.function import FunctionModel
+
+        from app.agent.waiting import StopAtStepLimit
+
+        offered = []
+
+        def reply(messages, info):
+            offered.append(len(info.function_tools))
+            if info.function_tools:
+                return ModelResponse(parts=[ToolCallPart("look", {"page": len(offered)})])
+            return ModelResponse(parts=[TextPart("done")])
+
+        agent = Agent(FunctionModel(reply), output_type=str, capabilities=[StopAtStepLimit()])
+
+        @agent.tool_plain
+        def look(page: int) -> str:
+            return "nothing"
+
+        deps = SimpleNamespace(selected=SimpleNamespace(max_model_requests=3))
+        result = await agent.run("hi", deps=deps)
+        self.assertEqual("done", result.output)
+        self.assertEqual([1, 1, 0], offered)
+
+
+class StopRepeatingTest(unittest.IsolatedAsyncioTestCase):
+    async def test_after_two_identical_calls_the_next_reply_gets_no_tools(self):
+        from pydantic_ai import Agent
+        from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
+        from pydantic_ai.models.function import FunctionModel
+
+        from app.agent.waiting import StopRepeating
+
+        offered: list[int] = []
+
+        def reply(messages, info):
+            offered.append(len(info.function_tools))
+            if info.function_tools:
+                return ModelResponse(parts=[ToolCallPart("look", {"q": "x"}, tool_call_id=f"c{len(offered)}")])
+            return ModelResponse(parts=[TextPart("done")])
+
+        agent = Agent(FunctionModel(reply), output_type=str, capabilities=[StopRepeating()])
+
+        @agent.tool_plain
+        def look(q: str) -> str:
+            return "nothing"
+
+        self.assertEqual((await agent.run("go")).output, "done")
+        self.assertEqual(offered, [1, 1, 0])
+
+    async def test_the_same_call_with_other_arguments_or_in_a_new_turn_is_no_repeat(self):
+        from pydantic_ai.messages import ModelRequest, ModelResponse, ToolCallPart, ToolReturnPart, UserPromptPart
+
+        from app.agent.waiting import repeats
+
+        def step(q, n):
+            return [ModelResponse(parts=[ToolCallPart("look", {"q": q}, tool_call_id=f"c{n}")]),
+                    ModelRequest(parts=[ToolReturnPart("look", "nothing", tool_call_id=f"c{n}")])]
+
+        self.assertTrue(repeats(step("x", 1) + step("x", 2)))
+        self.assertFalse(repeats(step("x", 1) + step("y", 2)))
+        new_turn = step("x", 1)
+        new_turn[1] = ModelRequest(parts=[*new_turn[1].parts, UserPromptPart("again")])
+        self.assertFalse(repeats(new_turn + step("x", 2)))

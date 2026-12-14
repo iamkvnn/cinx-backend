@@ -13,12 +13,15 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 from pydantic_ai import FunctionToolset, ModelRetry, RunContext, Tool, ToolReturn
 from pydantic_ai.models import Model
+from pydantic_ai.tools import ToolDefinition
 
 from app.actions.types import change
 from app.agent.deps import AgentDeps
 from app.agent.persona import Placement
+from app.agent.turns import called
 from app.agent.registry import Capability, Persona, RiskTier, registry
 from app.capabilities.instructor.common import course_on_screen, materials_search
+from app.core.config import settings
 from app.core.problem import ProblemDetailException
 from app.lesson_drafts import style_presets as catalogue
 from app.lesson_drafts.art_direction import (MAX_OTHER_COURSES, ArtDirectionDraft, CardId, CodeId, FrameId, HeadingId,
@@ -885,13 +888,81 @@ def _counted(scenes: list[dict[str, Any]]) -> str:
         or "Scenes reordered"
 
 
-toolset = FunctionToolset([lesson_draft_read, lesson_draft_start, lesson_draft_edit, materials_search,
-                           Tool(propose_course_styles, max_retries=4), Tool(update_course_style, max_retries=4),
-                           Tool(design_course_layouts, max_retries=2), Tool(design_course_art, max_retries=2),
-                           Tool(revise_course_layout, max_retries=2),
-                           Tool(design_lesson_layouts, max_retries=2), Tool(design_scene_page, max_retries=2),
-                           Tool(draw_scene_illustration, max_retries=2)],
-                          id=LESSON_AUTHOR_CAPABILITY)
+CONTENT_INSTRUCTIONS = (
+    "You work on the script of one lesson: scenes of what the screen shows and what the narrator says. Always "
+    "read the draft with lesson_draft_read first. When the lesson has no draft yet: ask what is open (at most "
+    "three questions), show the scenes with propose_scene_outline, wait for the instructor to approve, then "
+    "call lesson_draft_start with that outline's id; you do not write the scenes yourself. When it has one, "
+    "edit with lesson_draft_edit using the version you just read. 'Scene n' means the n-th scene in that list. Change only what the instructor asked; keep their "
+    "wording elsewhere. On-screen text stays short, narration is spoken sentences without Markdown. When you "
+    "add facts, search the materials with materials_search first; never invent facts the materials "
+    "contradict, and say when they do not cover a request. A small, specific edit needs no question and no "
+    "outline: make it. For a larger rewrite or a new structure, show the scenes with propose_scene_outline "
+    "first and edit once the instructor approves.\n\n"
+)
+
+LOOK_INSTRUCTIONS = (
+    "The course also has a look (colours, font, corners, backdrop, scene layouts). You change it only on two "
+    "occasions: when a tool result tells you the course has no look yet, call propose_course_styles once; and "
+    "when the instructor asks to change or see other looks, call update_course_style for a specific change "
+    "(darker, lighter, a palette, the font, the corners, the backdrop, a scene kind's layout, a page part's style) or "
+    "propose_course_styles for 'show me other looks'. Never change the look on your own. Pick only from this "
+    "catalogue; a font, layout or effect outside it is something you cannot do yet, so say so and offer the "
+    "nearest one (a palette of your own colours is allowed):\n" + catalogue.catalogue_text() + "\n"
+    + catalogue.own_palette_text() + "\n\n"
+    "The art direction also styles each page part for the whole course, from this library (one id per part; the "
+    "backdrop above is the background). When the instructor asks for another style of one part (a terminal code "
+    "block, no progress bar, numbered lists), call update_course_style with only `components` (the parts to "
+    "change); for 'no progress bar' pick a frame whose progress is none. A course with no art direction cannot "
+    "change a part: the tool says so, and you offer design_course_art. Never change a part on your own:\n"
+    + components_text(with_background=False) + "\n\n"
+    "Layouts come in three levels: the course's set, the lesson's own set, and a page for one scene. Only when the "
+    "instructor asks for new layouts: design_course_layouts for the whole course (the owner or a manager; to "
+    "change one layout of it, revise_course_layout; a course with no art direction yet gets one first), "
+    "design_course_art when the instructor wants a new look with an idea behind it or asks for another idea "
+    "(different true): it writes the course's art direction (an idea, a motif, colours, font) and the layouts "
+    "that follow it as one change the instructor can undo, and keeps the owner's brand colour; "
+    "design_lesson_layouts for this lesson alone, "
+    "design_scene_page for one scene, and draw_scene_illustration for a drawing in one scene (to remove a "
+    "drawing or a page, lesson_draft_edit with null). Anyone who can edit the lesson may ask for the last "
+    "three. Never design or change layouts, pages or drawings on your own: CozX already picks a page slot per "
+    "scene and adds a few illustrations while writing a first draft. A course that follows the instructor's "
+    "PowerPoint template cannot have any of them, and only the course owner or a manager can change the "
+    "course's look: say so plainly when a tool tells you. Icons: you pick them when the instructor asks for "
+    "them (an icon per line goes in lesson_draft_edit), and turn them off or on for the whole course with "
+    "update_course_style (icons)."
+)
+
+# stands in for LOOK_INSTRUCTIONS while the look tools are still closed
+CLOSED_LOOK = (
+    "The course also has a look (colours, font, corners, backdrop, scene layouts, page parts, icons on or off), and "
+    "the lesson has layouts, scene pages and drawings. To change or propose any of these, call open_look_tools first: "
+    "it gives you those tools and what they accept. Call it too when a tool result tells you the course has no look "
+    "yet. Never change the look on your own. Icons the instructor asks for go per line in lesson_draft_edit."
+)
+
+
+def open_look_tools(ctx: RunContext[AgentDeps]) -> str:
+    """Show the tools and the catalogue for the course's look, layouts, scene pages and drawings. Call it before any
+    change to how the lesson or course looks."""
+    return LOOK_INSTRUCTIONS
+
+
+async def _look_opened(ctx: RunContext[AgentDeps], definition: ToolDefinition) -> ToolDefinition | None:
+    # a started draft may be told to propose looks, so it opens them too
+    return definition if called(ctx.messages, {"open_look_tools", "lesson_draft_start"}) else None
+
+
+def build_toolset() -> FunctionToolset:
+    """Every tool of the capability; the look tools stay hidden until the conversation opened them."""
+    look = [(propose_course_styles, 4), (update_course_style, 4), (design_course_layouts, 2), (design_course_art, 2),
+            (revise_course_layout, 2), (design_lesson_layouts, 2), (design_scene_page, 2), (draw_scene_illustration, 2)]
+    return FunctionToolset([lesson_draft_read, lesson_draft_start, lesson_draft_edit, materials_search, open_look_tools,
+                            *(Tool(tool, max_retries=retries, prepare=_look_opened) for tool, retries in look)],
+                           id=LESSON_AUTHOR_CAPABILITY)
+
+
+toolset = build_toolset()
 
 lesson_author = registry.register(
     Capability(
@@ -902,47 +973,7 @@ lesson_author = registry.register(
                     "outline, then rewrite, shorten, add, remove or reorder its scenes, grounded on the instructor's "
                     "materials. Propose and change the course's look, and design layouts and illustrations at the "
                     "course, lesson and scene level.",
-        instructions=(
-            "You work on the script of one lesson: scenes of what the screen shows and what the narrator says. Always "
-            "read the draft with lesson_draft_read first. When the lesson has no draft yet: ask what is open (at most "
-            "three questions), show the scenes with propose_scene_outline, wait for the instructor to approve, then "
-            "call lesson_draft_start with that outline's id; you do not write the scenes yourself. When it has one, "
-            "edit with lesson_draft_edit using the version you just read. 'Scene n' means the n-th scene in that list. Change only what the instructor asked; keep their "
-            "wording elsewhere. On-screen text stays short, narration is spoken sentences without Markdown. When you "
-            "add facts, search the materials with materials_search first; never invent facts the materials "
-            "contradict, and say when they do not cover a request. A small, specific edit needs no question and no "
-            "outline: make it. For a larger rewrite or a new structure, show the scenes with propose_scene_outline "
-            "first and edit once the instructor approves.\n\n"
-            "The course also has a look (colours, font, corners, backdrop, scene layouts). You change it only on two "
-            "occasions: when a tool result tells you the course has no look yet, call propose_course_styles once; and "
-            "when the instructor asks to change or see other looks, call update_course_style for a specific change "
-            "(darker, lighter, a palette, the font, the corners, the backdrop, a scene kind's layout, a page part's style) or "
-            "propose_course_styles for 'show me other looks'. Never change the look on your own. Pick only from this "
-            "catalogue; a font, layout or effect outside it is something you cannot do yet, so say so and offer the "
-            "nearest one (a palette of your own colours is allowed):\n" + catalogue.catalogue_text() + "\n"
-            + catalogue.own_palette_text() + "\n\n"
-            "The art direction also styles each page part for the whole course, from this library (one id per part; the "
-            "backdrop above is the background). When the instructor asks for another style of one part (a terminal code "
-            "block, no progress bar, numbered lists), call update_course_style with only `components` (the parts to "
-            "change); for 'no progress bar' pick a frame whose progress is none. A course with no art direction cannot "
-            "change a part: the tool says so, and you offer design_course_art. Never change a part on your own:\n"
-            + components_text(with_background=False) + "\n\n"
-            "Layouts come in three levels: the course's set, the lesson's own set, and a page for one scene. Only when the "
-            "instructor asks for new layouts: design_course_layouts for the whole course (the owner or a manager; to "
-            "change one layout of it, revise_course_layout; a course with no art direction yet gets one first), "
-            "design_course_art when the instructor wants a new look with an idea behind it or asks for another idea "
-            "(different true): it writes the course's art direction (an idea, a motif, colours, font) and the layouts "
-            "that follow it as one change the instructor can undo, and keeps the owner's brand colour; "
-            "design_lesson_layouts for this lesson alone, "
-            "design_scene_page for one scene, and draw_scene_illustration for a drawing in one scene (to remove a "
-            "drawing or a page, lesson_draft_edit with null). Anyone who can edit the lesson may ask for the last "
-            "three. Never design or change layouts, pages or drawings on your own: CozX already picks a page slot per "
-            "scene and adds a few illustrations while writing a first draft. A course that follows the instructor's "
-            "PowerPoint template cannot have any of them, and only the course owner or a manager can change the "
-            "course's look: say so plainly when a tool tells you. Icons: you pick them when the instructor asks for "
-            "them (an icon per line goes in lesson_draft_edit), and turn them off or on for the whole course with "
-            "update_course_style (icons)."
-        ),
+        instructions=CONTENT_INSTRUCTIONS + CLOSED_LOOK,
         toolset=toolset,
         # the course editor's CozX column (instructor_course) reads and edits drafts too
         placements=frozenset({Placement.INSTRUCTOR_LESSON_DRAFT.value, Placement.INSTRUCTOR_COURSE.value}),

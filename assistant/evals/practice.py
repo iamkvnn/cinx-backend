@@ -1,7 +1,7 @@
 """Practice question eval against the configured model: python -m evals.practice [--dry-run].
 
 The instructor's materials and a course's transcripts are seeded, each quiz already holds a few questions, and a
-practice job runs through PracticeService.create and produce_one directly (no DBOS). Every question is graded: a
+practice job runs through PracticeService.create and produce_wave directly (no DBOS). Every question is graded: a
 valid answer key, an explanation citing only marks its excerpt has, the excerpt's language, and whether it repeats a
 question the quiz already had. The run exits 1 when a share falls below its floor.
 """
@@ -35,7 +35,8 @@ from app.llm.gateway import ModelTier, model_for  # noqa: E402
 from app.materials.extract import Unit  # noqa: E402
 from app.materials.service import pieces_of  # noqa: E402
 from app.practice.duplicates import closest  # noqa: E402
-from app.practice.service import PracticeQuestion, PracticeService, excerpts, produce_one  # noqa: E402
+from app.practice.service import PracticeQuestion, PracticeService, excerpts, produce_wave  # noqa: E402
+from app.practice.service import PRACTICE_PARALLEL  # noqa: E402
 from app.security.auth import RequestUser  # noqa: E402
 from app.tools.http import ServiceClient  # noqa: E402
 from evals import fixtures, staff_fixtures  # noqa: E402
@@ -148,19 +149,26 @@ async def run_case(sessions: async_sessionmaker, client: ServiceClient, model: M
         job = await PracticeService(db, client).create(INSTRUCTOR, course, quiz, count, None)
         picked = await excerpts(db, course, None, count)
     rows: list[Row] = []
-    for index, (source, excerpt) in enumerate(picked):
+    items = [(index, source, excerpt) for index, (source, excerpt) in enumerate(picked)]
+    seen: set[str] = set()
+    for start in range(0, len(items), PRACTICE_PARALLEL):
+        wave = items[start:start + PRACTICE_PARALLEL]
+        status, error = "proposed", None
         try:
-            status = await produce_one(sessions, job.id, index, source, excerpt, lambda tier: model)
+            status = await produce_wave(sessions, job.id, wave, lambda tier: model)
         except Exception as exc:  # one bad question is a row of the table, not the end of the run
-            rows.append(Row(case, source, error=f"{type(exc).__name__}: {exc}"[:120]))
-            continue
-        if status != "proposed":
-            rows.append(Row(case, source, error=status))
-            break
+            error = f"{type(exc).__name__}: {exc}"[:120]
         async with sessions() as db:
-            action = await db.scalar(select(PendingAction).where(PendingAction.session_id == job.session_id)
-                                     .order_by(PendingAction.created_at.desc()).limit(1))
-        rows.append(grade(case, source, excerpt, action.payload, job.existing_questions or []))
+            actions = (await db.scalars(select(PendingAction).where(PendingAction.session_id == job.session_id))).all()
+        new = {action.payload["source"]: action for action in actions if action.id not in seen}
+        seen.update(action.id for action in actions)
+        for _, source, excerpt in wave:
+            if action := new.get(source[:300]):
+                rows.append(grade(case, source, excerpt, action.payload, job.existing_questions or []))
+            else:
+                rows.append(Row(case, source, error=error or status))
+        if status == "stopped":
+            break
     return rows
 
 

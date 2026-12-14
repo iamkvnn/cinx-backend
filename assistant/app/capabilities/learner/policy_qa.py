@@ -48,6 +48,11 @@ toolset = FunctionToolset([knowledge_search_policy], id="learner.policy_qa")
 policy_qa = registry.register(
     Capability(
         id="learner.policy_qa",
+        examples=("chính sách hoàn tiền", "được hoàn tiền không", "phương thức thanh toán",
+                  "trả bằng MoMo VNPay thẻ", "điều kiện nhận chứng chỉ", "hoá đơn điện tử gửi đâu",
+                  "huỷ gói đăng ký tháng", "refund policy", "payment methods", "certificate requirements",
+                  "lỗi thanh toán", "tài khoản và mật khẩu", "quy định sử dụng tài khoản",
+                  "chuyển khoá học cho người khác", "account rules"),
         persona=Persona.LEARNER,
         title="Answer policy questions",
         description="Explain CINX rules on refunds, payments, certificates, accounts and terms, with the source.",
