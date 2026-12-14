@@ -47,13 +47,13 @@ from app.agent.deps import AgentDeps
 from app.agent.persona import CARD_PLACEMENTS, MAX_QUESTIONS
 from app.agent.registry import Capability, Persona
 from app.agent.tool_errors import ReadableToolErrors
-from app.agent.waiting import EndAfterAnsweredLink, EndAtWaitingCard
+from app.agent.waiting import EndAtWaitingCard, StopAtStepLimit, StopRepeating
 from app.core.config import settings
 from app.lesson_drafts.schemas import MAX_SCENES
 from app.llm.gateway import model_settings
 
 agent: Agent[AgentDeps, str] = Agent(deps_type=AgentDeps, output_type=str, retries=2, name="cinx-assistant",
-                                     capabilities=[ReadableToolErrors(), EndAtWaitingCard(), EndAfterAnsweredLink()])
+                                     capabilities=[ReadableToolErrors(), EndAtWaitingCard(), StopRepeating(), StopAtStepLimit()])
 
 
 @agent.instructions
@@ -107,7 +107,13 @@ async def preload_single(deps: AgentDeps) -> bool:
     return True
 
 
-@agent.tool_plain
+async def _prepare_plan(ctx: RunContext[AgentDeps], tool: ToolDefinition) -> ToolDefinition | None:
+    # a plan costs a model round trip: only a capability whose job takes many steps (raised caps) offers one
+    selected = ctx.deps.selected
+    return tool if selected is not None and selected.max_model_requests else None
+
+
+@agent.tool_plain(prepare=_prepare_plan)
 def share_plan(steps: list[str]) -> str:
     """Show the user the steps you are about to take, before taking them.
 
@@ -122,9 +128,11 @@ async def _prepare_link(ctx: RunContext[AgentDeps], tool: ToolDefinition) -> Too
     return tool if ctx.deps.persona is Persona.LEARNER else None
 
 
-# a note that only forbade a URL left a small model writing "open it here:" and then waiting for the card to follow
-LINK_NOTE = ("The card is already on screen, below your reply. Do not paste a URL and do not call share_link again. "
-             "If your answer is not written yet, write it now in full sentences.")
+# the text written before a link call is often only "let me open it", so the answer is asked for after the card
+LINK_NOTE = ("The card is on screen below your answer. Write the complete answer now: answer every part of the question "
+             "directly, with the names, numbers or timestamps you found, and correct a wrong assumption in it. If the "
+             "lesson a search found holds the answer, use what it says. Do not announce the card, paste a URL or call "
+             "share_link again.")
 
 
 @agent.tool(prepare=_prepare_link)
@@ -327,7 +335,7 @@ def turn_deadline(capabilities: Iterable[Capability] = ()) -> float:
 
 
 async def stream_turn(
-    message: str,
+    message: str | None,
     deps: AgentDeps,
     history: Sequence[ModelMessage],
     model: Model,
@@ -347,17 +355,20 @@ async def stream_turn(
         usage_limits=usage_limits(deps.available.values()),
         usage=usage,
     ) as events:
-        streamed_text = False
+        streamed_text = held_text = False
         async for event in events:
             # A new model response replaces text already shown (narration before tools, or a rejected answer).
-            if isinstance(event, PartStartEvent) and event.index == 0 and streamed_text and not (deps.waiting or deps.closed):
+            if isinstance(event, PartStartEvent) and event.index == 0 and streamed_text and not deps.waiting:
                 streamed_text = False
                 yield sse_event("text_reset", {})
             if isinstance(event, AgentRunResultEvent):
                 usage = event.result.usage
                 new_messages = event.result.new_messages()
+                answer = said_with_the_card(new_messages) if deps.waiting else event.result.output
+                if held_text and answer:
+                    yield sse_event("text_delta", {"delta": answer})
                 yield TurnResult(
-                    answer=said_with_the_card(new_messages) if deps.waiting else event.result.output,
+                    answer=answer,
                     new_messages=new_messages,
                     capability_id=deps.selected.id if deps.selected else None,
                     input_tokens=usage.input_tokens or 0,
@@ -365,9 +376,13 @@ async def stream_turn(
                     context_tokens=context_tokens(new_messages),
                 )
                 continue
-            if (deps.waiting or deps.closed) and not isinstance(event, (FunctionToolCallEvent, FunctionToolResultEvent)):
+            if deps.waiting and not isinstance(event, (FunctionToolCallEvent, FunctionToolResultEvent)):
                 # what stands in for the skipped model call is not new text from the model: nothing of it is shown
                 continue
             for mapped in map_event(event, deps):
+                # an answer that code still has to check is not shown while it is written, so none of it is taken back
+                if mapped["event"] == "text_delta" and deps.selected and deps.selected.answer_check:
+                    held_text = True
+                    continue
                 streamed_text = streamed_text or mapped["event"] == "text_delta"
                 yield mapped

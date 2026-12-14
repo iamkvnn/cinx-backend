@@ -29,7 +29,8 @@ class Settings(BaseSettings):
     LLM_DEFAULT_MODEL: str = "openai/gpt-oss-120b"
     LLM_FAST_MODEL: str = "openai/gpt-oss-20b"
     LLM_TIMEOUT_SECONDS: float = 60.0
-    LLM_MAX_OUTPUT_TOKENS: int = 4096
+    # thinking and answer share this budget: at 4096 a reasoning model can spend it all before writing
+    LLM_MAX_OUTPUT_TOKENS: int = 8192
     # Seals API keys at rest (the platform's provider keys and users' own): base64 of 32 bytes. Empty: no key can be stored.
     ASSISTANT_VAULT_KEY: str = ""
     # An admin-added OpenAI-compatible server on a private or loopback address (Ollama in dev) is refused unless set.
@@ -103,7 +104,7 @@ class Settings(BaseSettings):
     # One lab draft (up to two model calls); its credit hold lives twice as long.
     LAB_DRAFT_DEADLINE_SECONDS: float = 900.0
     # output tokens per call, reasoning included: a statement, a solution, ten cases and hints
-    LAB_DRAFT_MAX_OUTPUT_TOKENS: int = 8192
+    LAB_DRAFT_MAX_OUTPUT_TOKENS: int = 24000
     LAB_DRAFT_REASONING_EFFORT: str = ""
     # The first lesson draft (an outline when it has none, then one call per scene) on LESSON_DRAFT_MODEL, the
     # default model when empty; the deadline bounds the outline call

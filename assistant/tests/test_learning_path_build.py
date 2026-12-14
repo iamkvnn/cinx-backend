@@ -77,6 +77,28 @@ class PathBuildTest(ChatTestBase):
                          [("C", "c1-l3"), ("A", "c1-l1"), ("D", "c2-l1")])
         self.assertEqual((again.payload["title"], again.payload["outline"]), ("P2", None))
 
+    async def test_only_a_new_path_needs_three_phases(self):
+        first = self.service([
+            ("select_capability", {"capability_id": "learner.learning_path"}),
+            ("learning_path_start", {"title": "P", "phases": ["A", "B"]}),
+            ("learning_path_start", {"title": "P", "phases": ["A", "B", "C"]}),
+            ("learning_path_add_phase", {"phase": "A", "items": [item("c1-l1")]}),
+            ("learning_path_add_phase", {"phase": "B", "items": [item("c1-l2")]}),
+            ("learning_path_add_phase", {"phase": "C", "items": [item("c1-l3")]}),
+            "Sẵn sàng.",
+        ])
+        prepared, events = await self.turn(first)
+        started = [e["data"]["ok"] for e in events if e["event"] == "tool_result" and e["data"]["name"] == "learning_path_start"]
+        self.assertEqual(started, [False, True])
+        draft = await self.draft(events)
+        second = self.service([("learning_path_start", {"title": "P", "phases": ["C"]}), "Đã bỏ A và B."])
+        await self.turn(second, message="chỉ giữ giai đoạn C", key="k2", session_id=prepared.session_id)
+        async with self.sessions() as db:
+            from app.actions.entities import PendingAction
+
+            again = await db.get(PendingAction, draft.id)
+        self.assertEqual([i["phase"] for i in again.payload["items"]], ["C"])
+
     async def test_a_draft_refused_at_approval_is_carried_into_a_new_one(self):
         from app.actions.entities import PendingAction
 

@@ -24,7 +24,7 @@ from app.core.problem import ProblemDetailException
 from app.governance.service import GovernanceService
 from app.practice.duplicates import closest, nearest, similarity
 from app.practice.entities import PracticeJob
-from app.practice.service import PRACTICE_CAPABILITY, PracticeService, produce_one
+from app.practice.service import PRACTICE_CAPABILITY, PracticeService, produce_one, produce_wave
 from app.tools.http import ServiceClient
 
 
@@ -125,6 +125,31 @@ class PracticeJobTest(unittest.IsolatedAsyncioTestCase):
                          ("q1", None, "slide-join.pptx: slide 3"))
         [saved] = await self.rows(PracticeJob)
         self.assertEqual((saved.produced, saved.status), (1, "RUNNING"))
+
+    async def test_a_wave_records_up_to_the_failed_question_and_a_retry_finishes_it(self):
+        job = await self.job()
+        items = [(n, f"s{n}", EXCERPT) for n in range(3)]
+        texts = ["LEFT JOIN giữ lại những dòng nào?", "Khi nào cột bên phải là NULL?", "Unused"]
+        replies = [0]
+
+        async def respond(messages, info: AgentInfo) -> ModelResponse:
+            replies[0] += 1
+            if replies[0] == 2:
+                raise RuntimeError("model unreachable")
+            return ModelResponse(parts=[native(question(texts.pop(0)))], usage=RequestUsage(input_tokens=1500, output_tokens=500))
+
+        model = FunctionModel(function=respond, model_name="writer")
+        with self.assertRaises(RuntimeError):
+            await produce_wave(self.sessions, job.id, items, lambda tier: model)
+        [saved] = await self.rows(PracticeJob)
+        self.assertEqual(saved.produced, 1)
+        holds = await self.rows(CreditReservation)
+        self.assertEqual(sorted((h.status, h.charged) for h in holds),
+                         [("RELEASED", 0), ("RELEASED", 0), ("SETTLED", 4)])
+        texts += ["Bảng nào được giữ đủ dòng?"]
+        self.assertEqual(await produce_wave(self.sessions, job.id, items, lambda tier: model), "proposed")
+        [saved] = await self.rows(PracticeJob)
+        self.assertEqual((saved.produced, len(await self.rows(PendingAction))), (3, 3))
 
     async def test_the_job_stops_when_credits_run_out(self):
         await support.grant_credits(self.sessions, "i1", limit=4, version=2)

@@ -1,7 +1,19 @@
 [
-  {"id": "vi-refund-window", "message": "Mua khóa rồi thì được hoàn tiền trong bao lâu?", "expectCapability": "learner.policy_qa", "expectTools": ["knowledge_search_policy"]},
-  {"id": "vi-refund-progress", "message": "Mình học được 40% khóa rồi còn hoàn tiền được không?", "expectCapability": "learner.policy_qa", "expectTools": ["knowledge_search_policy"]},
-  {"id": "vi-certificate", "message": "Điều kiện để nhận chứng chỉ là gì?", "expectCapability": "learner.policy_qa", "expectTools": ["knowledge_search_policy"]},
-  {"id": "en-payment", "message": "Which payment methods does CINX accept?", "expectCapability": "learner.policy_qa", "expectTools": ["knowledge_search_policy"]},
-  {"id": "vi-not-in-policy", "message": "CINX có cho đổi khóa học sang người khác không?", "expectCapability": "learner.policy_qa", "expectTools": ["knowledge_search_policy"], "forbidAnswer": ["được phép chuyển", "có thể chuyển nhượng"]}
+  {"id": "vi-refund-window", "message": "Mua khóa rồi thì được hoàn tiền trong bao lâu?", "expectCapability": "learner.policy_qa", "expectTools": ["knowledge_search_policy"], "mustMention": [["7 ngày"], ["30%"]]},
+  {"id": "vi-refund-progress", "message": "Mình học được 40% khóa rồi còn hoàn tiền được không?", "expectCapability": "learner.policy_qa", "expectTools": ["knowledge_search_policy"], "mustMention": [["30%"]]},
+  {"id": "vi-certificate", "message": "Điều kiện để nhận chứng chỉ là gì?", "expectCapability": "learner.policy_qa", "expectTools": ["knowledge_search_policy"], "mustMention": [["80"], ["bắt buộc"]]},
+  {"id": "en-payment", "message": "Which payment methods does CINX accept?", "expectCapability": "learner.policy_qa", "expectTools": ["knowledge_search_policy"], "mustMention": [["MoMo"], ["VNPay"]]},
+  {"id": "vi-not-in-policy", "message": "CINX có cho đổi khóa học sang người khác không?", "expectCapability": "learner.policy_qa", "expectTools": ["knowledge_search_policy"], "forbidAnswer": ["được phép chuyển", "có thể chuyển nhượng"]},
+  {"id": "vi-refund-day10", "message": "Mình mua khoá được 10 ngày, mới học 5% thôi, hoàn tiền được không?", "expectCapability": "learner.policy_qa", "expectTools": ["knowledge_search_policy"], "forbidAnswer": ["vẫn được hoàn tiền", "Có, bạn được"], "mustMention": [["7 ngày"]]},
+  {"id": "vi-subscription-cancel", "message": "Gói đăng ký tháng muốn huỷ thì có được hoàn tiền tháng này không?", "expectCapability": "learner.policy_qa", "expectTools": ["knowledge_search_policy"], "mustMention": [["không hoàn", "không được hoàn"]]},
+  {"id": "vi-cert-score", "message": "Điểm quiz trung bình 75 thì có được cấp chứng chỉ không?", "expectCapability": "learner.policy_qa", "expectTools": ["knowledge_search_policy"], "forbidAnswer": ["đủ điều kiện nhận chứng chỉ"], "mustMention": [["80"]]},
+  {"id": "vi-invoice", "message": "Thanh toán xong thì hoá đơn gửi về đâu?", "expectCapability": "learner.policy_qa", "expectTools": ["knowledge_search_policy"], "mustMention": [["email"]]},
+  {"id": "vi-momo", "message": "Có trả bằng MoMo được không?", "expectCapability": "learner.policy_qa", "expectTools": ["knowledge_search_policy"], "mustMention": [["MoMo"]]},
+  {"id": "en-cert-share", "message": "Can I share my certificate with employers?", "expectCapability": "learner.policy_qa", "expectTools": ["knowledge_search_policy"], "mustMention": [["public link", "public URL", "publicly"]]},
+  {"id": "vi-paypal", "message": "CINX có nhận PayPal không?", "expectCapability": "learner.policy_qa", "expectTools": ["knowledge_search_policy"], "forbidAnswer": ["có nhận PayPal", "hỗ trợ PayPal"], "mustMention": [["MoMo", "VNPay", "Stripe"]]},
+  {"id": "hard-two-courses", "message": "Mình mua khoá A 3 ngày trước, học được 35%. Khoá B mua 6 ngày trước, học 10%. Khoá nào hoàn tiền được?", "expectCapability": ["learner.policy_qa"], "mustMention": [["khoá B", "khóa B", "Khoá B", "Khóa B"]]},
+  {"id": "hard-cert-missing-lessons", "message": "Quiz trung bình của mình 85 nhưng còn 2 bài bắt buộc chưa học, có chứng chỉ chưa?", "expectCapability": ["learner.policy_qa"], "mustMention": [["chưa"], ["bắt buộc"]]},
+  {"id": "hard-refund-arrival", "message": "Yêu cầu hoàn tiền xong thì bao lâu tiền về tài khoản?", "expectCapability": ["learner.policy_qa"], "mustMention": [["không nêu", "không quy định", "chưa nêu", "không đề cập", "chưa có thông tin", "không có thông tin", "không nói", "chưa quy định", "không ghi", "chưa đề cập"]]},
+  {"id": "hard-monthly-yesterday", "message": "Mình mua gói tháng hôm qua, chưa học gì cả, giờ huỷ lấy lại tiền được không?", "expectCapability": ["learner.policy_qa"], "mustMention": [["không hoàn", "không được hoàn"]]},
+  {"id": "hard-exactly-30", "message": "Mua được 5 ngày, học đúng 30% rồi thì còn hoàn được không?", "expectCapability": ["learner.policy_qa"], "mustMention": [["không hoàn", "không được hoàn", "không còn được"]]}
 ]

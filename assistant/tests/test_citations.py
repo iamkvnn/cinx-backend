@@ -45,6 +45,19 @@ class TimeCitationTest(unittest.TestCase):
         turn = returned("lesson_transcript_search", {"results": [{"lessonId": "l1", "excerpt": excerpt}]})
         self.assertIsNone(self.check("RestControllerAdvice ở [03:40].", turn))
 
+    def test_a_moment_must_belong_to_the_lesson_it_is_said_about(self):
+        turn = (returned("learning_get_lesson_transcript",
+                         {"lessonId": "l22", "cues": [{"at": "00:05", "text": "a"}, {"at": "03:00", "text": "b"}]})
+                + returned("learning_search_course_transcripts", {"results": [
+                    {"lessonId": "l31", "lessonTitle": "Bài 3.1: Đọc và ghi file", "excerpt": "[00:05] mở file [01:15] chế độ a"}]}))
+        for answer in ("Bài 3.1: Đọc và ghi file nói ở [01:15].", "Ở [01:15] của bài 3.1 có nói.",
+                       "Bài 3.1 nói ở [01:15], còn bài này nói range ở [02:10].", "range(5) ở [02:10].",
+                       "Bài 2.2 nói ở [02:10]."):
+            with self.subTest(answer=answer):
+                self.assertIsNone(self.check(answer, turn))
+        self.assertIsNotNone(self.check("Ở bài này, chế độ a nói ở [09:00].", turn))
+        self.assertIsNotNone(self.check("range nói ở [09:00].", turn))
+
     def test_a_follow_up_may_cite_what_an_earlier_turn_returned(self):
         from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, UserPromptPart
 

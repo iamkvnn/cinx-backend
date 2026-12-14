@@ -31,7 +31,8 @@ flowchart LR
     Notification -->|OpenFeign profile details| User
     Notification -->|OpenFeign active role recipients| Auth
     Notification -->|OpenFeign /internal| Learning
-    Recommendation -->|HTTP + forwarded bearer token| Learning
+    Recommendation -->|/v1/embeddings| Embeddings[Embeddings server]
+    Assistant -->|/v1/embeddings| Embeddings
     Assistant -->|token exchange| Learning
     Assistant -->|token exchange| Recommendation
     Assistant -->|token exchange| User

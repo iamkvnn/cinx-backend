@@ -29,12 +29,83 @@ COURSES = [
      "tags": ["excel", "văn phòng", "office"]},
 ]
 
+# real lesson names, so a path can be judged and not only counted
+LESSON_TITLES = {
+    "c-python": [
+        "Cài đặt Python và chương trình đầu tiên",
+        "Nhập xuất dữ liệu",
+        "Biến và kiểu dữ liệu",
+        "Câu lệnh if",
+        "Vòng lặp for",
+        "Hàm",
+        "Đọc và ghi file",
+        "Xử lý ngoại lệ",
+        "Dự án nhỏ: sổ chi tiêu"
+    ],
+    "c-python-data": [
+        "Làm quen Jupyter và NumPy",
+        "Series và DataFrame",
+        "Đọc dữ liệu CSV và Excel",
+        "Lọc và sắp xếp dữ liệu",
+        "Làm sạch dữ liệu thiếu",
+        "Gộp nhóm với groupby",
+        "Vẽ biểu đồ với Matplotlib",
+        "Trực quan hóa với Seaborn",
+        "Dự án: phân tích doanh thu"
+    ],
+    "c-ml": [
+        "Machine learning là gì",
+        "Chuẩn bị dữ liệu và chia train/test",
+        "Hồi quy tuyến tính",
+        "Hồi quy logistic",
+        "Cây quyết định và rừng ngẫu nhiên",
+        "Các chỉ số đánh giá",
+        "Overfitting và cross-validation",
+        "Tinh chỉnh siêu tham số",
+        "Dự án: dự đoán giá nhà"
+    ],
+    "c-react": [
+        "JSX và component đầu tiên",
+        "Props",
+        "State và sự kiện",
+        "useEffect",
+        "Form và validate",
+        "Custom hook",
+        "Routing với React Router",
+        "Gọi API",
+        "Dự án: ứng dụng quản lý công việc"
+    ],
+    "c-sql": [
+        "Cơ sở dữ liệu quan hệ",
+        "SELECT và WHERE",
+        "Sắp xếp và giới hạn",
+        "JOIN",
+        "GROUP BY và HAVING",
+        "Truy vấn con",
+        "Window function",
+        "Chỉ mục",
+        "Tối ưu truy vấn"
+    ],
+    "c-excel": [
+        "Giao diện và nhập liệu",
+        "Định dạng bảng",
+        "Công thức cơ bản",
+        "Hàm IF và COUNTIF",
+        "VLOOKUP và XLOOKUP",
+        "Hàm xử lý chuỗi và ngày",
+        "PivotTable",
+        "Biểu đồ",
+        "Dashboard báo cáo"
+    ]
+}
+
 CURRICULA = {
     course["id"]: {
         "courseId": course["id"],
         "sections": [
             {"title": f"Phần {section}", "lessons": [
-                {"id": f"{course['id']}-l{section}{lesson}", "title": f"Bài {section}.{lesson}", "duration": 600}
+                {"id": f"{course['id']}-l{section}{lesson}", "title": f"Bài {section}.{lesson}: {LESSON_TITLES[course['id']][(section - 1) * 3 + lesson - 1]}",
+                 "duration": 600}
                 for lesson in range(1, 4)
             ]}
             for section in range(1, 4)
