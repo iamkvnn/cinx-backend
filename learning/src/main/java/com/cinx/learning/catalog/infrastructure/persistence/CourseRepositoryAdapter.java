@@ -9,7 +9,10 @@ import com.cinx.learning.catalog.domain.CourseRepository;
 import com.cinx.learning.shared.domain.CourseStatus;
 import com.cinx.learning.shared.infrastructure.persistence.ChildSync;
 import com.cinx.learning.shared.infrastructure.persistence.Pages;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -20,6 +23,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.JpaSort;
+import org.springframework.data.support.PageableExecutionUtils;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,6 +34,16 @@ class CourseRepositoryAdapter implements CourseRepository {
     private final CoursePersistenceMapper mapper;
     private final CourseImagePersistenceMapper courseImageMapper;
 
+    /** Counting reads every published course, so a filter's total is reused for a minute. */
+    private final Cache<CatalogFilter, Long> publishedTotals = Caffeine.newBuilder()
+            .expireAfterWrite(Duration.ofSeconds(60))
+            .maximumSize(5_000)
+            .build();
+
+    private record CatalogFilter(String query, String categoryId, String instructorId, Integer rating, BigDecimal priceFrom,
+            BigDecimal priceTo, Boolean hasCertificate, Boolean onSale, Long durationFrom, Long durationTo) {
+    }
+
     @Override
     @Transactional(readOnly = true)
     public PageResult<Course> searchAll(String query, String categoryId, String instructorId, Integer rating, BigDecimal priceFrom, BigDecimal priceTo, Boolean hasCertificate, Boolean onSale, CourseStatus status, CoursePublishStatus publishStatus, PageQuery pageable) {
@@ -39,7 +53,12 @@ class CourseRepositoryAdapter implements CourseRepository {
     @Override
     @Transactional(readOnly = true)
     public PageResult<Course> searchPublished(String query, String categoryId, String instructorId, Integer rating, BigDecimal priceFrom, BigDecimal priceTo, Boolean hasCertificate, Boolean onSale, Long durationFrom, Long durationTo, PageQuery pageable) {
-        return Pages.result(jpa.searchPublished(query, categoryId, instructorId, rating, priceFrom, priceTo, hasCertificate, onSale, durationFrom, durationTo, byEffectivePrice(Pages.pageable(pageable, "rating"))), pageable, mapper::toDomain);
+        Pageable page = byEffectivePrice(Pages.pageable(pageable, "rating"));
+        var content = jpa.searchPublished(query, categoryId, instructorId, rating, priceFrom, priceTo, hasCertificate, onSale, durationFrom, durationTo, page);
+        var filter = new CatalogFilter(query, categoryId, instructorId, rating, priceFrom, priceTo, hasCertificate, onSale, durationFrom, durationTo);
+        var found = PageableExecutionUtils.getPage(content, page, () -> publishedTotals.get(filter, f -> jpa.countPublished(
+                f.query(), f.categoryId(), f.instructorId(), f.rating(), f.priceFrom(), f.priceTo(), f.hasCertificate(), f.onSale(), f.durationFrom(), f.durationTo())));
+        return Pages.result(found, pageable, mapper::toDomain);
     }
 
     /** The price a learner pays is the discounted price when there is one; sorting the raw column puts NULLs first. */

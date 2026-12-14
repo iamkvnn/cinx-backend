@@ -115,7 +115,7 @@ class CoursePersistenceTest {
     void thePublicSearchSortsCoursesWithoutARatingLastAndPassesTheSortAlong() {
         ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
         when(jpa.searchPublished(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), pageable.capture()))
-                .thenReturn(new PageImpl<>(List.of(entity("course-1", "A"))));
+                .thenReturn(List.of(entity("course-1", "A")));
 
         PageResult<Course> result = adapter.searchPublished(null, null, null, null, null, null, null, null, null, null,
                 new PageQuery(1, 12, "{\"rating\":\"DESC\",\"title\":\"ASC\"}"));

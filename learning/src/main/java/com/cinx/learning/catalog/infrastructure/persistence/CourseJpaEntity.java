@@ -75,6 +75,7 @@ public class CourseJpaEntity extends AuditableEntity {
     @Builder.Default
     @OneToMany(mappedBy = "course", cascade = CascadeType.ALL, fetch = FetchType.EAGER, orphanRemoval = true)
     @OrderBy("sortOrder ASC, id ASC")
+    @BatchSize(size = 50)
     private List<CourseImageJpaEntity> images = new ArrayList<>();
 
     @Builder.Default
