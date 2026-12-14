@@ -231,10 +231,12 @@ def derive_palette(brand: str, accent: str | None, tone: str) -> dict[str, str]:
         bg, surface = _hls(h, 0.065, tint * 0.9), _hls(h, 0.105, tint * 0.9)
         line, ink = _hls(h, 0.18, tint * 0.7), _hls(h, 0.95, 0.3)
         muted = _hls(h, _until(0.66, 0.01, lambda l: contrast(_hls(h, l, 0.14), surface) >= 4.8), 0.14)
-        # white text must read on it and it must still stand out from the page
-        main = _hls(h, _until(0.7, -0.005, lambda l: contrast(_hls(h, l, s), white) >= 4.6), s)
         deep = _hls(h, _until(0.2, -0.01, lambda l: contrast(_hls(h, l, s * 0.7), white) >= 9), s * 0.7)
-        soft, code_bg = _hls(h, 0.24, _clamp(s * 0.55, 0.3, 0.7)), _hls(h, 0.045, s * 0.4)
+        soft, code_bg = _hls(h, 0.1, _clamp(s * 0.55, 0.3, 0.7)), _hls(h, 0.045, s * 0.4)
+        # learning asks the brand to read on dark cards and chips; asking white text to read on it too at body size has
+        # no answer, and learning then turns the cards light under light ink
+        main = _hls(h, _until(0.3, 0.005, lambda l: min(contrast(_hls(h, l, s), surface),
+                                                         contrast(_hls(h, l, s), soft)) >= 4.6), s)
     dark_ink = _hls(ah, 0.07, 0.5)
     accent_ink = dark_ink if contrast(dark_ink, accent) >= contrast(white, accent) else white
     code_sat = _clamp(s, 0.6, 0.95)
