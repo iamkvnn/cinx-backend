@@ -674,13 +674,14 @@ class LessonToolsTest(StyleToolsBase):
 
     async def test_the_capability_offers_the_new_tools_and_says_to_use_them_only_when_asked(self):
         from app.agent.registry import registry
+        from app.capabilities.instructor.lesson_author import LOOK_INSTRUCTIONS
 
         capability = registry.get("instructor.lesson_author")
         self.assertTrue({"design_lesson_layouts", "design_scene_page", "draw_scene_illustration"}
                         <= set(capability.toolset.tools))
         for expected in ("design_lesson_layouts", "design_scene_page", "draw_scene_illustration",
                          "anyone who can edit the lesson", "never design or change layouts", "slot per scene"):
-            self.assertIn(expected, capability.instructions.lower().replace("\n", " "))
+            self.assertIn(expected, LOOK_INSTRUCTIONS.lower().replace("\n", " "))
 
 
 class StartHintsTest(StyleToolsBase):

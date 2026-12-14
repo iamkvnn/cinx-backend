@@ -1,0 +1,18 @@
+[
+  {"id": "c1-policy", "place": "home", "turns": ["Khoá mình mua 3 ngày trước, học 10% rồi, hoàn tiền được không?", "còn gói tháng thì sao?", "thế mình huỷ thì tháng sau có bị trừ tiền nữa không?", "còn chứng chỉ thì cần gì?"]},
+  {"id": "c2-policy-path", "place": "home", "turns": ["Thanh toán bằng MoMo được không?", "ok, vậy lập cho mình lộ trình học SQL cho người mới", "bỏ bài về chỉ mục với tối ưu truy vấn đi", "lộ trình này còn lại mấy bài?"]},
+  {"id": "c3-path-edit", "place": "home", "turns": ["Lập lộ trình phân tích dữ liệu bằng Python cho người mới", "thêm phần SQL vào cuối", "bỏ phần Python cơ bản, mình biết rồi", "giờ lộ trình có mấy giai đoạn?"]},
+  {"id": "c4-search", "place": "home", "turns": ["có khoá nào dạy python không", "khoá đó giá bao nhiêu", "còn khoá nào rẻ hơn không", "khoá rẻ nhất đó dạy những gì?"]},
+  {"id": "c5-tutor", "place": "lesson", "turns": ["range(5) gồm những số nào?", "giải thích lại dễ hiểu hơn đi", "cho ví dụ khác", "thế còn break?"]},
+  {"id": "c6-tutor-policy", "place": "lesson", "turns": ["break với continue khác gì nhau?", "à khoá này hoàn tiền được không, mình mua hôm qua", "ok quay lại bài, nãy mình hỏi gì nhỉ?", "vậy dùng continue để bỏ qua số chẵn thì viết sao"]},
+  {"id": "c7-check", "place": "lesson", "turns": ["kiểm tra xem mình hiểu range chưa", "từ 0 đến 5", "à vậy là 0 đến 4", "tiếp đi"]},
+  {"id": "c8-progress", "place": "home", "turns": ["mình đang tới đâu trong lộ trình?", "còn mấy bài nữa?", "tuần này mình học sao rồi", "vậy hôm nay học bài nào?"]},
+  {"id": "c9-search-path", "place": "home", "turns": ["khoá nào học machine learning được?", "mình chưa biết python thì học được không?", "vậy xếp cho mình thứ tự học luôn đi", "thôi bỏ phần trực quan hoá dữ liệu"]},
+  {"id": "c10-english", "place": "home", "turns": ["Do you have a React course?", "thanks", "how long is it?", "build me a path from it, I already know JSX"]},
+  {"id": "c11-back", "place": "lesson", "turns": ["range(5) gồm những số nào?", "khoá này mua 5 ngày rồi hoàn tiền được không", "thế nếu học 40% rồi thì sao?", "thôi, giải thích tiếp về continue đi"]},
+  {"id": "c12-two-paths", "place": "home", "turns": ["lập lộ trình học Excel cho người mới", "lộ trình này khác gì lộ trình mình đang học?", "còn lộ trình đang học của mình thì tới đâu rồi?", "quay lại bản nháp Excel, bỏ phần PivotTable đi"]},
+  {"id": "h1-policy", "place": "home", "heldOut": true, "turns": ["Cần điểm quiz bao nhiêu thì được cấp chứng chỉ?", "mình được 82 rồi mà chưa học hết bài bắt buộc thì sao", "mua khoá bằng VNPay được không", "vậy hoá đơn gửi ở đâu?"]},
+  {"id": "h2-lesson-file", "place": "lesson", "heldOut": true, "turns": ["khoá này có dạy đọc ghi file không?", "chế độ a dùng làm gì?", "mở giúp mình đúng bài đó", "đoạn đó nằm ở phút mấy?"]},
+  {"id": "h3-react", "place": "home", "heldOut": true, "turns": ["mình biết JavaScript rồi, muốn học React thì học khoá nào?", "lập lộ trình React cho mình, bỏ bài Props", "lộ trình SQL mình đang học thì bài tiếp theo là gì?", "lộ trình React vừa lập có bao nhiêu bài?"]},
+  {"id": "h4-english", "place": "home", "heldOut": true, "turns": ["Can I get a refund 10 days after buying a course?", "what about the monthly plan?", "recommend a course for office reporting", "how much is it?"]}
+]

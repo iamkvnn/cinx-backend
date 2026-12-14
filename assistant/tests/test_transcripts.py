@@ -27,7 +27,13 @@ class PassagesTest(unittest.TestCase):
         from app.knowledge.transcripts import passages
 
         out = passages(VTT_A, max_chars=1000)
-        self.assertEqual(out, ["[00:01] Exception handler bắt lỗi RestControllerAdvice gom xử lý lỗi"])
+        self.assertEqual(out, ["[00:01] Exception handler bắt lỗi [03:40] RestControllerAdvice gom xử lý lỗi"])
+
+    def test_a_long_passage_is_marked_again_every_fifteen_seconds(self):
+        from app.knowledge.transcripts import passages
+
+        track = "WEBVTT\n\n" + "".join(f"00:00:{at:02d}.000 --> 00:00:{at + 4:02d}.000\ncâu {at}\n\n" for at in (0, 8, 16, 24, 32))
+        self.assertEqual(passages(track, max_chars=1000), ["[00:00] câu 0 câu 8 [00:16] câu 16 câu 24 [00:32] câu 32"])
 
     def test_cues_split_when_a_passage_would_pass_the_limit(self):
         from app.knowledge.transcripts import passages

@@ -419,7 +419,7 @@ class InstructionsTest(unittest.TestCase):
 
         capability = registry.get("instructor.lesson_author")
         self.assertIn("design_course_art", capability.toolset.tools)
-        text = capability.instructions
+        from app.capabilities.instructor.lesson_author import LOOK_INSTRUCTIONS as text
         for expected in ("design_course_art", "different true", "brand colour", "no art direction yet"):
             self.assertIn(expected.lower(), text.lower())
 

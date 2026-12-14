@@ -7,6 +7,7 @@ import uuid
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from functools import partial
 from typing import Any
 
 import anyio
@@ -20,10 +21,11 @@ from app.actions.entities import PendingAction
 from app.actions.service import ActionService, payload_hash
 from app.agent import modes
 from app.agent.deps import AgentDeps, ContextRef, PageContext
+from app.agent.grounded import stream_lanes
 from app.agent.modes import TutorMode
 from app.agent.persona import Placement, resolve_persona
 from app.agent.registry import Capability, CapabilityRegistry, Persona, registry
-from app.agent.runtime import TurnResult, stream_turn, turn_deadline
+from app.agent.runtime import TurnResult, turn_deadline
 from app.billing.credits import CreditService, credits_for
 from app.knowledge.embedder import Embedder
 from app.knowledge.service import KnowledgeService
@@ -220,8 +222,9 @@ class ChatService:
             started = time.monotonic()
             try:
                 with anyio.fail_after(turn_deadline(prepared.available.values())):
-                    async for item in stream_turn(_for_model(prepared.request), deps, await self._history(db, prepared.session_id),
-                                                  model, usage, resolved.settings):
+                    run = partial(stream_lanes, embedder=self.embedder or Embedder())
+                    async for item in run(_for_model(prepared.request), deps, await self._history(db, prepared.session_id),
+                                          model, usage, resolved.settings):
                         if isinstance(item, TurnResult):
                             charged = await self._charge(db, prepared, resolved, usage)
                             model_name = resolved.name
@@ -442,10 +445,9 @@ class ChatService:
     async def _history(self, db: AsyncSession, session_id: str):
         """The turns after the summary, newest kept; what the summary folded is in the instructions instead."""
         session = await db.get(AgentSession, session_id)
-        messages = []
-        for turn in await turns_after_summary(db, session, limit=settings.AGENT_HISTORY_MESSAGES // 2):
-            messages.extend(ModelMessagesTypeAdapter.validate_python(turn.model_messages or []))
-        return messages
+        turns = [ModelMessagesTypeAdapter.validate_python(turn.model_messages or [])
+                 for turn in await turns_after_summary(db, session, limit=settings.AGENT_HISTORY_MESSAGES // 2)]
+        return [message for turn in turns for message in turn]
 
     async def _choice(self, db: AsyncSession, user: RequestUser, session: AgentSession, request: ChatRequest) -> Choice:
         """The model of this conversation: the one just picked, else the session's, else the user's last pick."""

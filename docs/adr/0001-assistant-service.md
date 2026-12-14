@@ -41,4 +41,9 @@ The learning assistant lives inside `recommendation`. It has one persona (learne
 
 Note (2026-11-14): auth no longer serves an authorization-state lookup. Token freshness is checked at the gateway from Redis (`docs/security/authentication-authorization.md`, section 18), and `cinx-assistant-service` is used for the learning, commerce and other internal APIs.
 
+Note (2026-12-12): point 4 has two exceptions for learners. Code may pick the
+capability (example phrases and embeddings) and fetch its data before the model is called, and it may run a new learning
+path as two planning calls with code writing the draft. The agent loop stays the fallback for both (`assistant/README.md`,
+section Lanes).
+
 Note (2026-10-29): the `uid` claim and `authz_ver` no longer exist. The principal is `sub`, and the freshness check compares the token's `iat` with the `changedAt` of the auth authorization state (`docs/security/authentication-authorization.md`, section 18).

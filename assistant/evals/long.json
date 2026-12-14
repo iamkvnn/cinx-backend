@@ -1,0 +1,60 @@
+[
+ {
+  "id": "long-course",
+  "place": "home",
+  "turns": [
+   "có khoá nào dạy python không",
+   "khoá đó dạy những gì?",
+   "còn khoá SQL thì sao",
+   "SQL giá bao nhiêu",
+   "hoàn tiền thế nào nhỉ",
+   "thanh toán bằng MoMo được không",
+   "nãy khoá Python đầu tiên giá bao nhiêu ấy?",
+   "khoá đó bài 2.3 tên là gì?",
+   "so giá với khoá SQL lúc nãy đi"
+  ]
+ },
+ {
+  "id": "long-lesson",
+  "place": "lesson",
+  "turns": [
+   "ZeroDivisionError nói ở bài nào, phút mấy?",
+   "bài này tóm tắt giúp mình",
+   "range(5) gồm số nào",
+   "break khác continue thế nào",
+   "đọc ghi file thì học ở đâu",
+   "khoá này hoàn tiền được không",
+   "nãy bạn bảo ZeroDivisionError ở phút mấy nhỉ?",
+   "còn mở file thì phút nào?",
+   "bài mình đang xem là bài gì?"
+  ]
+ },
+ {
+  "id": "long-ml",
+  "place": "home",
+  "turns": [
+   "khoá nào học machine learning được?",
+   "cần biết gì trước?",
+   "có khoá React không",
+   "giá React?",
+   "chứng chỉ cần điểm bao nhiêu",
+   "có khoá Excel không",
+   "khoá machine learning lúc đầu giá bao nhiêu, rating mấy?",
+   "so với React thì khoá nào dài hơn?"
+  ]
+ },
+ {
+  "id": "long-en",
+  "place": "home",
+  "turns": [
+   "Do you have a Python course?",
+   "How long is it?",
+   "What about data analysis?",
+   "Can I pay with VNPay?",
+   "Any React course?",
+   "Can I get a refund after 10 days?",
+   "What was the price of the first Python course?",
+   "And how long was the data analysis one?"
+  ]
+ }
+]

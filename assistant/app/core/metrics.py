@@ -33,6 +33,26 @@ TUTOR_MODE_TURNS = Counter(
     "Lesson tutor turns run in a mode the learner picked, by mode and outcome (completed, failed).",
     ["mode", "outcome"],
 )
+TURN_ROUTE = Counter(
+    "assistant_turn_route_total",
+    "Turns by how the router chose the capability (single, embedding, keep, page, model, mode, failed).",
+    ["how"],
+)
+TURN_ROUTE_OVERRIDDEN = Counter(
+    "assistant_turn_route_overridden_total",
+    "Turns the router gave a head start and the agent then moved to another capability.",
+    ["routed", "final"],
+)
+MODEL_RETRIES = Counter(
+    "assistant_model_retries_total",
+    "Replies sent back to the model, by capability and reason.",
+    ["capability", "reason"],
+)
+TOOLS_WITHDRAWN = Counter(
+    "assistant_tools_withdrawn_total",
+    "Model requests sent without tools, by reason (repeating, step_limit).",
+    ["reason"],
+)
 ANSWER_REPORTS = Counter(
     "assistant_answer_reports_total",
     "Answers learners reported as wrong, by capability and reason.",

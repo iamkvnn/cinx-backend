@@ -106,6 +106,8 @@ toolset = FunctionToolset([learning_get_my_quiz_attempts, learning_get_quiz_atte
 quiz_review = registry.register(
     Capability(
         id="learner.quiz_review",
+        examples=("xem lại bài quiz đã làm", "vì sao câu này mình sai", "điểm bài kiểm tra của mình",
+                  "review my quiz attempt", "ôn lại phần làm sai trong quiz"),
         persona=Persona.LEARNER,
         title="Explain my quiz",
         description="Go through a submitted quiz attempt: why an answer was wrong and what to revisit.",

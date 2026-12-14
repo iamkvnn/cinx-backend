@@ -40,7 +40,7 @@ class LearningPathCreate(BaseModel):
     description: str | None = Field(default=None, max_length=2000)
     items: list[LearningPathItem] = Field(default_factory=list, max_length=200)
     # the phase names the agent announced before filling them; cleared once every one has lessons
-    outline: list[str] | None = Field(default=None, max_length=MAX_PHASES)
+    outline: list[str] | None = Field(default=None, max_length=200)
 
     @model_validator(mode="after")
     def _phases_whole(self) -> "LearningPathCreate":
@@ -63,15 +63,13 @@ class LearningPathCreate(BaseModel):
 
 
 def _check_phases(items: list[LearningPathItem]) -> None:
-    """The assistant groups every proposal into named phases: 3 to 8, fewer only when the path has fewer lessons."""
+    """A change keeps every lesson in a named phase; how many phases is the learner's call. Only a new draft the
+    assistant composes is held to 3 to 8 (learning_path_start)."""
     runs = phase_runs(items)
-    least = min(MIN_PHASES, len(items))
     if any(not item.phase for item in items):
         raise ModelRetry("Give every lesson a phase: a short name of the stage it belongs to, in the learner's language.")
     if len(runs) != len(set(runs)):
         raise ModelRetry("Each phase must be one block of consecutive lessons; do not return to an earlier phase.")
-    if not least <= len(runs) <= MAX_PHASES:
-        raise ModelRetry(f"Group the lessons into {least} to {MAX_PHASES} phases; this proposal has {len(runs)}.")
 
 
 def _preview(payload: LearningPathCreate) -> dict[str, Any]:
@@ -248,18 +246,21 @@ async def learning_path_start(
 
     Args:
         title: A short name for the path.
-        phases: 3 to 8 phase names in study order, short, in the learner's language.
+        phases: Phase names in study order, short, in the learner's language: 3 to 8 for a new draft, any number
+            when the learner changes one.
         description: One or two sentences on what the path achieves.
     """
     names = [name.strip() for name in phases if name and name.strip()]
     if len(names) != len(set(names)):
         raise ModelRetry("Give each phase a different name.")
-    if not MIN_PHASES <= len(names) <= MAX_PHASES or any(len(name) > 60 for name in names):
-        raise ModelRetry(f"Name {MIN_PHASES} to {MAX_PHASES} phases, each at most 60 characters; you gave {len(names)}.")
+    if not names or any(len(name) > 60 for name in names):
+        raise ModelRetry("Name at least one phase, each at most 60 characters.")
     if ctx.deps.find_draft is None or ctx.deps.revise_draft is None:
         raise ModelRetry("Drafts cannot be built here.")
     current, carried = await _working_draft(ctx)
     if current is None:
+        if not MIN_PHASES <= len(names) <= MAX_PHASES:
+            raise ModelRetry(f"Name {MIN_PHASES} to {MAX_PHASES} phases for a new path; you gave {len(names)}.")
         payload = {"title": title, "description": description, "items": [], "outline": names}
         proposed = await ctx.deps.propose("learning_path.create", payload)
         draft_id, op, remaining = proposed["pendingAction"]["id"], "created", names
@@ -383,10 +384,16 @@ toolset = FunctionToolset(
 learning_path = registry.register(
     Capability(
         id="learner.learning_path",
+        examples=("lập lộ trình học", "lập cho mình lộ trình học cho người mới", "tạo lộ trình học một chủ đề",
+                  "kế hoạch học để trở thành", "build me a learning path", "mở lộ trình của mình",
+                  "lộ trình của mình tới đâu rồi", "sửa lộ trình học", "thêm bài vào lộ trình",
+                  "show my learning path", "roadmap to become",
+                  "lập lộ trình tối đa 3 khoá dưới 1 triệu", "xếp lộ trình vừa ngân sách của mình"),
         persona=Persona.LEARNER,
         title="Plan a learning path",
-        description="Build an ordered path of lessons toward a goal and save it after the learner approves; "
-                    "not the weekly schedule of when to study.",
+        description="Build or change an ordered path of lessons toward a goal, saved after the learner approves; open the "
+                    "learner's path and say where they are in it and how many lessons are left. "
+                    "Not the weekly schedule of when to study.",
         instructions=(
             "If the learner did not give their goal or level, read learner_get_profile first and use what it says; "
             "never recite it back, and respect it when personalization is off. "
@@ -397,8 +404,14 @@ learning_path = registry.register(
             "watches the phases fill and approves the draft in the workspace; offer it with share_link only once the "
             "last phase is filled. To change the draft, call "
             "learning_path_add_phase again for the phase that changes, or learning_path_start to rename, reorder or drop "
-            "phases. To change a path the learner already has, read it with learning_get_my_paths and call "
-            "learning_path_propose_changes with the complete new lesson list."
+            "phases. When the learner says they already know a topic, drop every phase and lesson that teaches it, not only "
+            "the phase with that name. Once there is a draft, 'this path' means the draft; a question about it is answered "
+            "from the conversation, without calling a tool that writes. For a question about the path they already follow, "
+            "read learning_get_my_paths once and answer from it: the next lesson is the first one not completed. To change "
+            "a path the learner already has, read it with learning_get_my_paths and call "
+            "learning_path_propose_changes with the complete new lesson list. The 3 to 8 phases are for a new path only: "
+            "when the learner changes a draft or a path, keep the phases that still have lessons, drop the emptied ones, "
+            "and never regroup just to reach a number."
         ),
         toolset=toolset,
         placements=frozenset({Placement.HOME.value, Placement.COURSE_PAGE.value, Placement.LEARNING_PATH.value}),

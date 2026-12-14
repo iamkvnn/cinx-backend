@@ -1,5 +1,8 @@
 import json
 import unittest
+from unittest.mock import patch
+
+from app.agent.runtime import stream_turn
 
 from sqlalchemy import func, select
 
@@ -153,7 +156,9 @@ class PolicyAnswerTest(unittest.IsolatedAsyncioTestCase):
                               model_resolver=lambda tier: model, embedder=self.embedder)
         async with self.sessions() as db:
             prepared = await service.prepare(db, support.user("u1"), ChatRequest(message="hoàn tiền?"), "k")
-        events = [e async for e in service.stream(support.user("u1"), prepared)]
+        # the agent loop, which a conversation that stays on its topic still runs; the lane searches by code itself
+        with patch("app.sessions.chat.stream_lanes", lambda *args, embedder: stream_turn(*args)):
+            events = [e async for e in service.stream(support.user("u1"), prepared)]
         self.assertEqual(events[-1]["data"]["answer"], "Theo Chính sách hoàn tiền: trong vòng 7 ngày.")
         tool_return = [p for m in seen[-1] for p in m.parts if p.part_kind == "tool-return"
                        and p.tool_name == "knowledge_search_policy"][0]

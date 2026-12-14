@@ -3,6 +3,7 @@ tools of instructor.lesson_author against a mocked learning, their cards, and th
 
 import json
 import unittest
+from unittest.mock import patch
 
 import httpx
 
@@ -71,6 +72,10 @@ class StyleLearning(Learning):
 class StyleToolsBase(Base):
     async def asyncSetUp(self):
         await super().asyncSetUp()
+        # these tests are about the look tools themselves, so they start already opened
+        opened = patch("app.capabilities.instructor.lesson_author.called", return_value=True)
+        opened.start()
+        self.addCleanup(opened.stop)
         self.learning = StyleLearning()
         self.client = ServiceClient(support.FakeExchanger(), transport=httpx.MockTransport(self.learning))
         self.started: list[str] = []
@@ -374,9 +379,8 @@ class CatalogueTest(unittest.TestCase):
         self.assertTrue({"style_options", "style_changed"} <= REPLAYED)
 
     def test_the_prompt_lists_the_catalogue_and_the_two_occasions(self):
-        from app.agent.registry import registry
+        from app.capabilities.instructor.lesson_author import LOOK_INSTRUCTIONS as text
 
-        text = registry.get("instructor.lesson_author").instructions
         for word in ("bien-xanh", "noto-serif", "sharp", "spotlight", "Never change the look on your own"):
             self.assertIn(word, text)
 

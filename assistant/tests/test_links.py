@@ -93,27 +93,18 @@ class LinkEventTest(ChatTestBase):
         self.assertEqual(links, [{"kind": "lesson", "courseId": "c1", "lessonId": "c1-l2", "title": "L2", "subtitle": "S",
                                   "seconds": 30}])
 
-    async def test_a_link_that_follows_the_answer_ends_the_turn_without_another_model_call(self):
-        answer = "Hàm range được nhắc ở đoạn 00:30. Bạn mở lại ở thẻ bên dưới."
+    async def test_the_model_writes_the_answer_after_the_card(self):
+        answer = "Hàm range tạo các số từ 0 đến 4, ở đoạn 00:30 của bài L2."
         service = self.service([
-            [answer, ("share_link", {"kind": "lesson", "course_id": "c1", "lesson_id": "c1-l2", "seconds": 30})],
+            ["Để mình mở bài đó.", ("share_link", {"kind": "lesson", "course_id": "c1", "lesson_id": "c1-l2", "seconds": 30})],
+            answer,
         ])
         _, events = await self.turn(service)
         names = [e["event"] for e in events]
-        self.assertEqual(len(self.seen), 1)
-        self.assertIn("link", names)
-        self.assertNotIn("text_reset", names)
-        self.assertEqual("".join(e["data"]["delta"] for e in events if e["event"] == "text_delta"), answer)
-        self.assertEqual(next(e["data"]["answer"] for e in events if e["event"] == "done"), answer)
-
-    async def test_a_link_that_did_not_go_up_leaves_the_model_to_answer(self):
-        service = self.service([
-            ["Mở ở thẻ bên dưới.", ("share_link", {"kind": "page"})],
-            "Mình chưa mở được trang đó.",
-        ])
-        _, events = await self.turn(service)
         self.assertEqual(len(self.seen), 2)
-        self.assertEqual(next(e["data"]["answer"] for e in events if e["event"] == "done"), "Mình chưa mở được trang đó.")
+        self.assertIn("link", names)
+        self.assertIn("text_reset", names)
+        self.assertEqual(next(e["data"]["answer"] for e in events if e["event"] == "done"), answer)
 
     async def test_the_same_link_twice_is_one_card_and_a_turn_shares_at_most_three(self):
         lesson = {"kind": "lesson", "course_id": "c1", "lesson_id": "c1-l1"}

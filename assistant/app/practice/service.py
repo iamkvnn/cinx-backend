@@ -1,13 +1,15 @@
 """Practice questions for a quiz, one per excerpt of the course's materials and videos, each approved one by one.
 
-A DBOS workflow runs the job; every question is a step that charges the instructor's credits for what the model
+A DBOS workflow runs the job, a few questions at a time; each one charges the instructor's credits for what the model
 used and proposes a quiz.add_question. Nothing reaches the quiz until the instructor approves that question.
 """
 
+import asyncio
 import logging
 import re
 import uuid
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
 
@@ -30,7 +32,7 @@ from app.knowledge.entities import KnowledgeChunk, KnowledgeDocument
 from app.knowledge.service import KnowledgeService
 from app.llm.gateway import ModelTier, model_for, writer_settings
 from app.models.jobs import JobHold, key_refusal
-from app.models.service import ModelCatalog
+from app.models.service import ModelCatalog, Resolved
 from app.materials.service import ensure_course_editor
 from app.practice.duplicates import closest, nearest
 from app.practice.entities import PracticeJob
@@ -54,7 +56,9 @@ EXISTING_CHARS = 500
 # questions the writer's prompt lists as already asked, the closest to the excerpt first
 PROMPT_ASKED = 30
 # output tokens per question, reasoning included: gemma4:12b thinks 1,500-2,700 tokens before a ~200-token answer
-PRACTICE_MAX_OUTPUT_TOKENS = 4096
+PRACTICE_MAX_OUTPUT_TOKENS = 12000
+# questions of one job written at the same time
+PRACTICE_PARALLEL = 3
 
 
 def now() -> datetime:
@@ -248,55 +252,122 @@ def with_citation(question: PracticeQuestion, excerpt: str) -> PracticeQuestion:
 async def produce_one(sessions: async_sessionmaker[AsyncSession], job_id: str, index: int, source: str, excerpt: str,
                       model_resolver: Callable[[ModelTier], Model] = model_for) -> str:
     """One question: hold credits, write it, charge what it used, and propose it. Safe to run again for the same index."""
-    async with sessions() as db:
-        job = await db.get(PracticeJob, job_id)
-        if job is None or job.produced > index or job.status not in ("QUEUED", "RUNNING"):
-            return "skipped"
-        if await practice_disabled(db):
-            job.status, job.error, job.updated_at = "STOPPED", "CAPABILITY_DISABLED", now()
-            await db.commit()
-            return "stopped"
-        asked = await asked_before(db, job)
-        deadline = settings.PRACTICE_QUESTION_DEADLINE_SECONDS
-        try:
-            # the model the owner picked last, on their own key when it is one
-            catalog = ModelCatalog(db)
-            resolved = await catalog.resolve(job.user_id, await catalog.preference(job.user_id), ModelTier.DEFAULT, model_resolver)
-            hold = JobHold(CreditService(db), resolved)
-            # held past the deadline, so the sweeper never frees it while the model is still writing
-            await hold.reserve(job.user_id, QUESTION_CREDIT_CAP, timedelta(seconds=2 * deadline))
-        except ProblemDetailException as exc:
-            job.status, job.error, job.updated_at = "STOPPED", exc.code, now()
-            await db.commit()
-            return "stopped"
-        model = resolved.model
-        try:
-            with anyio.fail_after(deadline):
-                question, usage = await write_question(source, excerpt, model, nearest(excerpt, asked, PROMPT_ASKED))
-        except ModelAPIError as exc:
-            await hold.settle(None)
-            refusal = await key_refusal(db, resolved, exc)
-            if refusal is None:
+    return await produce_wave(sessions, job_id, [(index, source, excerpt)], model_resolver)
+
+
+async def produce_wave(sessions: async_sessionmaker[AsyncSession], job_id: str, items: Sequence[tuple[int, str, str]],
+                       model_resolver: Callable[[ModelTier], Model] = model_for) -> str:
+    """Questions of one job written at once and recorded in their order, so `produced` never skips one. Safe to run again:
+    what is recorded is skipped, and a question after one that failed is dropped uncharged, to be written again."""
+    held: list[_Held] = []
+    stop: str | None = None
+    try:
+        # credits are held one after another; only the model calls overlap
+        for index, source, excerpt in items:
+            db = sessions()
+            try:
+                prepared = await _prepare(db, job_id, index, source, excerpt, model_resolver)
+            except BaseException:
+                await db.close()
                 raise
-            job = await db.get(PracticeJob, job_id)
-            job.status, job.error, job.updated_at = "STOPPED", refusal[0], now()
-            await db.commit()
+            if isinstance(prepared, _Held):
+                held.append(prepared)
+                continue
+            await db.close()
+            if prepared != "skipped":
+                stop = prepared
+                break
+        if not held and stop is None:
+            return "skipped"
+        deadline = settings.PRACTICE_QUESTION_DEADLINE_SECONDS
+
+        async def write(item: _Held):
+            with anyio.fail_after(deadline):
+                return await write_question(item.source, item.excerpt, item.resolved.model, item.asked)
+
+        written = await asyncio.gather(*(write(item) for item in held), return_exceptions=True)
+        error: BaseException | None = None
+        for position, (item, result) in enumerate(zip(held, written)):
+            if isinstance(result, BaseException):
+                await item.hold.settle(None)
+                refusal = (await key_refusal(item.db, item.resolved, result)
+                           if isinstance(result, ModelAPIError) else None)
+                if refusal is None:
+                    error = result
+                else:
+                    stop = refusal[0]
+            elif stop or error:
+                await item.hold.settle(None)
+            else:
+                await _record(item, job_id, *result)
+                continue
+            for later in held[position + 1:]:
+                await later.hold.settle(None)
+            break
+        if error:
+            raise error
+        if stop:
+            async with sessions() as db:
+                job = await db.get(PracticeJob, job_id)
+                job.status, job.error, job.updated_at = "STOPPED", stop, now()
+                await db.commit()
             return "stopped"
-        except Exception:
-            await hold.settle(None)
-            raise
-        await hold.settle(usage)
-        owner = RequestUser(job.user_id, "", frozenset(), frozenset(), False)
-        repeat = closest(question.questionText, asked)
-        payload = {**question.model_dump(), "courseId": job.course_id, "quizLessonId": job.quiz_lesson_id, "source": source[:300],
-                   "possibleDuplicateOf": repeat[:EXISTING_CHARS] if repeat else None}
-        await ActionService(db).propose(type_id=QUIZ_ADD_QUESTION, payload=payload, actor=owner, persona="instructor",
-                                        capability_id=PRACTICE_CAPABILITY, allowed_types=frozenset({QUIZ_ADD_QUESTION}),
-                                        session_id=job.session_id, commit=False)
-        # the proposal and the count commit together, so a retried step finds the question done instead of proposing it again
-        job.produced, job.status, job.updated_at = index + 1, "RUNNING", now()
-        await db.commit()
         return "proposed"
+    finally:
+        for item in held:
+            await item.db.close()
+
+
+@dataclass
+class _Held:
+    """One question ready to be written: its credits are held and what was asked before it is known."""
+
+    db: AsyncSession
+    index: int
+    source: str
+    excerpt: str
+    resolved: Resolved
+    hold: JobHold
+    asked: list[str]
+
+
+async def _prepare(db: AsyncSession, job_id: str, index: int, source: str, excerpt: str,
+                   model_resolver: Callable[[ModelTier], Model]) -> _Held | str:
+    """The held question, "skipped" when there is nothing to do, or the code the job stops with."""
+    job = await db.get(PracticeJob, job_id)
+    if job is None or job.produced > index or job.status not in ("QUEUED", "RUNNING"):
+        return "skipped"
+    if await practice_disabled(db):
+        return "CAPABILITY_DISABLED"
+    asked = await asked_before(db, job)
+    try:
+        # the model the owner picked last, on their own key when it is one
+        catalog = ModelCatalog(db)
+        resolved = await catalog.resolve(job.user_id, await catalog.preference(job.user_id), ModelTier.DEFAULT, model_resolver)
+        hold = JobHold(CreditService(db), resolved)
+        # held past the deadline, so the sweeper never frees it while the model is still writing
+        await hold.reserve(job.user_id, QUESTION_CREDIT_CAP,
+                           timedelta(seconds=2 * settings.PRACTICE_QUESTION_DEADLINE_SECONDS))
+    except ProblemDetailException as exc:
+        return exc.code
+    return _Held(db, index, source, excerpt, resolved, hold, nearest(excerpt, asked, PROMPT_ASKED))
+
+
+async def _record(item: _Held, job_id: str, question: PracticeQuestion, usage: RunUsage) -> None:
+    db = item.db
+    await item.hold.settle(usage)
+    job = await db.get(PracticeJob, job_id, populate_existing=True)
+    owner = RequestUser(job.user_id, "", frozenset(), frozenset(), False)
+    # read again: the questions of this wave recorded just before count as asked
+    repeat = closest(question.questionText, await asked_before(db, job))
+    payload = {**question.model_dump(), "courseId": job.course_id, "quizLessonId": job.quiz_lesson_id,
+               "source": item.source[:300], "possibleDuplicateOf": repeat[:EXISTING_CHARS] if repeat else None}
+    await ActionService(db).propose(type_id=QUIZ_ADD_QUESTION, payload=payload, actor=owner, persona="instructor",
+                                    capability_id=PRACTICE_CAPABILITY, allowed_types=frozenset({QUIZ_ADD_QUESTION}),
+                                    session_id=job.session_id, commit=False)
+    # the proposal and the count commit together, so a retried step finds the question done instead of proposing it again
+    job.produced, job.status, job.updated_at = item.index + 1, "RUNNING", now()
+    await db.commit()
 
 
 async def finish(sessions: async_sessionmaker[AsyncSession], job_id: str, error: str | None = None) -> None:

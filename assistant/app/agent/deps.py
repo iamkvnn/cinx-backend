@@ -95,12 +95,12 @@ class AgentDeps:
     selected: Capability | None = None
     # the page offers one capability, loaded before the model's first step (no select_capability)
     preloaded: bool = False
+    # code picked the capability for this message: its tools are ready, and select_capability stays to correct it
+    routed: bool = False
     # a preloaded turn that called none of its tools was asked once to use them
     nudged: bool = False
     # a card that waits for the instructor (a question, an outline) is on screen: the turn ends without another model call
     waiting: bool = False
-    # the turn ended at a link card that followed its answer (agent/waiting.py)
-    closed: bool = False
     admitted: set[str] = field(default_factory=set)
     # Actions proposed earlier in this session, with their current status.
     session_actions: list[dict[str, Any]] = field(default_factory=list)

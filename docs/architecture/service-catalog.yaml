@@ -758,8 +758,7 @@ services:
         routingKeys: [commerce.subscription.entitlements.changed]
     externalDependencies:
       - { target: auth, purpose: JWT issuer and JWKS }
-      - { target: digitalocean-inference, purpose: LLM inference }
-      - { target: local-embedding-model, purpose: semantic retrieval }
+      - { target: openai-compatible-embeddings, purpose: "vectors for course chunks and queries (EMBEDDING_BASE_URL, EMBEDDING_MODEL_NAME)" }
     verify:
       workingDirectory: recommendation
       command: "python -m unittest discover -s tests -p 'test_*.py'"
@@ -868,7 +867,8 @@ services:
         routingKeys: [user.policy.published, user.policy.archived]
     externalDependencies:
       - { target: auth, purpose: "JWT issuer, JWKS and token exchange (POST /oauth/token, client cinx-assistant)" }
-      - { target: openai-compatible-llm, purpose: "LLM inference; self-hosted vLLM today" }
+      - { target: openai-compatible-llm, purpose: "LLM inference; self-hosted vLLM today, or a catalog entry on Anthropic, OpenAI or Google" }
+      - { target: openai-compatible-embeddings, purpose: "vectors for the knowledge index (EMBEDDING_BASE_URL and EMBEDDING_MODEL, else the LLM endpoint)" }
       - { target: prometheus-and-loki, purpose: "admin copilot operations queries (metrics and logs)" }
     verify:
       workingDirectory: assistant
