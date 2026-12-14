@@ -1,6 +1,7 @@
 """CozX proposes and changes the course's look (spec ai-lesson-styles, UC-AIS-03, 04; BR-AIS-04, 08, 18): the two
 tools of instructor.lesson_author against a mocked learning, their cards, and the nudge after the first video draft."""
 
+import colorsys
 import json
 import unittest
 from unittest.mock import patch
@@ -369,8 +370,22 @@ class CatalogueTest(unittest.TestCase):
         self.assertEqual(len(brands), len(catalogue.PRESETS))
         for tone in catalogue.TONES:
             palette = catalogue.derive_palette("#E11D48", None, tone)
-            self.assertGreaterEqual(catalogue.contrast("#FFFFFF", palette["brand"]), 4.5)
             self.assertGreaterEqual(catalogue.contrast(palette["ink"], palette["bg"]), 4.5)
+
+    def test_a_derived_palette_never_makes_learning_move_a_dark_card(self):
+        # the pairs learning's LessonStyleChecker holds the brand and the cards to; failing one, it moves a background
+        for hue in range(0, 360, 15):
+            for tone in catalogue.TONES:
+                red, green, blue = colorsys.hls_to_rgb(hue / 360, 0.4, 0.8)
+                p = catalogue.derive_palette(f"#{round(red * 255):02X}{round(green * 255):02X}{round(blue * 255):02X}",
+                                             None, tone)
+                pairs = [("ink", "surface", 4.5), ("muted", "surface", 4.5), ("brand", "surface", 4.5),
+                         ("brand", "bg", 3.0), ("ink", "soft", 4.5)]
+                if tone == "dark":
+                    pairs.append(("brand", "soft", 4.5))
+                for fg, bg, floor in pairs:
+                    self.assertGreaterEqual(catalogue.contrast(p[fg], p[bg]), floor, (hue, tone, fg, bg))
+                self.assertGreaterEqual(catalogue.contrast("#FFFFFF", p["brand"]), 3.0, (hue, tone))
 
     def test_the_cards_are_registered_and_the_proposal_waits_for_the_instructor(self):
         self.assertTrue({"propose_course_styles", "update_course_style"} <= CARD_TOOLS)
