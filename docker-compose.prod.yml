@@ -10,6 +10,8 @@ x-java: &java
   networks: [cinx-network]
   environment:
     JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=70 -XX:+UseSerialGC"
+    # prod switches logback to JSON, so Loki can filter by field
+    SPRING_PROFILES_ACTIVE: prod
 
 services:
   mysql:

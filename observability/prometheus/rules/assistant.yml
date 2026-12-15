@@ -1,0 +1,32 @@
+# Assistant alerts; there is no Alertmanager, so they show only in Prometheus and Grafana.
+groups:
+  - name: assistant
+    rules:
+      - alert: AssistantDown
+        expr: up{job="assistant-service"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Assistant is down"
+          description: "Scraping assistant:8092/metrics has failed for 2 minutes."
+
+      - alert: AssistantTurnFailureRateHigh
+        expr: |
+          sum(rate(assistant_turns_total{outcome="failed"}[10m]))
+            / sum(rate(assistant_turns_total[10m])) > 0.1
+        labels:
+          severity: warning
+        annotations:
+          summary: "More than 10% of assistant turns failed"
+          description: "{{ $value | humanizePercentage }} of turns failed over the last 10 minutes."
+
+      - alert: AssistantTurnLatencyHigh
+        expr: |
+          histogram_quantile(0.95, sum(rate(assistant_turn_duration_seconds_bucket[10m])) by (le, persona)) > 60
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Assistant turn p95 above 60 seconds"
+          description: "p95 turn duration for persona {{ $labels.persona }} is {{ $value | humanizeDuration }}."
