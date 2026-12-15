@@ -1,0 +1,88 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/rules/*.yml
+
+scrape_configs:
+  # Scrape microservices dynamically via Eureka Service Discovery
+  - job_name: 'eureka-services'
+    metrics_path: '/actuator/prometheus'
+    eureka_sd_configs:
+      - server: 'http://eureka-server:8761/eureka'
+    relabel_configs:
+      # Exclude EUREKA-SERVER itself from this job, as it's scraped statically
+      - source_labels: [__meta_eureka_app_name]
+        regex: 'EUREKA'
+        action: drop
+      # Set application label to lowercase name of the service
+      - source_labels: [__meta_eureka_app_name]
+        target_label: application
+        action: lowercase
+      # Set instance label to the application instance ID
+      - source_labels: [__meta_eureka_app_instance_id]
+        target_label: instance
+
+  # Scrape Gateway service on its unpublished management port (scraped statically to ensure reliability)
+  - job_name: 'gateway-service'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['gateway:9190']
+        labels:
+          application: 'gateway'
+
+  # Scrape the Python recommendation service (not registered with Eureka)
+  - job_name: 'recommendation-service'
+    metrics_path: '/metrics'
+    static_configs:
+      - targets: ['recommendation:8090']
+        labels:
+          application: 'recommendation'
+
+  # Scrape the Python subtitle worker (not registered with Eureka)
+  - job_name: 'subtitle-ai-service'
+    metrics_path: '/metrics'
+    static_configs:
+      - targets: ['subtitle-ai:8093']
+        labels:
+          application: 'subtitle-ai'
+
+  # Scrape the Python assistant (not registered with Eureka)
+  - job_name: 'assistant-service'
+    metrics_path: '/metrics'
+    static_configs:
+      - targets: ['assistant:8092']
+        labels:
+          application: 'assistant'
+
+  # Lab runner (compose profile "runner"): sessions, recipe builds, checks and runs (runner/src/metrics.ts)
+  - job_name: 'lab-runner'
+    metrics_path: '/metrics'
+    static_configs:
+      - targets: ['runner:8094']
+        labels:
+          application: 'runner'
+
+  # Scrape Eureka Server
+  - job_name: 'eureka-server'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['eureka-server:8761']
+        labels:
+          application: 'eureka'
+
+  # Scrape RabbitMQ built-in Prometheus metrics
+  - job_name: 'rabbitmq'
+    metrics_path: '/metrics'
+    static_configs:
+      - targets: ['rabbitmq:15692']
+        labels:
+          application: 'rabbitmq'
+
+  # Scrape MySQL metrics via mysqld-exporter
+  - job_name: 'mysql'
+    static_configs:
+      - targets: ['mysqld-exporter:9104']
+        labels:
+          application: 'mysql'
