@@ -1,0 +1,63 @@
+# Storage and Grafana for production, on the GCP VM. The VPS agents push here over Tailscale.
+# Ports bind to the tailnet IP only; the VPS nginx is the one public entry (Grafana).
+# Run from this folder: docker compose --env-file observability.env up -d
+name: cinx-observability
+
+services:
+  prometheus:
+    image: prom/prometheus:v2.51.2
+    container_name: prometheus
+    restart: unless-stopped
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=15d'
+      - '--storage.tsdb.retention.size=8GB'
+      - '--web.enable-remote-write-receiver'
+    ports: ["${GCP_TAILNET_IP:-100.111.165.16}:9091:9090"]
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    deploy:
+      resources:
+        limits: {memory: 1g}
+
+  loki:
+    image: grafana/loki:3.7.0
+    container_name: loki
+    restart: unless-stopped
+    command: -config.file=/etc/loki/local-config.yaml
+    ports: ["${GCP_TAILNET_IP:-100.111.165.16}:3100:3100"]
+    volumes:
+      - ../../loki-config.yaml:/etc/loki/local-config.yaml:ro
+      - loki-data:/loki
+    deploy:
+      resources:
+        limits: {memory: 1g}
+
+  grafana:
+    image: grafana/grafana:11.6.15
+    container_name: grafana
+    restart: unless-stopped
+    ports: ["${GCP_TAILNET_IP:-100.111.165.16}:3000:3000"]
+    environment:
+      GF_SERVER_ROOT_URL: https://grafana.shiny.id.vn
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_SECURITY_COOKIE_SECURE: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/gateway.json
+    env_file: [./observability.env]
+    depends_on: [prometheus, loki]
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./provisioning:/etc/grafana/provisioning:ro
+      - ../../grafana/dashboards:/etc/grafana/dashboards:ro
+    deploy:
+      resources:
+        limits: {memory: 512m}
+
+volumes:
+  prometheus-data:
+  loki-data:
+  grafana-data:

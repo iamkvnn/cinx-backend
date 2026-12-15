@@ -1,0 +1,59 @@
+# Agents on the production VPS: they scrape and tail the cinx stack and push to the GCP VM over Tailscale.
+# The VPS has little spare RAM, so every container is capped. Run from this folder: docker compose up -d
+name: cinx-observability-agent
+
+services:
+  prometheus-agent:
+    image: prom/prometheus:v2.51.2
+    container_name: prometheus-agent
+    restart: unless-stopped
+    command:
+      - '--enable-feature=agent'
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.agent.path=/prometheus'
+    networks: [cinx-network]
+    volumes:
+      - ./prometheus-agent.yml:/etc/prometheus/prometheus.yml:ro
+      - agent-data:/prometheus
+    deploy:
+      resources:
+        limits: {memory: 128m}
+
+  # Read-only access to the container list and logs, so promtail never holds the Docker socket itself.
+  docker-socket-proxy:
+    image: tecnativa/docker-socket-proxy:0.3.0
+    container_name: docker-socket-proxy
+    restart: unless-stopped
+    environment:
+      CONTAINERS: "1"
+      NETWORKS: "1"
+      POST: "0"
+    networks: [cinx-network]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    deploy:
+      resources:
+        limits: {memory: 32m}
+
+  promtail:
+    image: grafana/promtail:3.6.11
+    container_name: promtail
+    restart: unless-stopped
+    command: -config.file=/etc/promtail/config.yml
+    networks: [cinx-network]
+    depends_on: [docker-socket-proxy]
+    volumes:
+      - ./promtail.yml:/etc/promtail/config.yml:ro
+      - promtail-positions:/tmp
+    deploy:
+      resources:
+        limits: {memory: 96m}
+
+networks:
+  cinx-network:
+    name: cinx-network
+    external: true
+
+volumes:
+  agent-data:
+  promtail-positions:

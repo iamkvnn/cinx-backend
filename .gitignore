@@ -42,3 +42,6 @@ __pycache__/
 
 env/dev/keys/
 env/prod/keys/
+
+# production Grafana admin password, created on the GCP VM
+observability/prod/gcp/observability.env
