@@ -329,8 +329,8 @@ class LessonDraftService:
         draft = await self.get(user, draft_id)
         if draft.status != "FAILED":
             raise ProblemDetailException(409, "CONFLICT", "Only a draft that failed can be written again")
-        credits = await CreditService(self.db).remaining(draft.owner_id)
-        if not credits["unlimited"] and (credits["limit"] or 0) - credits["used"] <= 0:
+        balance = await CreditService(self.db).remaining(draft.owner_id)
+        if not balance["unlimited"] and (balance["limit"] or 0) - balance["used"] <= 0:
             raise ProblemDetailException(429, "QUOTA_EXCEEDED", "No AI credits left in this period")
         draft.status, draft.error, draft.reason, draft.updated_at = "DRAFTING", None, None, now()
         await self.db.commit()
