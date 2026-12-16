@@ -77,7 +77,8 @@ class Settings(BaseSettings):
     TRANSLATE_CONCURRENCY: int = 4
     TRANSLATE_BATCH_MAX_CHARS: int = 3000
     USE_LLM_FOR_FINAL_SUBTITLE_SPLIT: bool = False
-    WORK_DIR: str = "/tmp/cinx-subtitle-ai"
+    # Not under /tmp: a predictable name in a world-writable directory (Sonar S5443). The container runs as root.
+    WORK_DIR: str = "/var/lib/cinx-subtitle-ai"
     MAX_JOB_ATTEMPTS: int = 3
     ARTIFACT_RETENTION_DAYS: int = 7
     # A job event is published after at least this many percent of progress; a failure message is cut to this length.
