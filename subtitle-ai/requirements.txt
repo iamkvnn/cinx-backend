@@ -8,4 +8,9 @@ aio-pika
 openai
 boto3
 faster-whisper
+# av 19 rejects the metadata_errors argument faster-whisper 1.2.1 passes (every job failed); 15.1.0 is the version tried
+av==15.1.0
 prometheus_client
+# only imported when ASR_ENGINE=gcp
+google-cloud-speech
+google-cloud-storage
