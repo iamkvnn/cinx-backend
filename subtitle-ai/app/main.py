@@ -39,7 +39,7 @@ async def lifespan(app: FastAPI):
     configure_logging()
     logger.info("Starting subtitle AI service")
     await asyncio.to_thread(sweep_expired_jobs)
-    if settings.WHISPER_PRELOAD:
+    if settings.WHISPER_PRELOAD and settings.ASR_ENGINE == "whisper":
         # Kept on app.state so the task is not garbage-collected while it runs.
         app.state.preload_task = asyncio.create_task(asyncio.to_thread(preload_whisper_model))
         app.state.preload_task.add_done_callback(log_preload_result)

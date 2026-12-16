@@ -1,5 +1,5 @@
-# The GCP worker machine: the lesson render worker, VieNeu (Vietnamese TTS on CPU), the lab runner, LiveKit (campus voice) and
-# Ollama (the assistant's embeddings).
+# The GCP worker machine: the lesson render worker, VieNeu (Vietnamese TTS on CPU), subtitle-ai (Whisper on CPU), the lab
+# runner, LiveKit (campus voice) and Ollama (the assistant's embeddings).
 # Run from /opt/cinx-worker: docker compose --env-file env/prod/tailnet.env --env-file tags.env -f docker-compose.worker.yml up -d
 # RabbitMQ, auth and learning live on the VPS and are reached over Tailscale at VPS_TAILNET_IP (env/prod/tailnet.env);
 # common.env is the VPS's own, so only their addresses are overridden here.
@@ -86,6 +86,33 @@ services:
       resources:
         limits: {memory: 3g}
 
+  # AI subtitles: speech recognition by Google Speech-to-Text (Chirp 3) plus an LLM for translation, fed by RabbitMQ on the
+  # VPS. ASR_ENGINE=whisper in subtitle-ai.env runs Whisper small on this machine's CPU instead (no GPU here; its model,
+  # about 0.5 GB, is then downloaded into whisper-hf-cache) and needs no key; its speed here is not measured yet.
+  subtitle-ai:
+    image: ${IMAGE_PREFIX}cinx-subtitle-ai:${SUBTITLE_AI_TAG:-latest}
+    container_name: subtitle-ai-service
+    restart: unless-stopped
+    networks: [cinx-network]
+    env_file: [./env/prod/common.env, ./env/prod/subtitle-ai.env]
+    environment:
+      <<: *on-vps
+      HF_HOME: /models
+      GOOGLE_APPLICATION_CREDENTIALS: /run/gcp/stt.json
+    volumes:
+      - whisper-hf-cache:/models
+      # the Speech-to-Text service account key: a file named stt.json in ./secrets/gcp beside this file, not in the repository
+      - ./secrets/gcp:/run/gcp:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8093/health', timeout=3).status == 200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 240s
+    deploy:
+      resources:
+        limits: {memory: 3g}
+
   # Build the runtime, stack and lab-machine images on this machine first: runner/images/build.sh and build.sh env.
   # The gateway on the VPS reaches it on this machine's Tailscale address only.
   runner:
@@ -143,3 +170,4 @@ networks:
 volumes:
   ollama-models:
   vieneu-hf-cache:
+  whisper-hf-cache:

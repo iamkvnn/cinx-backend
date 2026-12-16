@@ -47,6 +47,13 @@ async def patch_lesson_draft(patch: DraftPatch, draft_id: str = Path(max_length=
     return view(draft)
 
 
+@router.post("/lesson-drafts/{draft_id}/retry")
+async def retry_lesson_draft(draft_id: str = Path(max_length=36), db: AsyncSession = Depends(get_db),
+                             user: RequestUser = Depends(_instructor)):
+    """Writes a FAILED first draft again from its approved outline: 409 when it did not fail, 429 without credits."""
+    return view(await LessonDraftService(db, service_client).retry(user, draft_id))
+
+
 @router.delete("/lesson-drafts/{draft_id}", status_code=204)
 async def delete_lesson_draft(draft_id: str = Path(max_length=36), db: AsyncSession = Depends(get_db),
                               user: RequestUser = Depends(_instructor)):

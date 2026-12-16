@@ -323,12 +323,32 @@ class LessonDraftService:
         await self.db.delete(draft)
         await self.db.commit()
 
+    async def retry(self, user: RequestUser, draft_id: str,
+                    starter: Callable[[str], Awaitable[None]] | None = None) -> LessonDraft:
+        """Write a FAILED first draft again from its approved outline; scenes already written stay."""
+        draft = await self.get(user, draft_id)
+        if draft.status != "FAILED":
+            raise ProblemDetailException(409, "CONFLICT", "Only a draft that failed can be written again")
+        balance = await CreditService(self.db).remaining(draft.owner_id)
+        if not balance["unlimited"] and (balance["limit"] or 0) - balance["used"] <= 0:
+            raise ProblemDetailException(429, "QUOTA_EXCEEDED", "No AI credits left in this period")
+        draft.status, draft.error, draft.reason, draft.updated_at = "DRAFTING", None, None, now()
+        await self.db.commit()
+        await (starter or _retry_job)(draft.id)
+        return draft
+
 
 async def _start_job(draft_id: str) -> None:
     # imported here: the workflow module imports this one
     from app.lesson_drafts.workflow import start_lesson_draft
 
     await start_lesson_draft(draft_id)
+
+
+async def _retry_job(draft_id: str) -> None:
+    from app.lesson_drafts.workflow import start_lesson_draft
+
+    await start_lesson_draft(draft_id, retry=True)
 
 
 class AgentDraftAccess:

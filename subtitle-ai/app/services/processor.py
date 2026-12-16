@@ -21,10 +21,10 @@ from app.core.metrics import (
 )
 from app.models import SentenceItem, SubtitleItem, asr_segments_from_jsonable
 from app.services.artifacts import write_json_artifact, write_text_artifact
-from app.services.asr import extract_audio, transcribe_with_faster_whisper, word_confidence_items
+from app.services.asr import extract_audio, transcribe_audio, word_confidence_items
 from app.services.alignment import align_sentence_items_to_words
 from app.services.job_journal import COMPLETED, FAILED, JobJournal, sweep_expired_jobs
-from app.services.llm import DigitalOceanLLM
+from app.services.llm import ChatLLM
 from app.services.quality import Thresholds, doubtful_word_share, review_summary
 from app.services.segmentation import split_segments_to_sentences
 from app.services.storage import S3Storage
@@ -50,10 +50,10 @@ class SubtitleJobProcessor:
     def __init__(
         self,
         storage: S3Storage | None = None,
-        llm: DigitalOceanLLM | None = None,
+        llm: ChatLLM | None = None,
     ):
         self.storage = storage or S3Storage()
-        self.llm = llm or DigitalOceanLLM()
+        self.llm = llm or ChatLLM()
 
     async def process_generate(self, event: dict, publisher) -> None:
         await self._run_job(event, publisher, self._generate, "generate")
@@ -151,7 +151,7 @@ class SubtitleJobProcessor:
             asr_started = time.perf_counter()
             with stage("asr"):
                 asr_result = await asyncio.to_thread(
-                    transcribe_with_faster_whisper,
+                    transcribe_audio,
                     audio_path,
                     requested_language,
                     progress,
@@ -382,7 +382,7 @@ def observe_asr(asr_result: dict, seconds: float) -> None:
 
 def translate_sentence_items(
     source_items: list[SentenceItem],
-    llm: DigitalOceanLLM,
+    llm: ChatLLM,
     source_language: str,
     target_language: str,
     analysis: dict,
@@ -455,7 +455,7 @@ def load_asr_checkpoint(work_dir: Path) -> dict | None:
         stored = json.loads(path.read_text(encoding="utf-8"))
         return {
             "language": stored["language"],
-            "language_probability": float(stored.get("language_probability") or 0.0),
+            "language_probability": None if stored.get("language_probability") is None else float(stored["language_probability"]),
             "segments": asr_segments_from_jsonable(stored["segments"]),
         }
     except (OSError, ValueError, KeyError, TypeError):

@@ -219,6 +219,17 @@ class CardsTest(Base):
         self.assertEqual(changed["changes"][0]["entity"], "lesson_draft")
         self.assertNotIn("danh bạ", str(seen[2][-1].parts[0].content))
 
+    async def test_reading_a_failed_draft_tells_the_model_it_failed_and_why(self):
+        draft = await self.opened()
+        async with self.sessions() as db:
+            row = await db.get(LessonDraft, draft.id)
+            row.status, row.error, row.reason = "FAILED", "QUOTA_EXCEEDED", "No AI credits left in this period"
+            await db.commit()
+        _, _, seen = await self.turn([("lesson_draft_read", {}), "Bản nháp bị lỗi."])
+        read_back = str(seen[1][-1].parts[0].content)
+        self.assertIn("nothing is running", read_back)
+        self.assertIn("No AI credits left in this period", read_back)
+
     async def test_a_change_without_a_summary_is_counted(self):
         draft = await self.opened()
         edit = {"draft_id": draft.id, "version": 2, "ops": [{"op": "update", "sceneId": "s2", "heading": "Khác"}]}
@@ -307,6 +318,10 @@ class RevisionsTest(Base):
     @property
     def base(self):
         return f"/api/v1/assistant/instructor/lesson-drafts/{self.draft.id}"
+
+    async def test_the_retry_route_refuses_a_draft_that_did_not_fail(self):
+        response = await self.http.post(f"{self.base}/retry")
+        self.assertEqual(response.status_code, 409)
 
     async def test_the_course_lists_its_drafts_without_scenes(self):
         response = await self.http.get("/api/v1/assistant/instructor/courses/c1/lesson-drafts")
@@ -475,6 +490,68 @@ class OutlinedDraftTest(Base):
             self.assertEqual((row.status, row.error, row.credits), ("FAILED", "VALIDATION_FAILED", 0))
             # what was written stays on the row, so a retry need not start from nothing
             self.assertFalse(row.scenes[0].get("pending"))
+
+    async def test_a_failed_draft_is_written_again_from_its_outline_and_an_open_one_is_not(self):
+        async with self.sessions() as db:
+            draft = await LessonDraftService(db, self.client).create(self.editor, "c1", "l1", "Lỗi", "vi", 2,
+                                                                     OUTLINE["items"])
+        with self.assertRaises(ProblemDetailException) as refused:
+            async with self.sessions() as db:
+                await LessonDraftService(db, self.client).retry(self.editor, draft.id, self._started)
+        self.assertEqual(refused.exception.status, 409)
+        async with self.sessions() as db:
+            row = await db.get(LessonDraft, draft.id)
+            row.status, row.error, row.reason = "FAILED", "QUOTA_EXCEEDED", "No AI credits left in this period"
+            await db.commit()
+        async with self.sessions() as db:
+            again = await LessonDraftService(db, self.client).retry(self.editor, draft.id, self._started)
+        self.assertEqual((again.status, again.error, again.reason), ("DRAFTING", None, None))
+        self.assertEqual(self.started, [draft.id])
+
+    async def test_a_failed_draft_is_not_written_again_when_no_credits_are_left(self):
+        async with self.sessions() as db:
+            draft = await LessonDraftService(db, self.client).create(self.editor, "c1", "l1", "Lỗi", "vi", 2,
+                                                                     OUTLINE["items"])
+            row = await db.get(LessonDraft, draft.id)
+            row.status = "FAILED"
+            await db.commit()
+        from app.billing.credits import CreditService
+
+        # the course owner pays for the draft: spend all of the 100 credits the setup gave
+        async with self.sessions() as db:
+            await CreditService(db).reserve("o1", "all", 100)
+        async with self.sessions() as db:
+            await CreditService(db).settle("all", 100)
+        with self.assertRaises(ProblemDetailException) as refused:
+            async with self.sessions() as db:
+                await LessonDraftService(db, self.client).retry(self.editor, draft.id, self._started)
+        self.assertEqual(refused.exception.status, 429)
+        self.assertEqual(self.started, [])
+
+    async def test_a_retry_starts_its_workflow_under_a_fresh_key(self):
+        from app.lesson_drafts import workflow
+        from app.lesson_drafts.service import _retry_job
+
+        keys: list[str] = []
+
+        class Key:
+            def __init__(self, key: str):
+                keys.append(key)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+        with unittest.mock.patch.object(workflow, "SetWorkflowID", Key), \
+                unittest.mock.patch.object(workflow.DBOS, "start_workflow_async",
+                                           unittest.mock.AsyncMock()) as start:
+            await workflow.start_lesson_draft("d1")
+            await _retry_job("d1")
+        self.assertEqual(keys[0], "lesson-draft-d1")
+        self.assertRegex(keys[1], r"^lesson-draft-d1-retry-\d+$")
+        self.assertEqual(start.await_count, 2)
 
     async def test_a_code_scene_without_code_is_refused_and_written_again(self):
         outline = [{"kind": "title", "title": "WHERE", "seconds": 10}, {"kind": "code", "title": "Ví dụ lọc", "seconds": 30}]
