@@ -32,34 +32,39 @@ def _seconds(offset: Any) -> float:
     return float(getattr(offset, "seconds", 0) or 0) + float(getattr(offset, "nanos", 0) or 0) / 1e9
 
 
+def _words(alternative: Any) -> list[WordTimestamp]:
+    words: list[WordTimestamp] = []
+    for w in getattr(alternative, "words", None) or []:
+        text = (w.word or "").strip()
+        if text:
+            confidence = float(w.confidence) if getattr(w, "confidence", 0.0) else None
+            words.append(WordTimestamp(word=text, start=_seconds(w.start_offset), end=_seconds(w.end_offset),
+                                       probability=confidence))
+    return words
+
+
+def _segment(result: Any, index: int, previous_end: float) -> ASRSegment | None:
+    """The segment of one result, or None when it holds no text."""
+    alternatives = getattr(result, "alternatives", None) or []
+    text = (getattr(alternatives[0], "transcript", "") or "").strip() if alternatives else ""
+    if not text:
+        return None
+    words = _words(alternatives[0])
+    end = words[-1].end if words else _seconds(getattr(result, "result_end_offset", None))
+    start = words[0].start if words else min(previous_end, end)
+    return ASRSegment(id=index, start=start, end=max(end, start), text=text, words=words)
+
+
 def parse_results(results: list[Any]) -> dict:
     """Google's results as the processor's ASR result: one segment per result, its words timed, the language from the
     results. Word confidence is left out when Google gave none (Chirp 3 does not), so the quality report skips it."""
     segments: list[ASRSegment] = []
     languages: list[str] = []
-    previous_end = 0.0
     for result in results:
-        alternatives = getattr(result, "alternatives", None) or []
-        if not alternatives:
+        segment = _segment(result, len(segments), segments[-1].end if segments else 0.0)
+        if segment is None:
             continue
-        best = alternatives[0]
-        text = (getattr(best, "transcript", "") or "").strip()
-        if not text:
-            continue
-        words = [
-            WordTimestamp(
-                word=(w.word or "").strip(),
-                start=_seconds(w.start_offset),
-                end=_seconds(w.end_offset),
-                probability=float(w.confidence) if getattr(w, "confidence", 0.0) else None,
-            )
-            for w in (getattr(best, "words", None) or [])
-            if (w.word or "").strip()
-        ]
-        end = words[-1].end if words else _seconds(getattr(result, "result_end_offset", None))
-        start = words[0].start if words else min(previous_end, end)
-        segments.append(ASRSegment(id=len(segments), start=start, end=max(end, start), text=text, words=words))
-        previous_end = segments[-1].end
+        segments.append(segment)
         code = (getattr(result, "language_code", "") or "").strip()
         if code:
             languages.append(code.split("-")[0].lower())

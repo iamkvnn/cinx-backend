@@ -3,7 +3,7 @@ import unittest
 from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace as NS
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 
 os.environ.setdefault("AWS_S3_BUCKET", "test-bucket")
@@ -72,3 +72,66 @@ class EngineChoiceTest(unittest.TestCase):
 
         with patch("app.services.gcp_asr.settings.GCP_PROJECT_ID", ""), self.assertRaises(RuntimeError):
             transcribe_with_gcp(Path("a.wav"))
+
+
+class TranscribeWithGcpTest(unittest.TestCase):
+    """The call to Google with a fake storage bucket and a fake speech client."""
+
+    URI = "gs://tmp-bucket/subtitle-ai/audio.wav"
+
+    def run_call(self, results, error="", inline=None, delete_error=None, on_progress=None):
+        from app.services.gcp_asr import transcribe_with_gcp
+
+        blob = MagicMock()
+        blob.bucket.name = "tmp-bucket"
+        blob.name = "subtitle-ai/audio.wav"
+        if delete_error:
+            blob.delete.side_effect = delete_error
+        file_result = NS(error=NS(message=error), transcript=NS(results=results),
+                         inline_result=NS(transcript=NS(results=inline or [])))
+        speech = MagicMock()
+        speech.batch_recognize.return_value.result.return_value = NS(results={self.URI: file_result})
+        with patch("app.services.gcp_asr.settings.GCP_PROJECT_ID", "project"), \
+                patch("app.services.gcp_asr.settings.GCP_STT_BUCKET", "tmp-bucket"), \
+                patch("google.cloud.storage.Client") as storage, \
+                patch("google.cloud.speech_v2.SpeechClient", return_value=speech):
+            storage.return_value.bucket.return_value.blob.return_value = blob
+            try:
+                return blob, speech, transcribe_with_gcp(Path("audio.wav"), "vi", on_progress)
+            except RuntimeError as exc:
+                return blob, speech, exc
+
+    def test_the_audio_is_uploaded_recognised_and_the_object_deleted(self):
+        progress = []
+        blob, speech, parsed = self.run_call([result("Xin chào", [word("Xin", 0, 0.4), word("chào", 0.4, 0.8)])],
+                                             on_progress=progress.append)
+        self.assertEqual((parsed["language"], parsed["segments"][0].text), ("vi", "Xin chào"))
+        blob.upload_from_filename.assert_called_once()
+        blob.delete.assert_called_once()
+        self.assertEqual(progress, [0.1, 1.0])
+        request = speech.batch_recognize.call_args.kwargs["request"]
+        self.assertEqual((request.config.model, list(request.config.language_codes), request.files[0].uri),
+                         ("chirp_3", ["vi-VN"], self.URI))
+
+    def test_a_result_that_came_inline_is_read_when_the_stored_one_is_empty(self):
+        _, _, parsed = self.run_call([], inline=[result("Chào", [word("Chào", 0, 0.5)])])
+        self.assertEqual(parsed["segments"][0].text, "Chào")
+
+    def test_a_refusal_from_google_is_raised_and_the_object_is_still_deleted(self):
+        blob, _, error = self.run_call([], error="quota exceeded")
+        self.assertIsInstance(error, RuntimeError)
+        self.assertIn("quota exceeded", str(error))
+        blob.delete.assert_called_once()
+
+    def test_a_failed_delete_does_not_lose_the_transcript(self):
+        _, _, parsed = self.run_call([result("Chào", [word("Chào", 0, 0.5)])], delete_error=OSError("gone"))
+        self.assertEqual(parsed["segments"][0].text, "Chào")
+
+
+class SecondsTest(unittest.TestCase):
+    def test_a_duration_may_be_missing_a_timedelta_or_seconds_with_nanos(self):
+        from app.services.gcp_asr import _seconds
+
+        self.assertEqual(_seconds(None), 0.0)
+        self.assertEqual(_seconds(timedelta(seconds=1.5)), 1.5)
+        self.assertEqual(_seconds(NS(seconds=2, nanos=500_000_000)), 2.5)
