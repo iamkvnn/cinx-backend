@@ -975,7 +975,7 @@ services:
     path: subtitle-ai
     discoveryName: null
     port: 8093
-    deploymentStatus: "Runs on the GCP worker machine (docker-compose.worker.yml); not in the local Docker Compose. ASR_ENGINE selects faster-whisper (default) or Google Cloud Speech-to-Text."
+    deploymentStatus: "Runs on the GCP worker machine (docker-compose.worker.yml); not in the local Docker Compose. ASR_ENGINE selects Google Cloud Speech-to-Text (Chirp 3, production) or faster-whisper on the worker's CPU (no key needed)."
     owns:
       - subtitle generation and translation jobs while processing
       - ASR, alignment, segmentation, and subtitle output generation

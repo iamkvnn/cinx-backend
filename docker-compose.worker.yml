@@ -86,9 +86,9 @@ services:
       resources:
         limits: {memory: 3g}
 
-  # AI subtitles: Whisper small on CPU (this machine has no GPU) plus an LLM for translation, fed by RabbitMQ on the VPS. The
-  # model (about 0.5 GB) is downloaded into whisper-hf-cache on first start. Speed on this machine is not measured yet: check
-  # a real 10 minute video against KPI-08 before relying on it.
+  # AI subtitles: speech recognition by Google Speech-to-Text (Chirp 3) plus an LLM for translation, fed by RabbitMQ on the
+  # VPS. ASR_ENGINE=whisper in subtitle-ai.env runs Whisper small on this machine's CPU instead (no GPU here; its model,
+  # about 0.5 GB, is then downloaded into whisper-hf-cache) and needs no key; its speed here is not measured yet.
   subtitle-ai:
     image: ${IMAGE_PREFIX}cinx-subtitle-ai:${SUBTITLE_AI_TAG:-latest}
     container_name: subtitle-ai-service
@@ -98,8 +98,11 @@ services:
     environment:
       <<: *on-vps
       HF_HOME: /models
+      GOOGLE_APPLICATION_CREDENTIALS: /run/gcp/stt.json
     volumes:
       - whisper-hf-cache:/models
+      # the Speech-to-Text service account key: a file named stt.json in ./secrets/gcp beside this file, not in the repository
+      - ./secrets/gcp:/run/gcp:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8093/health', timeout=3).status == 200 else 1)"]
       interval: 15s
