@@ -87,7 +87,7 @@ Replace the placeholders in the copied files. `MYSQL_ROOT_PASSWORD` and `RABBITM
 
 - The `local` profile imports `../env/local.env`, resolved against the JVM working directory. Maven runs in the module directory, so it works as shown. An IDE run configuration must set the working directory to the module; otherwise the optional import finds nothing and secrets stay empty.
 - Spring reads the file as Java properties and the Python modules read it as dotenv, so write plain `KEY=value`: no quotes and no `export`. Operating-system environment variables override it.
-- `recommendation` and `subtitle-ai` run manually and are excluded from Docker Compose and CI. Copy each module's `.env.example` to `.env` for its own settings; `.env` overrides `env/local.env`.
+- `recommendation` and `subtitle-ai` run manually and are excluded from the local Docker Compose. In production `subtitle-ai` runs on the worker machine (`docker-compose.worker.yml`). Each module has its own example settings file for local runs; the module's file overrides the shared local settings.
 
 ### Full stack in Docker
 

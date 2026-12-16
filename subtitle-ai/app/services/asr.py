@@ -164,6 +164,19 @@ def transcribe_with_faster_whisper(
     return asr_service.transcribe_audio(audio_path, language, on_progress)
 
 
+def transcribe_audio(
+    audio_path: Path,
+    language: str | None = None,
+    on_progress: Callable[[float], None] | None = None,
+) -> dict:
+    """The transcript from the configured engine, in the shape the processor reads."""
+    if settings.ASR_ENGINE == "gcp":
+        from app.services.gcp_asr import transcribe_with_gcp  # imported here: only this engine needs the Google client
+
+        return transcribe_with_gcp(audio_path, language, on_progress)
+    return transcribe_with_faster_whisper(audio_path, language, on_progress)
+
+
 def preload_whisper_model() -> None:
     asr_service.preload()
 

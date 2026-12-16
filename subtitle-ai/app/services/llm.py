@@ -12,11 +12,11 @@ from app.core.metrics import LLM_CALL_SECONDS, LLM_CALLS, LLM_TOKENS
 logger = logging.getLogger(__name__)
 
 
-class DigitalOceanLLM:
+class ChatLLM:
     def __init__(self):
-        self.api_key = settings.DIGITALOCEAN_MODEL_ACCESS_KEY
-        self.base_url = settings.DIGITALOCEAN_INFERENCE_BASE_URL.rstrip("/")
-        self.model = settings.DIGITALOCEAN_LLM_MODEL
+        self.api_key = settings.LLM_API_KEY
+        self.base_url = settings.LLM_BASE_URL.rstrip("/")
+        self.model = settings.LLM_MODEL
 
     def summarize_and_extract_terms(
         self,
@@ -80,7 +80,7 @@ Output format:
     ) -> list[dict]:
         translated: dict[str, str] = {}
         pending = items
-        attempts = max(0, int(settings.DIGITALOCEAN_LLM_MAX_RETRIES)) + 1
+        attempts = max(0, int(settings.LLM_MAX_RETRIES)) + 1
         for _ in range(attempts):
             translated.update(self._translate_items(pending, source_language, target_language, analysis))
             pending = [item for item in items if str(item["id"]) not in translated]
@@ -212,7 +212,7 @@ Output format:
         max_tokens: int,
         temperature: float,
     ) -> dict[str, Any]:
-        max_retries = max(0, int(settings.DIGITALOCEAN_LLM_MAX_RETRIES))
+        max_retries = max(0, int(settings.LLM_MAX_RETRIES))
         attempts = max_retries + 1
         last_error: Exception | None = None
         for attempt in range(1, attempts + 1):
@@ -222,7 +222,7 @@ Output format:
                 last_error = exc
                 if attempt >= attempts:
                     logger.error(
-                        "DigitalOcean LLM failed after retries task=%s attempts=%s error=%s",
+                        "LLM failed after retries task=%s attempts=%s error=%s",
                         task,
                         attempts,
                         exc,
@@ -230,9 +230,9 @@ Output format:
                     raise
                 # Only a provider error (rate limit, timeout, outage) is worth waiting for;
                 # an unusable answer is asked again at once.
-                delay = settings.DIGITALOCEAN_LLM_RETRY_DELAY_SECONDS if isinstance(exc, OpenAIProviderError) else 0
+                delay = settings.LLM_RETRY_DELAY_SECONDS if isinstance(exc, OpenAIProviderError) else 0
                 logger.warning(
-                    "DigitalOcean LLM attempt failed task=%s attempt=%s/%s retry_delay=%s error=%s",
+                    "LLM attempt failed task=%s attempt=%s/%s retry_delay=%s error=%s",
                     task,
                     attempt,
                     attempts,
@@ -241,7 +241,7 @@ Output format:
                 )
                 if delay:
                     time.sleep(delay)
-        raise RuntimeError(f"DigitalOcean LLM failed task={task}: {last_error}")
+        raise RuntimeError(f"LLM failed task={task}: {last_error}")
 
     def _chat_json(
         self,
@@ -254,15 +254,15 @@ Output format:
         attempts: int = 1,
     ) -> dict[str, Any]:
         if not self.api_key:
-            raise RuntimeError("DigitalOcean model access key is not configured")
+            raise RuntimeError("LLM_API_KEY is not configured")
         request_size = len(user_prompt.encode("utf-8"))
         logger.info(
-            "Calling DigitalOcean LLM task=%s model=%s attempt=%s/%s timeout=%s input_bytes=%s item_count=%s",
+            "Calling LLM task=%s model=%s attempt=%s/%s timeout=%s input_bytes=%s item_count=%s",
             task,
             self.model,
             attempt,
             attempts,
-            settings.DIGITALOCEAN_LLM_TIMEOUT_SECONDS,
+            settings.LLM_TIMEOUT_SECONDS,
             request_size,
             user_prompt.count('"id"'),
         )
@@ -272,7 +272,7 @@ Output format:
                 model=self.model,
                 messages=[{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}],
                 temperature=temperature,
-                max_completion_tokens=min(max_tokens, settings.DIGITALOCEAN_LLM_MAX_COMPLETION_TOKENS),
+                max_completion_tokens=min(max_tokens, settings.LLM_MAX_COMPLETION_TOKENS),
             )
         except Exception as exc:
             LLM_CALLS.labels(task, "error").inc()
@@ -287,9 +287,9 @@ Output format:
         content = (response.choices[0].message.content or "").strip()
         parsed = parse_json_object(content)
         if not parsed:
-            raise ValueError("DigitalOcean LLM returned empty or invalid JSON")
+            raise ValueError("LLM returned empty or invalid JSON")
         logger.info(
-            "DigitalOcean LLM completed task=%s attempt=%s/%s status=%s duration_ms=%s output_chars=%s keys=%s",
+            "LLM completed task=%s attempt=%s/%s status=%s duration_ms=%s output_chars=%s keys=%s",
             task,
             attempt,
             attempts,
@@ -302,7 +302,7 @@ Output format:
 
     def _get_client(self):
         # The service's own retry loop owns every attempt; SDK retries would multiply them.
-        return shared_openai_client(self.base_url, self.api_key, settings.DIGITALOCEAN_LLM_TIMEOUT_SECONDS, 0)
+        return shared_openai_client(self.base_url, self.api_key, settings.LLM_TIMEOUT_SECONDS, 0)
 
 
 class OpenAIProviderError(Exception):

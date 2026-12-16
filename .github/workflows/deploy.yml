@@ -220,7 +220,7 @@ jobs:
             cp tags.env tags.env.prev
             set_tag() { grep -v "^$1=" tags.env > tags.env.new || true; echo "$1=$2" >> tags.env.new; mv tags.env.new tags.env; }
             set_tag IMAGE_PREFIX "$IMAGE_PREFIX"
-            for s in $SERVICES; do set_tag "$(echo "$s" | tr a-z A-Z)_TAG" "$TAG"; done
+            for s in $SERVICES; do set_tag "$(echo "$s" | tr a-z- A-Z_)_TAG" "$TAG"; done
             COMPOSE="docker compose --env-file env/prod/tailnet.env --env-file tags.env -f docker-compose.worker.yml"
             echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
             if [ -n "$SERVICES" ]; then $COMPOSE pull $SERVICES; fi

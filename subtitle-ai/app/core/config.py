@@ -33,18 +33,29 @@ class Settings(BaseSettings):
     AWS_ACCESS_KEY: str | None = None
     AWS_SECRET_KEY: str | None = None
 
-    DIGITALOCEAN_MODEL_ACCESS_KEY: str | None = None
-    DIGITALOCEAN_INFERENCE_BASE_URL: str = "https://inference.do-ai.run/v1"
-    DIGITALOCEAN_LLM_MODEL: str
-    DIGITALOCEAN_LLM_TIMEOUT_SECONDS: float = 180
-    DIGITALOCEAN_LLM_MAX_COMPLETION_TOKENS: int = 4096
-    DIGITALOCEAN_LLM_MAX_RETRIES: int = 2
-    DIGITALOCEAN_LLM_RETRY_DELAY_SECONDS: float = 10.0
+    LLM_API_KEY: str | None = None
+    LLM_BASE_URL: str = "https://openrouter.ai/api/v1"
+    LLM_MODEL: str
+    LLM_TIMEOUT_SECONDS: float = 180
+    LLM_MAX_COMPLETION_TOKENS: int = 8000
+    LLM_MAX_RETRIES: int = 2
+    LLM_RETRY_DELAY_SECONDS: float = 10.0
     # The longest transcript sent to the analysis call, and the answer budget of each call (capped by MAX_COMPLETION_TOKENS).
+    # Reasoning models spend part of that budget thinking, so a small cap returns an empty answer.
     LLM_ANALYSIS_INPUT_CHARS: int = 12000
-    LLM_ANALYSIS_MAX_TOKENS: int = 2500
-    LLM_TRANSLATE_MAX_TOKENS: int = 4096
+    LLM_ANALYSIS_MAX_TOKENS: int = 8000
+    LLM_TRANSLATE_MAX_TOKENS: int = 8000
     LLM_SPLIT_MAX_TOKENS: int = 3500
+
+    # "whisper" runs faster-whisper on this machine; "gcp" sends the audio to Google Cloud Speech-to-Text.
+    ASR_ENGINE: str = "whisper"
+    # Application default credentials: the service account of the VM, or GOOGLE_APPLICATION_CREDENTIALS.
+    GCP_PROJECT_ID: str = ""
+    GCP_STT_LOCATION: str = "us"
+    GCP_STT_MODEL: str = "chirp_3"
+    # Batch recognition reads the audio from Cloud Storage: a bucket the service may write to; the object is deleted after.
+    GCP_STT_BUCKET: str = ""
+    GCP_STT_TIMEOUT_SECONDS: float = 1800
 
     WHISPER_MODEL_SIZE: str = "large-v3"
     WHISPER_DEVICE: str = "auto"

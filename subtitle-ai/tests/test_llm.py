@@ -6,9 +6,9 @@ from unittest.mock import patch
 os.environ.setdefault("AWS_S3_BUCKET", "test-bucket")
 os.environ.setdefault("RABBITMQ_USER", "guest")
 os.environ.setdefault("RABBITMQ_PASSWORD", "guest")
-os.environ.setdefault("DIGITALOCEAN_LLM_MODEL", "test-model")
+os.environ.setdefault("LLM_MODEL", "test-model")
 
-from app.services.llm import DigitalOceanLLM, OpenAIProviderError, parse_json_object
+from app.services.llm import ChatLLM, OpenAIProviderError, parse_json_object
 
 
 class LlmTest(unittest.TestCase):
@@ -23,18 +23,18 @@ class LlmTest(unittest.TestCase):
         self.assertEqual({}, parse_json_object("[1, 2]"))
 
     def test_the_client_is_the_shared_one_with_sdk_retries_off(self):
-        llm = DigitalOceanLLM()
+        llm = ChatLLM()
         with patch("app.services.llm.shared_openai_client") as factory:
             self.assertIs(factory.return_value, llm._get_client())
         self.assertEqual(0, factory.call_args.args[3])
 
     def test_split_subtitle_timeout_retries_then_raises(self):
-        llm = DigitalOceanLLM()
+        llm = ChatLLM()
         llm.api_key = "test-key"
         with (
             patch.object(llm, "_chat_json", side_effect=OpenAIProviderError("timeout")) as chat,
-            patch("app.services.llm.settings.DIGITALOCEAN_LLM_MAX_RETRIES", 3),
-            patch("app.services.llm.settings.DIGITALOCEAN_LLM_RETRY_DELAY_SECONDS", 0),
+            patch("app.services.llm.settings.LLM_MAX_RETRIES", 3),
+            patch("app.services.llm.settings.LLM_RETRY_DELAY_SECONDS", 0),
         ):
             with self.assertRaises(OpenAIProviderError):
                 llm.split_subtitle_batch([{"id": 1, "text": "hello world"}], "vi")

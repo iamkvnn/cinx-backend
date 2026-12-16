@@ -95,7 +95,7 @@ jobs:
       AWS_REGION: us-east-1
       AWS_S3_BUCKET: ci
       AWS_S3_CDN_URL: https://cdn.invalid
-      DIGITALOCEAN_LLM_MODEL: ci
+      LLM_MODEL: ci
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5

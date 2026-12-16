@@ -10,8 +10,8 @@ SERVICES="eureka gateway auth user commerce learning notification reporting reco
 # built by Maven; the others build their image from source
 MAVEN="eureka gateway auth user commerce learning notification reporting"
 # on the GCP worker machine (docker-compose.worker.yml); vieneu is built there from upstream, not here
-WORKER="render runner"
-# tested in CI; subtitle-ai is not deployed yet
+WORKER="render runner subtitle-ai"
+# tested in CI
 PYTHON="assistant recommendation subtitle-ai"
 NODE="campus runner render"
 # shared Maven modules: analysed when they change, built through -am by the services that use them
@@ -37,12 +37,12 @@ for f in $files; do
     common-security/*) own[common-security]=1; for s in gateway auth user commerce learning notification reporting; do hit[$s]=1; done ;;
     common/*) own[common]=1; for s in auth user commerce learning notification reporting; do hit[$s]=1; done ;;
     libs/node/*) hit[campus]=1; work[runner]=1 ;;
-    libs/python/cinx_llm/*) test[subtitle-ai]=1 ;;
+    libs/python/cinx_llm/*) work[subtitle-ai]=1 ;;
     libs/python/*) hit[assistant]=1; hit[recommendation]=1 ;;
     contracts/lesson-style/*) hit[assistant]=1; work[render]=1 ;;
     contracts/labs/*|contracts/asyncapi/*) work[runner]=1 ;;
     eureka/*|gateway/*|auth/*|user/*|commerce/*|learning/*|notification/*|reporting/*|recommendation/*|campus/*|assistant/*) hit[${f%%/*}]=1; own[${f%%/*}]=1 ;;
-    subtitle-ai/*) test[subtitle-ai]=1; own[subtitle-ai]=1 ;;
+    subtitle-ai/*) work[subtitle-ai]=1; own[subtitle-ai]=1 ;;
     runner/*|render/*) work[${f%%/*}]=1; own[${f%%/*}]=1 ;;
     docker-compose.worker.yml|livekit/*) worker_deploy=true ;;
     docker-compose.prod.yml|mysql-init/*) deploy=true ;;
@@ -72,7 +72,7 @@ modules=$(IFS=,; echo "${mvn[*]}")
 matrix="["
 for s in "${list[@]}" "${workers[@]}"; do
   # these copy files from the repository root, the rest build from their own folder
-  case "$s" in commerce|learning|reporting|recommendation|campus|assistant|render|runner) ctx="." ;; *) ctx="./$s" ;; esac
+  case "$s" in commerce|learning|reporting|recommendation|campus|assistant|render|runner|subtitle-ai) ctx="." ;; *) ctx="./$s" ;; esac
   java=false; [[ " $MAVEN " == *" $s "* ]] && java=true
   matrix+="{\"service\":\"$s\",\"context\":\"$ctx\",\"file\":\"./$s/Dockerfile\",\"java\":$java},"
 done
