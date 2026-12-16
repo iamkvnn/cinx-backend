@@ -476,6 +476,23 @@ class OutlinedDraftTest(Base):
             # what was written stays on the row, so a retry need not start from nothing
             self.assertFalse(row.scenes[0].get("pending"))
 
+    async def test_a_failed_draft_is_written_again_from_its_outline_and_an_open_one_is_not(self):
+        async with self.sessions() as db:
+            draft = await LessonDraftService(db, self.client).create(self.editor, "c1", "l1", "Lỗi", "vi", 2,
+                                                                     OUTLINE["items"])
+        with self.assertRaises(ProblemDetailException) as refused:
+            async with self.sessions() as db:
+                await LessonDraftService(db, self.client).retry(self.editor, draft.id, self._started)
+        self.assertEqual(refused.exception.status, 409)
+        async with self.sessions() as db:
+            row = await db.get(LessonDraft, draft.id)
+            row.status, row.error, row.reason = "FAILED", "QUOTA_EXCEEDED", "No AI credits left in this period"
+            await db.commit()
+        async with self.sessions() as db:
+            again = await LessonDraftService(db, self.client).retry(self.editor, draft.id, self._started)
+        self.assertEqual((again.status, again.error, again.reason), ("DRAFTING", None, None))
+        self.assertEqual(self.started, [draft.id])
+
     async def test_a_code_scene_without_code_is_refused_and_written_again(self):
         outline = [{"kind": "title", "title": "WHERE", "seconds": 10}, {"kind": "code", "title": "Ví dụ lọc", "seconds": 30}]
         async with self.sessions() as db:

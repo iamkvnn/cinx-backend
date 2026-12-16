@@ -1,5 +1,7 @@
 """The first lesson draft as a DBOS workflow: one durable step writes the scenes, one closes a job that died."""
 
+import time
+
 from dbos import DBOS, SetWorkflowID
 
 from app.core.database import SessionLocal
@@ -25,7 +27,9 @@ async def lesson_draft_workflow(draft_id: str) -> str:
         return "failed"
 
 
-async def start_lesson_draft(draft_id: str) -> None:
-    """One workflow per draft, keyed by its id: a second start of the same draft joins the first."""
-    with SetWorkflowID(f"lesson-draft-{draft_id}"):
+async def start_lesson_draft(draft_id: str, retry: bool = False) -> None:
+    """One workflow per draft, keyed by its id: a second start of the same draft joins the first.
+    A retry of a failed draft gets a fresh key, or it would join the finished run and write nothing."""
+    key = f"lesson-draft-{draft_id}" + (f"-retry-{int(time.time())}" if retry else "")
+    with SetWorkflowID(key):
         await DBOS.start_workflow_async(lesson_draft_workflow, draft_id)

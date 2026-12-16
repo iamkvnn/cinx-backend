@@ -67,6 +67,10 @@ async def lesson_draft_read(ctx: RunContext[AgentDeps]) -> dict[str, Any] | Tool
     found = {"found": True, "draftId": draft["id"], "version": draft["version"], "status": draft["status"],
              "language": draft["language"], "lessonLayouts": _set_label(draft.get("layoutSet")), "scenes": scenes,
              "unsourced": [s["id"] for s in draft["scenes"] if unsourced(s)]}
+    if draft["status"] == "FAILED":
+        found["failed"] = {"error": draft.get("error"), "reason": draft.get("reason"),
+                           "note": "The first draft failed and nothing is running. Say so, with the reason; the "
+                                   "instructor can write it again from the draft's card."}
     # the artifact card follows the draft: the same draftId redraws it
     return ToolReturn(return_value=found, metadata={"events": [("artifact", artifact_event(draft))]})
 
