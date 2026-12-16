@@ -46,10 +46,13 @@ def _words(alternative: Any) -> list[WordTimestamp]:
 def _segment(result: Any, index: int, previous_end: float) -> ASRSegment | None:
     """The segment of one result, or None when it holds no text."""
     alternatives = getattr(result, "alternatives", None) or []
-    text = (getattr(alternatives[0], "transcript", "") or "").strip() if alternatives else ""
+    if not alternatives:
+        return None
+    best = alternatives[0]
+    text = (getattr(best, "transcript", "") or "").strip()
     if not text:
         return None
-    words = _words(alternatives[0])
+    words = _words(best)
     end = words[-1].end if words else _seconds(getattr(result, "result_end_offset", None))
     start = words[0].start if words else min(previous_end, end)
     return ASRSegment(id=index, start=start, end=max(end, start), text=text, words=words)
