@@ -104,10 +104,12 @@ class StripeBillingProviderTest {
     }
 
     @Test
-    void changeSubscription_swapsThePriceWithProrationAndMapsPeriods() {
+    void changeSubscription_replacesTheCurrentItemWithProrationAndMapsPeriods() {
+        server.expect(requestTo(BASE + "/v1/subscriptions/sub_1")).andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("{\"id\":\"sub_1\",\"items\":{\"data\":[{\"id\":\"si_1\"}]}}", MediaType.APPLICATION_JSON));
         server.expect(requestTo(BASE + "/v1/subscriptions/sub_1")).andExpect(method(HttpMethod.POST))
                 .andExpect(header("Idempotency-Key", "cinx_cmd3"))
-                .andExpect(content().formDataContains(Map.of("items[0][price]", "price_2", "proration_behavior", "create_prorations")))
+                .andExpect(content().formDataContains(Map.of("items[0][id]", "si_1", "items[0][price]", "price_2", "proration_behavior", "create_prorations")))
                 .andRespond(withSuccess("{\"id\":\"sub_1\",\"status\":\"active\",\"current_period_start\":1000,\"current_period_end\":2000,"
                         + "\"cancel_at_period_end\":false,\"created\":5}", MediaType.APPLICATION_JSON));
 

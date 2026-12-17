@@ -22,6 +22,13 @@ import java.time.Instant;
 @ConditionalOnProperty(name = "cinx.subscription.provider", havingValue = "STRIPE")
 @ConditionalOnProperty(name = "cinx.subscription.billing-enabled", havingValue = "true")
 public class StripeBillingProvider implements BillingProvider {
+    private static final String ITEMS = "items";
+    private static final String SUBSCRIPTION = "subscription";
+    private static final String PERIOD_START = "current_period_start";
+    private static final String PERIOD_END = "current_period_end";
+    private static final String SUBSCRIPTIONS = "/v1/subscriptions/";
+    private static final String SUBSCRIPTION_BY_ID = "/v1/subscriptions/{id}";
+
     private final RestClient client;
     private final ObjectMapper objectMapper;
     private final StripeSignatureVerifier signatureVerifier;
@@ -36,7 +43,7 @@ public class StripeBillingProvider implements BillingProvider {
                                  @Value("${stripe.secret-key:}") String secretKey,
                                  @Value("${stripe.webhook-secret:}") String webhookSecret,
                                  @Value("${stripe.webhook-tolerance-seconds:300}") long toleranceSeconds,
-                                 @Value("${stripe.api-version:2024-06-20}") String apiVersion,
+                                 @Value("${stripe.api-version:2025-12-15.clover}") String apiVersion,
                                  @Value("${stripe.api-base-url:https://api.stripe.com}") String apiBaseUrl,
                                  @Value("${cinx.payment.frontend-base-url:http://localhost:5174}") String frontendBaseUrl) {
         if (secretKey == null || secretKey.isBlank()) {
@@ -54,7 +61,7 @@ public class StripeBillingProvider implements BillingProvider {
     @Override
     public CheckoutSession createSubscriptionCheckout(CheckoutCommand command) {
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
-        form.add("mode", "subscription");
+        form.add("mode", SUBSCRIPTION);
         form.add("line_items[0][price]", command.providerPriceReference());
         form.add("line_items[0][quantity]", "1");
         // Stripe needs absolute return URLs; the command carries internal paths
@@ -113,11 +120,13 @@ public class StripeBillingProvider implements BillingProvider {
 
     @Override
     public ProviderSubscription changeSubscription(ChangeCommand command) {
-        JsonNode body = client.post().uri("/v1/subscriptions/{id}", command.providerSubscriptionRef())
+        // Without the id of the item to replace, Stripe adds the price as a second item and the customer pays for both.
+        String itemId = get(SUBSCRIPTIONS + command.providerSubscriptionRef()).path(ITEMS).path("data").path(0).path("id").asText();
+        JsonNode body = client.post().uri(SUBSCRIPTION_BY_ID, command.providerSubscriptionRef())
                 .headers(headers -> { headers.setBearerAuth(secretKey); headers.set("Stripe-Version", apiVersion);
                     headers.set("Idempotency-Key", "cinx_" + command.commandId()); })
                 .contentType(MediaType.APPLICATION_FORM_URLENCODED)
-                .body(form("items[0][price]", command.providerPriceReference(),
+                .body(form("items[0][id]", itemId, "items[0][price]", command.providerPriceReference(),
                         "proration_behavior", "create_prorations"))
                 .retrieve().body(JsonNode.class);
         return toProviderSubscription(body);
@@ -126,7 +135,7 @@ public class StripeBillingProvider implements BillingProvider {
     @Override
     public ProviderSubscription changeSubscriptionAtPeriodEnd(ChangeCommand command) {
         String key = "cinx_" + command.commandId();
-        JsonNode current = get("/v1/subscriptions/" + command.providerSubscriptionRef());
+        JsonNode current = get(SUBSCRIPTIONS + command.providerSubscriptionRef());
         String scheduleId = current.path("schedule").asText("");
         if (scheduleId.isBlank()) {
             scheduleId = post("/v1/subscription_schedules", key + "_schedule",
@@ -134,7 +143,7 @@ public class StripeBillingProvider implements BillingProvider {
         }
         JsonNode schedule = get("/v1/subscription_schedules/" + scheduleId);
         JsonNode phase = schedule.path("phases").path(0);
-        JsonNode item = phase.path("items").path(0);
+        JsonNode item = phase.path(ITEMS).path(0);
         String interval = get("/v1/prices/" + command.providerPriceReference()).path("recurring").path("interval").asText("month");
         post("/v1/subscription_schedules/" + scheduleId, key + "_phases", form(
                 "end_behavior", "release",
@@ -147,7 +156,7 @@ public class StripeBillingProvider implements BillingProvider {
                 "phases[1][duration][interval]", interval,
                 "phases[1][duration][interval_count]", "1",
                 "phases[1][proration_behavior]", "none"));
-        return toProviderSubscription(get("/v1/subscriptions/" + command.providerSubscriptionRef()));
+        return toProviderSubscription(get(SUBSCRIPTIONS + command.providerSubscriptionRef()));
     }
 
     private static String priceId(JsonNode price) {
@@ -176,7 +185,7 @@ public class StripeBillingProvider implements BillingProvider {
 
     @Override
     public ProviderSubscription cancelAtPeriodEnd(String providerSubscriptionRef, String commandId) {
-        JsonNode body = client.post().uri("/v1/subscriptions/{id}", providerSubscriptionRef)
+        JsonNode body = client.post().uri(SUBSCRIPTION_BY_ID, providerSubscriptionRef)
                 .headers(headers -> { headers.setBearerAuth(secretKey); headers.set("Stripe-Version", apiVersion);
                     headers.set("Idempotency-Key", "cinx_" + commandId); })
                 .contentType(MediaType.APPLICATION_FORM_URLENCODED)
@@ -192,7 +201,7 @@ public class StripeBillingProvider implements BillingProvider {
 
     @Override
     public ProviderSubscription resume(String providerSubscriptionRef, String commandId) {
-        JsonNode body = client.post().uri("/v1/subscriptions/{id}", providerSubscriptionRef)
+        JsonNode body = client.post().uri(SUBSCRIPTION_BY_ID, providerSubscriptionRef)
                 .headers(headers -> { headers.setBearerAuth(secretKey); headers.set("Stripe-Version", apiVersion);
                     headers.set("Idempotency-Key", "cinx_" + commandId); })
                 .contentType(MediaType.APPLICATION_FORM_URLENCODED)
@@ -203,7 +212,7 @@ public class StripeBillingProvider implements BillingProvider {
 
     @Override
     public ProviderSubscription fetchSubscription(String providerSubscriptionRef) {
-        JsonNode body = client.get().uri("/v1/subscriptions/{id}", providerSubscriptionRef)
+        JsonNode body = client.get().uri(SUBSCRIPTION_BY_ID, providerSubscriptionRef)
                 .headers(headers -> { headers.setBearerAuth(secretKey); headers.set("Stripe-Version", apiVersion); })
                 .retrieve().body(JsonNode.class);
         if (body == null) throw new IllegalStateException("Stripe returned an empty subscription");
@@ -215,9 +224,9 @@ public class StripeBillingProvider implements BillingProvider {
             throw new IllegalStateException("Stripe returned an invalid subscription");
         }
         // From API 2025-03-31 the period moved from the subscription to its first item
-        JsonNode firstItem = body.path("items").path("data").path(0);
-        long periodStart = body.path("current_period_start").asLong(firstItem.path("current_period_start").asLong(0L));
-        long periodEnd = body.path("current_period_end").asLong(firstItem.path("current_period_end").asLong(0L));
+        JsonNode firstItem = body.path(ITEMS).path("data").path(0);
+        long periodStart = body.path(PERIOD_START).asLong(firstItem.path(PERIOD_START).asLong(0L));
+        long periodEnd = body.path(PERIOD_END).asLong(firstItem.path(PERIOD_END).asLong(0L));
         long providerVersion = body.path("updated").asLong(body.path("created").asLong(0L));
         return new ProviderSubscription(body.path("id").asText(), body.path("status").asText(),
                 periodStart > 0 ? Instant.ofEpochSecond(periodStart) : null,
@@ -231,9 +240,9 @@ public class StripeBillingProvider implements BillingProvider {
 
     /** An invoice names its subscription in `subscription` before API 2025-03-31 and in `parent.subscription_details` after it. */
     private static String subscriptionReference(JsonNode object) {
-        String direct = object.path("subscription").asText();
+        String direct = object.path(SUBSCRIPTION).asText();
         if (!direct.isBlank()) return direct;
-        String parent = object.path("parent").path("subscription_details").path("subscription").asText();
+        String parent = object.path("parent").path("subscription_details").path(SUBSCRIPTION).asText();
         return parent.isBlank() ? object.path("id").asText() : parent;
     }
 
@@ -256,10 +265,10 @@ public class StripeBillingProvider implements BillingProvider {
             JsonNode object = root.path("data").path("object");
             long providerObjectVersion = object.path("updated").asLong(root.path("created").asLong());
             String objectReference = subscriptionReference(object);
-            boolean subscription = "subscription".equals(object.path("object").asText());
-            JsonNode firstItem = object.path("items").path("data").path(0);
-            long periodStart = object.path("current_period_start").asLong(firstItem.path("current_period_start").asLong(0L));
-            long periodEnd = object.path("current_period_end").asLong(firstItem.path("current_period_end").asLong(0L));
+            boolean subscription = SUBSCRIPTION.equals(object.path("object").asText());
+            JsonNode firstItem = object.path(ITEMS).path("data").path(0);
+            long periodStart = object.path(PERIOD_START).asLong(firstItem.path(PERIOD_START).asLong(0L));
+            long periodEnd = object.path(PERIOD_END).asLong(firstItem.path(PERIOD_END).asLong(0L));
             return new NormalizedWebhook(root.path("id").asText(), objectReference,
                     providerObjectVersion, root.path("type").asText(),
                     object.path("status").asText(), Instant.ofEpochSecond(root.path("created").asLong()),
