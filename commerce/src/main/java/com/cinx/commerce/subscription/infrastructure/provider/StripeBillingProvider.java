@@ -135,13 +135,23 @@ public class StripeBillingProvider implements BillingProvider {
         if (body == null || body.path("id").asText().isBlank()) {
             throw new IllegalStateException("Stripe returned an invalid subscription");
         }
-        long periodStart = body.path("current_period_start").asLong(0L);
-        long periodEnd = body.path("current_period_end").asLong(0L);
+        // From API 2025-03-31 the period moved from the subscription to its first item
+        JsonNode firstItem = body.path("items").path("data").path(0);
+        long periodStart = body.path("current_period_start").asLong(firstItem.path("current_period_start").asLong(0L));
+        long periodEnd = body.path("current_period_end").asLong(firstItem.path("current_period_end").asLong(0L));
         long providerVersion = body.path("updated").asLong(body.path("created").asLong(0L));
         return new ProviderSubscription(body.path("id").asText(), body.path("status").asText(),
                 periodStart > 0 ? Instant.ofEpochSecond(periodStart) : null,
                 periodEnd > 0 ? Instant.ofEpochSecond(periodEnd) : null,
                 body.path("cancel_at_period_end").asBoolean(false), providerVersion);
+    }
+
+    /** An invoice names its subscription in `subscription` before API 2025-03-31 and in `parent.subscription_details` after it. */
+    private static String subscriptionReference(JsonNode object) {
+        String direct = object.path("subscription").asText();
+        if (!direct.isBlank()) return direct;
+        String parent = object.path("parent").path("subscription_details").path("subscription").asText();
+        return parent.isBlank() ? object.path("id").asText() : parent;
     }
 
     private MultiValueMap<String, String> form(String... values) {
@@ -162,10 +172,7 @@ public class StripeBillingProvider implements BillingProvider {
             JsonNode root = objectMapper.readTree(rawBody);
             JsonNode object = root.path("data").path("object");
             long providerObjectVersion = object.path("updated").asLong(root.path("created").asLong());
-            String objectReference = object.path("subscription").asText();
-            if (objectReference.isBlank()) {
-                objectReference = object.path("id").asText();
-            }
+            String objectReference = subscriptionReference(object);
             return new NormalizedWebhook(root.path("id").asText(), objectReference,
                     providerObjectVersion, root.path("type").asText(),
                     object.path("status").asText(), Instant.ofEpochSecond(root.path("created").asLong()));

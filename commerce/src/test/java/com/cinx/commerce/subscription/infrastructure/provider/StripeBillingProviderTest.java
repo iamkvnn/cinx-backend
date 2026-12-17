@@ -165,6 +165,18 @@ class StripeBillingProviderTest {
         assertThat(provider.fetchSubscription("sub_1").status()).isEqualTo("past_due");
     }
 
+    @Test
+    void fetchSubscription_readsThePeriodFromTheFirstItemOnNewerApiVersions() {
+        server.expect(requestTo(BASE + "/v1/subscriptions/sub_1")).andRespond(withSuccess(
+                "{\"id\":\"sub_1\",\"status\":\"active\",\"items\":{\"data\":[{\"current_period_start\":1000,\"current_period_end\":2000}]}}",
+                MediaType.APPLICATION_JSON));
+
+        ProviderSubscription subscription = provider.fetchSubscription("sub_1");
+
+        assertThat(subscription.periodStart()).isEqualTo(Instant.ofEpochSecond(1000));
+        assertThat(subscription.periodEnd()).isEqualTo(Instant.ofEpochSecond(2000));
+    }
+
     private static String sign(long timestamp, String body) throws Exception {
         Mac mac = Mac.getInstance("HmacSHA256");
         mac.init(new SecretKeySpec("whsec_test".getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
@@ -195,6 +207,18 @@ class StripeBillingProviderTest {
 
         assertThat(hook.objectReference()).isEqualTo("sub_9");
         assertThat(hook.objectVersion()).isEqualTo(7);
+    }
+
+    @Test
+    void webhook_readsTheSubscriptionOfAnInvoiceFromItsParentOnNewerApiVersions() throws Exception {
+        String body = "{\"id\":\"evt_4\",\"type\":\"invoice.payment_failed\",\"created\":" + NOW.getEpochSecond()
+                + ",\"data\":{\"object\":{\"id\":\"in_4\",\"status\":\"open\","
+                + "\"parent\":{\"subscription_details\":{\"subscription\":\"sub_4\"}}}}}";
+
+        NormalizedWebhook hook = provider.verifyAndParseWebhook(body.getBytes(StandardCharsets.UTF_8),
+                new ProviderHeaders(sign(NOW.getEpochSecond(), body), null, null));
+
+        assertThat(hook.objectReference()).isEqualTo("sub_4");
     }
 
     @Test
