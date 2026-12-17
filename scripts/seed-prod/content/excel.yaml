@@ -1,0 +1,158 @@
+key: excel
+title: "Excel cho công việc văn phòng"
+category: Dữ liệu và AI
+instructor: thu-ha
+price: 349000
+discounted: null
+certificate: true
+description: >-
+  Dùng Excel làm việc nhanh và ít lỗi hơn: hàm tính toán và tra cứu, làm sạch dữ liệu, PivotTable và biểu đồ để lập báo
+  cáo gọn gàng.
+outcomes:
+  - Dùng thành thạo các hàm SUMIFS, COUNTIFS, IF và XLOOKUP
+  - Làm sạch dữ liệu nhập tay trước khi phân tích
+  - Tổng hợp dữ liệu bằng PivotTable
+  - Chọn biểu đồ phù hợp và trình bày báo cáo rõ ràng
+sections:
+  - title: "Hàm và công thức"
+    lessons:
+      - type: article
+        title: "Tham chiếu ô và công thức an toàn"
+        minutes: 10
+        preview: true
+        body: |
+          ## Ba kiểu tham chiếu
+          - Tương đối `A1`: đổi theo vị trí khi sao chép công thức.
+          - Tuyệt đối `$A$1`: luôn trỏ về một ô cố định.
+          - Hỗn hợp `$A1` hoặc `A$1`: khoá cột hoặc khoá hàng.
+          Nhấn F4 khi đang sửa công thức để chuyển nhanh giữa các kiểu.
+          ## Ví dụ
+          Tính thành tiền có thuế, thuế suất đặt ở ô B1: `=C5*(1+$B$1)`. Kéo công thức xuống, ô B1 vẫn được giữ.
+          ## Giữ công thức dễ đọc
+          Đặt tên cho vùng quan trọng (Formulas, Define Name), ví dụ `ThueSuat`. Công thức `=C5*(1+ThueSuat)`
+          dễ hiểu hơn nhiều so với một địa chỉ ô.
+      - type: article
+        title: "SUMIFS, COUNTIFS và IF"
+        minutes: 12
+        body: |
+          ## Tính theo điều kiện
+          `=SUMIFS(vùng_tổng, vùng_đk1, đk1, vùng_đk2, đk2)` cộng các dòng thoả mọi điều kiện.
+          ```
+          =SUMIFS(D:D, B:B, "Huế", C:C, ">=1000000")
+          ```
+          `COUNTIFS` đếm số dòng thoả điều kiện theo cùng cách.
+          ## Hàm IF
+          ```
+          =IF(E2>=8, "Đạt", "Chưa đạt")
+          ```
+          Lồng nhiều mức bằng `IFS`, ví dụ `=IFS(E2>=8,"Giỏi",E2>=6.5,"Khá",TRUE,"Trung bình")`.
+          ## Xử lý lỗi
+          Bọc công thức bằng `IFERROR(công_thức, "")` khi chấp nhận ô trống thay cho lỗi, nhưng chỉ dùng khi bạn hiểu lỗi
+          đó, tránh giấu lỗi thật.
+      - type: quiz
+        title: "Kiểm tra: hàm cơ bản"
+        minutes: 8
+        questions:
+          - q: "Ký hiệu $A$1 nghĩa là gì?"
+            options: ["Tham chiếu tương đối", "Tham chiếu tuyệt đối, khoá cả cột và hàng", "Ô chứa tiền", "Ô bị khoá chỉnh sửa"]
+            answer: 1
+            explain: "Dấu $ khoá cột hoặc hàng khi sao chép công thức."
+          - q: "Hàm nào cộng giá trị theo nhiều điều kiện?"
+            options: ["SUM", "SUMIF", "SUMIFS", "SUMPRODUCTS"]
+            answer: 2
+            explain: "SUMIFS nhận nhiều cặp vùng điều kiện và điều kiện."
+          - q: "Phím nào chuyển kiểu tham chiếu khi sửa công thức?"
+            options: ["F2", "F4", "F9", "F12"]
+            answer: 1
+            explain: "F4 xoay vòng giữa các kiểu tham chiếu."
+  - title: "Dữ liệu sạch và tra cứu"
+    lessons:
+      - type: article
+        title: "Làm sạch dữ liệu nhập tay"
+        minutes: 12
+        body: |
+          ## Các lỗi hay gặp
+          Dấu cách thừa, chữ hoa chữ thường lẫn lộn, số lưu dạng văn bản, ngày nhập sai định dạng, dòng trùng lặp.
+          ## Công cụ nên dùng
+          - `TRIM` bỏ dấu cách thừa, `PROPER` viết hoa chữ cái đầu mỗi từ.
+          - Text to Columns tách họ tên hoặc đổi số văn bản thành số.
+          - Remove Duplicates (Data) xoá dòng trùng, hãy sao lưu trước.
+          - Data Validation giới hạn giá trị được nhập, ví dụ danh sách thả xuống.
+          ## Nguyên tắc
+          Giữ một bảng dữ liệu thô nguyên vẹn, làm việc trên bản sao hoặc cột phụ. Mỗi hàng một bản ghi, mỗi cột một
+          thuộc tính, không gộp ô trong bảng dữ liệu.
+      - type: article
+        title: "Tra cứu bằng XLOOKUP"
+        minutes: 10
+        body: |
+          ## Cú pháp
+          ```
+          =XLOOKUP(giá_trị_tìm, vùng_tìm, vùng_trả_về, "Không có")
+          ```
+          Ví dụ lấy tên sản phẩm theo mã: `=XLOOKUP(A2, Bang!A:A, Bang!B:B, "Không có")`.
+          ## So với VLOOKUP
+          XLOOKUP tìm sang trái được, mặc định khớp chính xác và cho phép đặt giá trị khi không tìm thấy. VLOOKUP chỉ
+          tìm ở cột đầu và dễ sai khi chèn thêm cột. Nếu phiên bản Excel của bạn chưa có XLOOKUP, dùng INDEX kết hợp MATCH.
+      - type: quiz
+        title: "Kiểm tra: dữ liệu sạch"
+        minutes: 8
+        questions:
+          - q: "Hàm nào bỏ dấu cách thừa ở đầu và cuối chuỗi?"
+            options: ["CLEAN", "TRIM", "CUT", "SPACE"]
+            answer: 1
+            explain: "TRIM xoá dấu cách thừa."
+          - q: "Điều nào đúng về bảng dữ liệu để phân tích?"
+            options: ["Gộp ô cho đẹp", "Mỗi hàng một bản ghi, mỗi cột một thuộc tính", "Chèn dòng trống giữa các nhóm", "Viết tiêu đề trên hai hàng"]
+            answer: 1
+            explain: "Cấu trúc bảng phẳng giúp lọc, PivotTable hoạt động đúng."
+          - q: "Ưu điểm của XLOOKUP so với VLOOKUP là gì?"
+            options: ["Tìm được cả bên trái cột khoá", "Chạy chậm hơn", "Chỉ khớp gần đúng", "Không cần vùng tìm"]
+            answer: 0
+            explain: "XLOOKUP không phụ thuộc vị trí cột đầu như VLOOKUP."
+  - title: "PivotTable và báo cáo"
+    lessons:
+      - type: article
+        title: "PivotTable trong năm bước"
+        minutes: 12
+        body: |
+          ## Tạo PivotTable
+          1. Chọn một ô trong bảng dữ liệu, tốt nhất đã định dạng thành Table (Ctrl+T).
+          2. Insert, PivotTable, chọn nơi đặt.
+          3. Kéo trường văn bản vào Rows, trường số vào Values.
+          4. Kéo trường thời gian hoặc nhóm vào Columns nếu cần so sánh.
+          5. Thêm Slicer để lọc nhanh bằng nút bấm.
+          ## Lưu ý
+          PivotTable không tự cập nhật khi dữ liệu nguồn đổi, hãy nhấn Refresh. Nếu nguồn là Table, vùng dữ liệu tự mở rộng
+          khi bạn thêm dòng mới.
+      - type: article
+        title: "Chọn biểu đồ và trình bày báo cáo"
+        minutes: 10
+        body: |
+          ## Chọn biểu đồ theo câu hỏi
+          - So sánh các nhóm: biểu đồ cột.
+          - Xu hướng theo thời gian: biểu đồ đường.
+          - Tỷ lệ của tổng với ít phần: biểu đồ tròn hoặc cột chồng, tối đa khoảng năm phần.
+          ## Trình bày
+          Đặt tiêu đề nói rõ kết luận, ví dụ "Doanh thu tháng 3 tăng 12%" thay vì "Biểu đồ doanh thu". Bỏ đường lưới
+          thừa, dùng một màu nhấn cho điểm cần chú ý, ghi rõ đơn vị trên trục.
+      - type: quiz
+        title: "Kiểm tra: PivotTable và biểu đồ"
+        minutes: 8
+        questions:
+          - q: "Khi dữ liệu nguồn thay đổi, PivotTable cần thao tác nào?"
+            options: ["Tự cập nhật ngay", "Nhấn Refresh", "Tạo lại từ đầu", "Không cần gì"]
+            answer: 1
+            explain: "Cần Refresh để PivotTable đọc lại nguồn."
+          - q: "Loại biểu đồ nào hợp nhất để thể hiện xu hướng theo thời gian?"
+            options: ["Biểu đồ tròn", "Biểu đồ đường", "Biểu đồ vùng 3D", "Biểu đồ bong bóng"]
+            answer: 1
+            explain: "Đường nối các điểm thời gian cho thấy xu hướng rõ nhất."
+      - type: assignment
+        title: "Bài tập: báo cáo doanh thu quý"
+        minutes: 60
+        summary: "Làm sạch du-lieu-ban-hang.csv đính kèm, tạo PivotTable doanh thu theo tháng và khu vực, thêm biểu đồ và ba nhận xét. Nộp tệp .xlsx. Chi tiết trong tệp đề bài đính kèm."
+        description: |
+          Từ tệp du-lieu-ban-hang.csv đính kèm (500 dòng, có 15 dòng trùng, ngày nhập theo hai định dạng và khu vực
+          thừa dấu cách), hãy làm sạch dữ liệu, tạo PivotTable doanh thu theo tháng và theo khu vực, thêm một biểu đồ và
+          ba nhận xét ngắn.
+          Nộp tệp .xlsx gồm các sheet: Dữ liệu gốc, Dữ liệu sạch, Báo cáo.

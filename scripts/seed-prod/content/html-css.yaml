@@ -1,0 +1,221 @@
+# One course. Lesson types: article (rendered to PDF), quiz (single choice, answer = option index), assignment.
+key: html-css
+title: "HTML và CSS nền tảng"
+category: Lập trình Web
+instructor: minh-tuan
+price: 399000
+discounted: 299000
+certificate: true
+description: >-
+  Khoá học giúp bạn tự dựng một trang web tĩnh hoàn chỉnh từ đầu: viết HTML đúng ngữ nghĩa, định dạng bằng CSS,
+  bố cục với Flexbox và Grid, và làm giao diện co giãn theo kích thước màn hình.
+outcomes:
+  - Viết HTML đúng ngữ nghĩa cho trang nội dung và biểu mẫu
+  - Định dạng văn bản, màu sắc và khoảng cách bằng CSS
+  - Dàn trang bằng Flexbox và Grid
+  - Làm giao diện hiển thị tốt trên điện thoại và máy tính
+sections:
+  - title: "Cấu trúc trang với HTML"
+    lessons:
+      - type: article
+        title: "Một trang HTML gồm những gì"
+        minutes: 8
+        preview: true
+        body: |
+          ## Khung của một trang HTML
+          Mọi trang web đều bắt đầu từ một tệp HTML. Trình duyệt đọc tệp này và dựng nên những gì bạn nhìn thấy.
+          Một trang tối thiểu gồm bốn phần:
+          - `<!DOCTYPE html>` cho trình duyệt biết đây là HTML5.
+          - `<html lang="vi">` bao toàn bộ trang và khai báo ngôn ngữ.
+          - `<head>` chứa thông tin không hiển thị trực tiếp như tiêu đề tab, bộ mã hoá ký tự.
+          - `<body>` chứa nội dung người dùng nhìn thấy.
+          ```
+          <!DOCTYPE html>
+          <html lang="vi">
+            <head>
+              <meta charset="utf-8">
+              <title>Trang đầu tiên</title>
+            </head>
+            <body>
+              <h1>Xin chào</h1>
+              <p>Đây là đoạn văn đầu tiên.</p>
+            </body>
+          </html>
+          ```
+          ## Thẻ và thuộc tính
+          Phần lớn phần tử gồm thẻ mở, nội dung và thẻ đóng. Thuộc tính đặt trong thẻ mở, ví dụ `<a href="https://example.com">`.
+          Luôn khai báo `charset="utf-8"`, nếu không tiếng Việt có thể hiện lỗi font.
+      - type: article
+        title: "Thẻ ngữ nghĩa và cách chọn thẻ đúng"
+        minutes: 10
+        body: |
+          ## Vì sao cần ngữ nghĩa
+          Có thể dựng cả trang chỉ bằng `<div>`, nhưng trình duyệt, công cụ tìm kiếm và trình đọc màn hình sẽ không hiểu
+          đâu là tiêu đề, đâu là menu. Thẻ ngữ nghĩa giải quyết việc đó.
+          ## Các thẻ hay dùng
+          - `<header>`: phần đầu trang hoặc đầu một khối nội dung.
+          - `<nav>`: nhóm liên kết điều hướng chính.
+          - `<main>`: nội dung chính, mỗi trang chỉ có một.
+          - `<article>`: nội dung có thể đứng độc lập, như một bài viết.
+          - `<section>`: một nhóm nội dung theo chủ đề, thường có tiêu đề.
+          - `<footer>`: phần cuối trang.
+          ## Quy tắc tiêu đề
+          Mỗi trang có một `<h1>`. Các mục con dùng `<h2>`, `<h3>` theo thứ tự, không nhảy cấp chỉ để chữ to hay nhỏ;
+          kích thước chữ là việc của CSS.
+      - type: quiz
+        title: "Kiểm tra: cấu trúc HTML"
+        minutes: 8
+        questions:
+          - q: "Thẻ nào chứa nội dung hiển thị cho người dùng?"
+            options: ["<head>", "<body>", "<meta>", "<title>"]
+            answer: 1
+            explain: "Phần `<body>` chứa nội dung hiển thị; `<head>` chứa thông tin về trang."
+          - q: "Thuộc tính nào khai báo bộ mã hoá ký tự để tiếng Việt không bị lỗi font?"
+            options: ["lang", "charset", "href", "alt"]
+            answer: 1
+            explain: "`<meta charset=\"utf-8\">` khai báo bộ mã hoá UTF-8."
+          - q: "Một trang nên có bao nhiêu thẻ <h1>?"
+            options: ["Không giới hạn", "Đúng một", "Đúng hai", "Không dùng"]
+            answer: 1
+            explain: "Một `<h1>` mô tả chủ đề chính của trang, các mục con dùng h2, h3."
+          - q: "Thẻ nào phù hợp nhất cho nhóm liên kết điều hướng chính?"
+            options: ["<section>", "<div>", "<nav>", "<footer>"]
+            answer: 2
+            explain: "`<nav>` dành cho điều hướng chính và được trình đọc màn hình nhận biết."
+  - title: "Định dạng với CSS"
+    lessons:
+      - type: article
+        title: "Bộ chọn, thuộc tính và độ ưu tiên"
+        minutes: 10
+        body: |
+          ## Một quy tắc CSS
+          Mỗi quy tắc có bộ chọn và các khai báo:
+          ```
+          p {
+            color: #1f2937;
+            line-height: 1.6;
+          }
+          ```
+          ## Các bộ chọn thường gặp
+          - Theo thẻ: `p`, `h1`.
+          - Theo class: `.card` (dùng cho nhiều phần tử).
+          - Theo id: `#main` (chỉ một phần tử trong trang).
+          - Kết hợp: `.card p` chọn đoạn văn nằm trong `.card`.
+          ## Độ ưu tiên
+          Khi hai quy tắc xung đột, quy tắc cụ thể hơn thắng: id mạnh hơn class, class mạnh hơn thẻ. Nếu ngang nhau,
+          quy tắc viết sau thắng. Nên dùng class cho hầu hết trường hợp để dễ ghi đè và bảo trì.
+      - type: article
+        title: "Mô hình hộp: margin, border, padding"
+        minutes: 10
+        body: |
+          ## Mọi phần tử là một chiếc hộp
+          Từ trong ra ngoài, mỗi phần tử gồm: nội dung, `padding` (đệm bên trong), `border` (viền) và `margin`
+          (khoảng cách bên ngoài).
+          ## Tính kích thước
+          Mặc định, `width` chỉ tính phần nội dung, nên thêm padding và border làm hộp rộng hơn dự kiến. Hầu hết dự án
+          đặt lại như sau:
+          ```
+          *, *::before, *::after {
+            box-sizing: border-box;
+          }
+          ```
+          Với `border-box`, `width: 300px` là tổng chiều rộng gồm cả padding và border.
+          ## Lưu ý về margin
+          Margin dọc của hai khối liền nhau có thể gộp lại, lấy giá trị lớn hơn thay vì cộng dồn. Đó là hành vi bình thường,
+          không phải lỗi.
+      - type: quiz
+        title: "Kiểm tra: CSS cơ bản"
+        minutes: 8
+        questions:
+          - q: "Bộ chọn nào chọn mọi phần tử có class \"card\"?"
+            options: ["#card", ".card", "card", "*card"]
+            answer: 1
+            explain: "Dấu chấm đặt trước tên class."
+          - q: "Khoảng cách giữa viền của phần tử và nội dung bên trong gọi là gì?"
+            options: ["margin", "border", "padding", "outline"]
+            answer: 2
+            explain: "Padding là phần đệm giữa nội dung và viền."
+          - q: "Với box-sizing border-box và width 300px, 300px là chiều rộng của phần nào?"
+            options: ["Chỉ nội dung", "Nội dung cộng padding và border", "Chỉ margin", "Chỉ viền"]
+            answer: 1
+            explain: "border-box tính cả padding và border vào chiều rộng khai báo."
+          - q: "Hai quy tắc cùng độ cụ thể xung đột nhau thì quy tắc nào được áp dụng?"
+            options: ["Quy tắc viết trước", "Quy tắc viết sau", "Ngẫu nhiên", "Không quy tắc nào"]
+            answer: 1
+            explain: "Khi độ ưu tiên bằng nhau, quy tắc xuất hiện sau cùng thắng."
+  - title: "Bố cục và responsive"
+    lessons:
+      - type: article
+        title: "Flexbox: xếp phần tử theo một chiều"
+        minutes: 12
+        body: |
+          ## Bật Flexbox
+          Đặt `display: flex` cho phần tử cha, các con trực tiếp trở thành flex item.
+          ```
+          .toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+          }
+          ```
+          ## Các thuộc tính chính
+          - `flex-direction`: `row` (mặc định) hoặc `column`.
+          - `justify-content`: căn theo trục chính (đầu, giữa, cuối, giãn đều).
+          - `align-items`: căn theo trục phụ.
+          - `gap`: khoảng cách giữa các phần tử, gọn hơn dùng margin.
+          - `flex-wrap: wrap`: cho phép xuống dòng khi hết chỗ.
+          Flexbox hợp với thanh điều hướng, hàng nút, thẻ nhỏ. Khi cần lưới nhiều hàng và cột, dùng Grid.
+      - type: article
+        title: "Grid và thiết kế responsive"
+        minutes: 12
+        body: |
+          ## Lưới với CSS Grid
+          ```
+          .gallery {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+            gap: 16px;
+          }
+          ```
+          Đoạn trên tự tạo số cột phù hợp với chiều rộng, mỗi cột tối thiểu 220px.
+          ## Media query
+          Để đổi bố cục theo màn hình, dùng media query. Nên thiết kế cho điện thoại trước rồi mở rộng:
+          ```
+          .layout { display: block; }
+          @media (min-width: 768px) {
+            .layout { display: grid; grid-template-columns: 240px 1fr; }
+          }
+          ```
+          ## Thẻ viewport
+          Thêm `<meta name="viewport" content="width=device-width, initial-scale=1">` vào head. Thiếu thẻ này, điện thoại
+          sẽ hiển thị trang như màn hình máy tính thu nhỏ.
+      - type: quiz
+        title: "Kiểm tra: bố cục"
+        minutes: 8
+        questions:
+          - q: "Muốn xếp các nút thành một hàng và căn giữa theo chiều dọc, nên đặt gì cho phần tử cha?"
+            options: ["display: flex; align-items: center", "position: absolute", "float: left", "display: inline"]
+            answer: 0
+            explain: "Flexbox với align-items căn theo trục phụ."
+          - q: "Thuộc tính nào tạo khoảng cách giữa các flex item mà không cần margin?"
+            options: ["spacing", "gap", "padding-between", "space"]
+            answer: 1
+            explain: "`gap` áp dụng được cho cả Flexbox và Grid."
+          - q: "Cách tiếp cận mobile-first nghĩa là gì?"
+            options: ["Viết CSS cho điện thoại trước, dùng min-width để mở rộng", "Chỉ làm bản cho điện thoại", "Viết CSS cho máy tính trước rồi thu nhỏ", "Dùng ảnh nhỏ hơn"]
+            answer: 0
+            explain: "Bắt đầu từ bố cục đơn giản cho màn hình nhỏ, thêm quy tắc cho màn hình lớn bằng min-width."
+          - q: "Thiếu thẻ meta viewport thì điều gì xảy ra trên điện thoại?"
+            options: ["Trang không tải", "Trang hiển thị như màn hình lớn thu nhỏ", "Chữ đổi màu", "Mất ảnh"]
+            answer: 1
+            explain: "Trình duyệt di động dùng chiều rộng ảo lớn hơn nếu không có thẻ viewport."
+      - type: assignment
+        title: "Bài tập: trang giới thiệu cá nhân"
+        minutes: 60
+        summary: "Dựng trang giới thiệu cá nhân bằng HTML ngữ nghĩa và CSS, bố cục thẻ bằng Grid hoặc Flexbox, hiển thị tốt ở 375px và 1280px. Nộp ZIP gồm index.html và style.css. Chi tiết trong tệp đề bài đính kèm."
+        description: |
+          Dựng một trang giới thiệu cá nhân gồm: header có tên và menu, phần giới thiệu bản thân, danh sách ba dự án
+          hoặc sở thích dưới dạng thẻ, và footer có thông tin liên hệ.
+          Yêu cầu: dùng thẻ ngữ nghĩa (header, nav, main, section, footer); bố cục thẻ bằng Grid hoặc Flexbox; hiển thị
+          tốt ở chiều rộng 375px và 1280px; nộp tệp ZIP gồm index.html và style.css.

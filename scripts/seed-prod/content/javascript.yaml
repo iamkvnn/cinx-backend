@@ -1,0 +1,208 @@
+key: javascript
+title: "JavaScript hiện đại cho người mới bắt đầu"
+category: Lập trình Web
+instructor: minh-tuan
+price: 599000
+discounted: 449000
+certificate: true
+description: >-
+  Nắm nền tảng JavaScript hiện đại: biến, hàm, mảng, đối tượng, thao tác DOM và gọi API bằng fetch. Mỗi phần có ví dụ
+  ngắn và bài kiểm tra để bạn chắc kiến thức trước khi sang phần tiếp theo.
+outcomes:
+  - Hiểu biến, kiểu dữ liệu và phạm vi biến
+  - Viết hàm, dùng arrow function và các phương thức của mảng
+  - Thao tác DOM và xử lý sự kiện
+  - Gọi API bằng fetch và xử lý bất đồng bộ với async/await
+sections:
+  - title: "Ngôn ngữ cơ bản"
+    lessons:
+      - type: article
+        title: "Biến, kiểu dữ liệu và toán tử"
+        minutes: 10
+        preview: true
+        body: |
+          ## Khai báo biến
+          Dùng `const` cho giá trị không gán lại, `let` cho giá trị sẽ đổi. Tránh `var` vì phạm vi hoạt động dễ gây nhầm.
+          ```
+          const name = "Lan";
+          let score = 0;
+          score = score + 10;
+          ```
+          ## Các kiểu dữ liệu nguyên thuỷ
+          `string`, `number`, `boolean`, `null`, `undefined`. Dùng `typeof` để kiểm tra kiểu.
+          ## So sánh
+          Luôn dùng `===` và `!==` (so sánh chặt, không tự đổi kiểu). `0 == "0"` là true còn `0 === "0"` là false,
+          nên `===` tránh được nhiều lỗi khó thấy.
+          ## Chuỗi mẫu
+          ```
+          console.log(`${name} có ${score} điểm`);
+          ```
+      - type: article
+        title: "Hàm và arrow function"
+        minutes: 10
+        body: |
+          ## Khai báo hàm
+          ```
+          function add(a, b) {
+            return a + b;
+          }
+          const addArrow = (a, b) => a + b;
+          ```
+          Hàm không có `return` sẽ trả về `undefined`.
+          ## Tham số mặc định
+          ```
+          const greet = (name = "bạn") => `Xin chào ${name}`;
+          ```
+          ## Phạm vi biến
+          Biến khai báo bằng `let` và `const` chỉ tồn tại trong khối `{ }` chứa nó. Hàm bên trong đọc được biến của hàm
+          bên ngoài, đó là closure; ta dùng nó để giữ trạng thái riêng cho từng hàm.
+      - type: quiz
+        title: "Kiểm tra: nền tảng ngôn ngữ"
+        minutes: 8
+        questions:
+          - q: "Từ khoá nào dành cho biến không được gán lại?"
+            options: ["var", "let", "const", "static"]
+            answer: 2
+            explain: "`const` ngăn việc gán lại tên biến."
+          - q: "Kết quả của 0 === \"0\" là gì?"
+            options: ["true", "false", "undefined", "Lỗi"]
+            answer: 1
+            explain: "`===` so sánh cả kiểu nên số 0 khác chuỗi \"0\"."
+          - q: "Hàm không có câu lệnh return trả về giá trị nào?"
+            options: ["0", "null", "undefined", "\"\""]
+            answer: 2
+            explain: "Hàm không return tường minh sẽ trả về undefined."
+          - q: "Đâu là cách viết chuỗi mẫu đúng?"
+            options: ["'Xin chào ${name}'", "`Xin chào ${name}`", "\"Xin chào ${name}\"", "(Xin chào ${name})"]
+            answer: 1
+            explain: "Chuỗi mẫu dùng dấu huyền (backtick)."
+  - title: "Mảng và đối tượng"
+    lessons:
+      - type: article
+        title: "Mảng và các phương thức map, filter, reduce"
+        minutes: 12
+        body: |
+          ## Ba phương thức nên thuộc lòng
+          ```
+          const prices = [120, 80, 200];
+          const withTax = prices.map(p => p * 1.1);
+          const cheap = prices.filter(p => p < 150);
+          const total = prices.reduce((sum, p) => sum + p, 0);
+          ```
+          - `map` biến mỗi phần tử thành giá trị mới, trả mảng cùng độ dài.
+          - `filter` giữ lại phần tử thoả điều kiện.
+          - `reduce` gộp cả mảng thành một giá trị.
+          Cả ba đều không sửa mảng gốc, nên an toàn khi dùng với dữ liệu dùng chung.
+          ## Tìm phần tử
+          `find` trả phần tử đầu tiên khớp, `some` cho biết có phần tử nào khớp không, `includes` kiểm tra giá trị.
+      - type: article
+        title: "Đối tượng, destructuring và spread"
+        minutes: 10
+        body: |
+          ## Đối tượng
+          ```
+          const user = { name: "Lan", age: 24, city: "Huế" };
+          console.log(user.name, user["age"]);
+          ```
+          ## Destructuring
+          ```
+          const { name, city } = user;
+          const [first, second] = [10, 20];
+          ```
+          ## Spread: sao chép và gộp
+          ```
+          const updated = { ...user, age: 25 };
+          const merged = [...[1, 2], ...[3, 4]];
+          ```
+          Spread tạo bản sao nông (shallow): đối tượng lồng bên trong vẫn dùng chung tham chiếu. Cần sao chép sâu thì
+          dùng `structuredClone(user)`.
+      - type: quiz
+        title: "Kiểm tra: mảng và đối tượng"
+        minutes: 8
+        questions:
+          - q: "Phương thức nào trả về mảng mới cùng độ dài, mỗi phần tử đã biến đổi?"
+            options: ["filter", "map", "reduce", "find"]
+            answer: 1
+            explain: "map áp dụng hàm cho từng phần tử."
+          - q: "[1, 2, 3].reduce((s, n) => s + n, 0) trả về gì?"
+            options: ["[1, 2, 3]", "3", "6", "0"]
+            answer: 2
+            explain: "0 + 1 + 2 + 3 = 6."
+          - q: "const copy = { ...user, age: 25 } làm gì?"
+            options: ["Sửa trực tiếp user", "Tạo đối tượng mới, ghi đè age", "Xoá age", "Gây lỗi"]
+            answer: 1
+            explain: "Spread sao chép thuộc tính, thuộc tính đứng sau ghi đè thuộc tính đứng trước."
+          - q: "Sao chép sâu một đối tượng lồng nhau nên dùng gì?"
+            options: ["Spread", "Object.assign", "structuredClone", "JSON.length"]
+            answer: 2
+            explain: "structuredClone sao chép cả các tầng lồng bên trong."
+  - title: "DOM và bất đồng bộ"
+    lessons:
+      - type: article
+        title: "Thao tác DOM và sự kiện"
+        minutes: 12
+        body: |
+          ## Chọn phần tử
+          ```
+          const button = document.querySelector("#save");
+          const items = document.querySelectorAll(".item");
+          ```
+          ## Lắng nghe sự kiện
+          ```
+          button.addEventListener("click", () => {
+            button.textContent = "Đã lưu";
+          });
+          ```
+          ## Thay đổi nội dung
+          Dùng `textContent` để chèn văn bản thuần. Tránh `innerHTML` với dữ liệu người dùng nhập vì có nguy cơ XSS.
+          ## Uỷ quyền sự kiện
+          Với danh sách nhiều phần tử, gắn một trình lắng nghe lên phần tử cha và đọc `event.target`, thay vì gắn cho từng
+          phần tử con.
+      - type: article
+        title: "Gọi API với fetch và async/await"
+        minutes: 12
+        body: |
+          ## Gọi API
+          ```
+          async function loadUsers() {
+            const res = await fetch("https://api.example.com/users");
+            if (!res.ok) throw new Error(`Lỗi ${res.status}`);
+            return res.json();
+          }
+          ```
+          ## Xử lý lỗi
+          `fetch` chỉ báo lỗi khi mất mạng; mã 404 hay 500 vẫn trả về bình thường, nên phải kiểm tra `res.ok`.
+          ```
+          try {
+            const users = await loadUsers();
+          } catch (err) {
+            console.error(err.message);
+          }
+          ```
+          ## Chạy song song
+          Khi hai yêu cầu không phụ thuộc nhau, dùng `Promise.all([a(), b()])` để chờ cả hai cùng lúc thay vì đợi lần lượt.
+      - type: quiz
+        title: "Kiểm tra: DOM và fetch"
+        minutes: 8
+        questions:
+          - q: "Cách an toàn để chèn văn bản người dùng nhập vào trang là gì?"
+            options: ["innerHTML", "textContent", "outerHTML", "document.write"]
+            answer: 1
+            explain: "textContent không phân tích HTML nên tránh được XSS."
+          - q: "fetch trả về lỗi HTTP 404 thì Promise có bị reject không?"
+            options: ["Có", "Không, cần kiểm tra res.ok", "Chỉ khi dùng async", "Chỉ trên di động"]
+            answer: 1
+            explain: "fetch chỉ reject khi lỗi mạng; trạng thái 4xx/5xx vẫn resolve."
+          - q: "Muốn chờ hai yêu cầu độc lập cùng lúc, nên dùng gì?"
+            options: ["await lần lượt", "Promise.all", "setTimeout", "for...of"]
+            answer: 1
+            explain: "Promise.all chạy song song và chờ tất cả hoàn thành."
+      - type: assignment
+        title: "Bài tập: danh sách công việc"
+        minutes: 90
+        summary: "Xây ứng dụng danh sách công việc bằng JavaScript thuần: thêm, đánh dấu xong, xoá, lọc, lưu localStorage. Nộp ZIP gồm index.html, app.js, style.css. Chi tiết trong tệp đề bài đính kèm."
+        description: |
+          Xây dựng ứng dụng danh sách công việc bằng HTML và JavaScript thuần: thêm công việc, đánh dấu hoàn thành, xoá,
+          và lọc theo "tất cả / đang làm / đã xong". Dữ liệu lưu trong localStorage để tải lại trang không mất.
+          Yêu cầu: dùng uỷ quyền sự kiện cho danh sách; không dùng innerHTML với nội dung người dùng nhập;
+          nộp tệp ZIP gồm index.html, app.js và style.css.

@@ -1,0 +1,113 @@
+key: work-email
+title: "Viết email công việc chuyên nghiệp"
+category: Kỹ năng làm việc
+instructor: thu-ha
+price: 299000
+discounted: null
+certificate: true
+description: >-
+  Viết email rõ ý, đúng giọng và được hồi đáp: cấu trúc một email tốt, cách đặt tiêu đề, xin việc, nhờ giúp đỡ, từ chối
+  khéo và xử lý tình huống khó trong công việc hằng ngày.
+outcomes:
+  - Viết email ngắn gọn, mỗi email chỉ một mục tiêu rõ ràng
+  - Đặt tiêu đề và mở đầu giúp người nhận hiểu ngay việc cần làm
+  - Điều chỉnh giọng điệu theo người nhận và tình huống
+  - Từ chối, nhắc việc và phản hồi góp ý mà không làm mất lòng
+sections:
+  - title: "Nền tảng của một email tốt"
+    lessons:
+      - type: article
+        title: "Cấu trúc bốn phần và quy tắc một mục tiêu"
+        minutes: 8
+        preview: true
+        body: |
+          ## Bốn phần
+          1. Tiêu đề: nói đúng nội dung và hành động cần làm.
+          2. Mở đầu: một câu nêu lý do viết thư.
+          3. Nội dung: thông tin cần thiết, chia đoạn ngắn hoặc gạch đầu dòng.
+          4. Kết: nêu rõ việc người nhận cần làm và hạn chót.
+          ## Một email, một mục tiêu
+          Nếu cần hỏi ba việc không liên quan, viết ba email. Người nhận dễ trả lời, và bạn dễ tìm lại sau này.
+          ## Ví dụ kết thư tốt
+          "Anh/chị vui lòng xác nhận lịch họp trước 17h thứ Năm (19/3) để em gửi lời mời cho cả nhóm."
+          Câu này có việc cần làm, người làm và hạn chót.
+      - type: article
+        title: "Đặt tiêu đề và viết câu mở đầu"
+        minutes: 8
+        body: |
+          ## Tiêu đề
+          Tiêu đề tốt cho người nhận biết nên mở ngay hay đọc sau. So sánh:
+          - Chưa tốt: "Hỏi chút", "Tài liệu".
+          - Tốt: "Cần xác nhận ngân sách quý 2 trước thứ Sáu" hoặc "Báo cáo doanh thu tháng 3 (để tham khảo)".
+          Gắn nhãn như "Cần xử lý", "Để biết", "Khẩn" giúp người nhận sắp xếp ưu tiên.
+          ## Câu mở đầu
+          Đi thẳng vào lý do: "Em viết để nhờ anh duyệt bản đề xuất đính kèm." Với người chưa quen, thêm một câu giới thiệu
+          ngắn về bạn và bối cảnh trước khi nêu đề nghị.
+      - type: quiz
+        title: "Kiểm tra: nền tảng"
+        minutes: 6
+        questions:
+          - q: "Tiêu đề email nào tốt nhất?"
+            options: ["Hỏi chút ạ", "Cần xác nhận ngân sách quý 2 trước thứ Sáu", "Quan trọng!!!", "Re: Re: Fwd: tài liệu"]
+            answer: 1
+            explain: "Tiêu đề cụ thể, có hành động và hạn chót."
+          - q: "Một email nên có bao nhiêu mục tiêu chính?"
+            options: ["Càng nhiều càng tốt", "Một", "Đúng ba", "Tuỳ ý"]
+            answer: 1
+            explain: "Một mục tiêu giúp người nhận dễ hồi đáp."
+          - q: "Phần kết email tốt nên có gì?"
+            options: ["Lời xin lỗi dài", "Việc cần làm và hạn chót", "Chữ ký lớn", "Câu hỏi tu từ"]
+            answer: 1
+            explain: "Nêu rõ hành động và thời hạn."
+  - title: "Giọng điệu và tình huống khó"
+    lessons:
+      - type: article
+        title: "Chọn giọng điệu theo người nhận"
+        minutes: 10
+        body: |
+          ## Ba câu hỏi trước khi viết
+          Người nhận là ai so với bạn? Họ biết gì về việc này? Bạn muốn họ cảm thấy và làm gì sau khi đọc?
+          ## Mức độ trang trọng
+          - Cấp trên hoặc khách hàng: xưng hô lịch sự, câu đủ thành phần, hạn chế viết tắt.
+          - Đồng nghiệp thân: ngắn gọn, thân thiện nhưng vẫn rõ ý.
+          - Đối tác lần đầu: trang trọng và nêu rõ bối cảnh.
+          ## Những điều nên tránh
+          Dùng toàn chữ in hoa, nhiều dấu chấm than, hoặc câu mang ý trách móc. Cảm xúc khó thể hiện bằng chữ, nên viết
+          trung tính. Khi đang bực, hãy để nháp một lúc rồi đọc lại trước khi gửi.
+      - type: article
+        title: "Từ chối, nhắc việc và phản hồi góp ý"
+        minutes: 12
+        body: |
+          ## Từ chối khéo
+          Cấu trúc: cảm ơn, nêu lý do ngắn gọn, đề xuất phương án thay thế nếu có.
+          Ví dụ: "Cảm ơn anh đã nghĩ đến em. Tuần này em đang chốt báo cáo quý nên chưa thể nhận thêm việc. Nếu hạn có thể
+          dời sang thứ Hai tuần sau, em sẵn sàng hỗ trợ."
+          ## Nhắc việc
+          Nhắc lần đầu nhẹ nhàng, nhắc lại thông tin chính để người nhận không phải lục thư cũ: "Em nhắc lại việc duyệt bản
+          đề xuất (đính kèm) hạn hôm nay."
+          ## Phản hồi góp ý
+          Nêu điểm đã tốt, rồi góp ý cụ thể về sản phẩm, không nhận xét về con người. Đưa ví dụ và đề xuất cách sửa.
+      - type: quiz
+        title: "Kiểm tra: tình huống khó"
+        minutes: 6
+        questions:
+          - q: "Cấu trúc nào hợp lý để từ chối một yêu cầu?"
+            options: ["Từ chối thẳng, không lý do", "Cảm ơn, nêu lý do ngắn, đề xuất thay thế", "Im lặng", "Xin lỗi nhiều lần"]
+            answer: 1
+            explain: "Cấu trúc này giữ quan hệ và vẫn rõ ràng."
+          - q: "Khi đang bực bội vì một email, bạn nên làm gì trước khi trả lời?"
+            options: ["Trả lời ngay cho rõ ý", "Để nháp, đọc lại sau rồi mới gửi", "Gửi cho cả phòng", "Dùng chữ in hoa"]
+            answer: 1
+            explain: "Cho mình thời gian giúp giọng điệu trung tính hơn."
+          - q: "Khi góp ý, nên tập trung vào điều gì?"
+            options: ["Tính cách người làm", "Sản phẩm, kèm ví dụ cụ thể", "Lỗi cũ", "Người khác làm tốt hơn"]
+            answer: 1
+            explain: "Góp ý cụ thể về sản phẩm dễ được chấp nhận hơn."
+      - type: assignment
+        title: "Bài tập: viết lại ba email"
+        minutes: 45
+        summary: "Viết lại ba email chưa tốt (nhờ số liệu, từ chối nhận thêm việc, nhắc khách thanh toán) theo cấu trúc bốn phần, kèm giải thích. Nộp một tệp văn bản. Chi tiết trong tệp đề bài đính kèm."
+        description: |
+          Viết lại ba email "chưa tốt" sau cho đúng cấu trúc bốn phần: (1) email nhờ đồng nghiệp gửi số liệu nhưng không
+          nêu hạn chót; (2) email từ chối nhận thêm việc từ trưởng nhóm; (3) email nhắc khách hàng thanh toán chậm.
+          Mỗi email gồm tiêu đề và nội dung; thêm hai dòng giải thích bạn đã sửa điều gì và vì sao. Nộp một tệp văn bản.
