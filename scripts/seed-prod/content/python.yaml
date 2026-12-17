@@ -1,0 +1,218 @@
+key: python
+title: "Lập trình Python cơ bản"
+category: Dữ liệu và AI
+instructor: minh-tuan
+price: 449000
+discounted: 349000
+certificate: true
+description: >-
+  Khoá nhập môn cho người chưa từng lập trình: cú pháp Python, điều kiện và vòng lặp, hàm, danh sách và từ điển, đọc ghi
+  tệp. Cuối khoá bạn tự viết được một chương trình nhỏ giải quyết việc thực tế.
+outcomes:
+  - Viết và chạy chương trình Python đầu tiên
+  - Dùng điều kiện, vòng lặp và hàm để tổ chức mã
+  - Làm việc với danh sách, từ điển và chuỗi
+  - Đọc và ghi tệp văn bản, CSV
+sections:
+  - title: "Làm quen với Python"
+    lessons:
+      - type: video
+        title: "Video: cài đặt Python và chương trình đầu tiên"
+        minutes: 2
+        preview: true
+        video: python-cai-dat
+      - type: video
+        title: "Video: biến, kiểu dữ liệu và điều kiện"
+        minutes: 10
+        video: python-bien-kieu
+      - type: article
+        title: "Cài đặt và chương trình đầu tiên"
+        minutes: 8
+        preview: true
+        body: |
+          ## Cài đặt
+          Tải Python 3 từ trang chủ python.org và tick "Add Python to PATH" khi cài trên Windows. Kiểm tra bằng lệnh
+          `python --version` trong cửa sổ dòng lệnh.
+          ## Chương trình đầu tiên
+          Tạo tệp `hello.py`:
+          ```
+          name = input("Tên bạn là gì? ")
+          print(f"Xin chào, {name}!")
+          ```
+          Chạy bằng lệnh `python hello.py`.
+          ## Thụt lề là cú pháp
+          Python dùng thụt lề (thường 4 dấu cách) để chia khối mã, thay cho dấu ngoặc nhọn. Trộn dấu cách và tab trong một
+          tệp sẽ gây lỗi `IndentationError`.
+      - type: article
+        title: "Biến, kiểu dữ liệu và phép toán"
+        minutes: 10
+        body: |
+          ## Kiểu dữ liệu cơ bản
+          `int`, `float`, `str`, `bool`. Python tự suy ra kiểu từ giá trị.
+          ```
+          age = 20
+          price = 19.5
+          title = "Python"
+          is_ready = True
+          ```
+          ## Phép toán
+          `+ - * /` cho kết quả thực; `//` chia lấy phần nguyên; `%` chia lấy dư; `**` luỹ thừa. Ví dụ `7 // 2` là 3 và
+          `7 % 2` là 1.
+          ## Chuyển kiểu
+          Hàm `input()` luôn trả về chuỗi. Muốn cộng số phải đổi: `n = int(input("Nhập số: "))`.
+      - type: quiz
+        title: "Kiểm tra: những điều đầu tiên"
+        minutes: 8
+        questions:
+          - q: "Python dùng gì để chia khối mã?"
+            options: ["Dấu ngoặc nhọn", "Thụt lề", "Từ khoá end", "Dấu chấm phẩy"]
+            answer: 1
+            explain: "Thụt lề quyết định khối mã trong Python."
+          - q: "Kết quả của 7 // 2 là gì?"
+            options: ["3.5", "3", "4", "1"]
+            answer: 1
+            explain: "`//` là chia lấy phần nguyên."
+          - q: "Hàm input() trả về kiểu dữ liệu nào?"
+            options: ["int", "float", "str", "bool"]
+            answer: 2
+            explain: "input luôn trả về chuỗi, cần int() hoặc float() nếu muốn tính toán."
+  - title: "Điều khiển luồng và hàm"
+    lessons:
+      - type: article
+        title: "Điều kiện và vòng lặp"
+        minutes: 12
+        body: |
+          ## if, elif, else
+          ```
+          score = 7.5
+          if score >= 8:
+              rank = "Giỏi"
+          elif score >= 6.5:
+              rank = "Khá"
+          else:
+              rank = "Trung bình"
+          ```
+          ## Vòng lặp for
+          ```
+          for i in range(1, 6):
+              print(i)
+          ```
+          `range(1, 6)` sinh các số 1 đến 5; điểm cuối không được tính.
+          ## Vòng lặp while
+          ```
+          total = 0
+          while total < 100:
+              total += 15
+          ```
+          Cẩn thận điều kiện dừng, vòng lặp không bao giờ kết thúc sẽ treo chương trình. Dùng `break` để thoát
+          sớm và `continue` để bỏ qua lượt hiện tại.
+      - type: article
+        title: "Viết hàm"
+        minutes: 10
+        body: |
+          ## Khai báo
+          ```
+          def average(numbers):
+              if not numbers:
+                  return 0
+              return sum(numbers) / len(numbers)
+          ```
+          ## Vì sao dùng hàm
+          Hàm giúp tránh lặp lại mã, đặt tên cho một việc, và kiểm tra riêng từng phần. Mỗi hàm nên làm một việc.
+          ## Tham số mặc định và từ khoá
+          ```
+          def greet(name, greeting="Xin chào"):
+              return f"{greeting}, {name}!"
+          greet("Lan", greeting="Chào")
+          ```
+          Tránh đặt danh sách rỗng làm giá trị mặc định (`def f(x=[])`): danh sách đó được dùng chung giữa các lần gọi.
+      - type: quiz
+        title: "Kiểm tra: luồng và hàm"
+        minutes: 8
+        questions:
+          - q: "range(1, 6) sinh ra những số nào?"
+            options: ["1 đến 6", "1 đến 5", "0 đến 5", "2 đến 6"]
+            answer: 1
+            explain: "Điểm cuối của range không được tính."
+          - q: "Từ khoá nào bỏ qua lượt lặp hiện tại và sang lượt kế tiếp?"
+            options: ["break", "pass", "continue", "skip"]
+            answer: 2
+            explain: "continue chuyển ngay sang lượt lặp tiếp theo."
+          - q: "Vì sao không nên dùng def f(x=[]) ?"
+            options: ["Cú pháp sai", "Danh sách mặc định được dùng chung giữa các lần gọi", "Chạy chậm", "Không có lý do"]
+            answer: 1
+            explain: "Giá trị mặc định chỉ được tạo một lần khi định nghĩa hàm."
+      # needs the lab runner (the worker): the loader adds it only with --with-lab
+      - type: lab
+        title: "Thực hành: tổng và số lớn nhất"
+        minutes: 20
+        template: code-python-sum-max
+  - title: "Dữ liệu và tệp"
+    lessons:
+      - type: article
+        title: "Danh sách, từ điển và chuỗi"
+        minutes: 12
+        body: |
+          ## Danh sách
+          ```
+          fruits = ["cam", "xoài"]
+          fruits.append("ổi")
+          print(fruits[0], len(fruits))
+          squares = [n * n for n in range(5)]
+          ```
+          ## Từ điển
+          ```
+          student = {"name": "Lan", "score": 9}
+          student["score"] += 0.5
+          for key, value in student.items():
+              print(key, value)
+          ```
+          Dùng `student.get("age", 0)` để tránh lỗi `KeyError` khi khoá không tồn tại.
+          ## Chuỗi
+          `strip()`, `split(",")`, `upper()`, `replace("a", "b")`. Chuỗi không thể sửa tại chỗ, mỗi phương thức trả về
+          chuỗi mới.
+      - type: article
+        title: "Đọc và ghi tệp"
+        minutes: 10
+        body: |
+          ## Đọc và ghi
+          ```
+          with open("notes.txt", "w", encoding="utf-8") as f:
+              f.write("Dòng đầu\n")
+          with open("notes.txt", encoding="utf-8") as f:
+              for line in f:
+                  print(line.strip())
+          ```
+          Luôn khai báo `encoding="utf-8"` để tiếng Việt không lỗi. Câu lệnh `with` tự đóng tệp kể cả khi có lỗi.
+          ## Tệp CSV
+          ```
+          import csv
+          with open("scores.csv", newline="", encoding="utf-8") as f:
+              for row in csv.DictReader(f):
+                  print(row["name"], row["score"])
+          ```
+      - type: quiz
+        title: "Kiểm tra: dữ liệu và tệp"
+        minutes: 8
+        questions:
+          - q: "Cách an toàn để đọc giá trị từ điển khi khoá có thể không tồn tại là gì?"
+            options: ["d[key]", "d.get(key, mặc_định)", "d.find(key)", "d.read(key)"]
+            answer: 1
+            explain: "get trả về giá trị mặc định thay vì gây KeyError."
+          - q: "Vì sao nên dùng câu lệnh with khi mở tệp?"
+            options: ["Chạy nhanh hơn", "Tự đóng tệp kể cả khi lỗi", "Mã hoá tệp", "Bắt buộc"]
+            answer: 1
+            explain: "with đảm bảo tệp được đóng."
+          - q: "[n * n for n in range(4)] cho kết quả nào?"
+            options: ["[0, 1, 4, 9]", "[1, 4, 9, 16]", "[0, 2, 4, 6]", "[1, 2, 3, 4]"]
+            answer: 0
+            explain: "n chạy từ 0 đến 3, bình phương lần lượt là 0, 1, 4, 9."
+      - type: assignment
+        title: "Bài tập: thống kê điểm lớp học"
+        minutes: 60
+        summary: "Viết chương trình đọc scores.csv đính kèm, tính điểm trung bình, người cao điểm nhất, số học sinh theo mức, ghi ra report.txt. Nộp main.py. Chi tiết trong tệp đề bài đính kèm."
+        description: |
+          Viết chương trình đọc tệp scores.csv đính kèm (cột name, score), tính điểm trung bình, người cao điểm nhất, và số học sinh
+          ở từng mức Giỏi/Khá/Trung bình, rồi ghi kết quả ra tệp report.txt.
+          Yêu cầu: tách việc đọc, tính và ghi thành các hàm riêng; xử lý dòng thiếu điểm mà không làm chương trình dừng;
+          nộp tệp main.py.

@@ -1,0 +1,142 @@
+key: sql
+title: "SQL căn bản cho người đi làm"
+category: Dữ liệu và AI
+instructor: minh-tuan
+price: 499000
+discounted: null
+certificate: true
+description: >-
+  Truy vấn dữ liệu bằng SQL từ đầu: SELECT, lọc, sắp xếp, JOIN, gom nhóm và truy vấn con, qua các ví dụ báo cáo bán hàng
+  quen thuộc trong công việc.
+outcomes:
+  - Viết truy vấn SELECT có điều kiện và sắp xếp
+  - Kết hợp nhiều bảng bằng JOIN
+  - Tổng hợp dữ liệu với GROUP BY và HAVING
+  - Đọc hiểu và viết truy vấn con, CTE đơn giản
+sections:
+  - title: "Truy vấn một bảng"
+    lessons:
+      - type: article
+        title: "SELECT, WHERE và ORDER BY"
+        minutes: 10
+        preview: true
+        body: |
+          ## Bảng ví dụ
+          Cả khoá dùng ba bảng: `customers(id, name, city)`, `orders(id, customer_id, total, created_at)` và
+          `order_items(order_id, product, quantity, price)`.
+          ## Truy vấn đầu tiên
+          ```
+          SELECT name, city
+          FROM customers
+          WHERE city = 'Huế'
+          ORDER BY name;
+          ```
+          ## Thứ tự viết và thứ tự chạy
+          Ta viết SELECT trước nhưng cơ sở dữ liệu xử lý FROM, rồi WHERE, rồi SELECT, rồi ORDER BY. Vì vậy, bí danh đặt trong
+          SELECT dùng được ở ORDER BY nhưng không dùng được ở WHERE.
+          ## Điều kiện thường gặp
+          `=`, `<>`, `>`, `BETWEEN a AND b`, `IN ('A','B')`, `LIKE 'Ng%'`, `IS NULL`. So sánh với NULL phải dùng
+          `IS NULL`, vì `= NULL` không bao giờ đúng.
+      - type: article
+        title: "Hàm tổng hợp và NULL"
+        minutes: 10
+        body: |
+          ## Các hàm tổng hợp
+          `COUNT`, `SUM`, `AVG`, `MIN`, `MAX`.
+          ```
+          SELECT COUNT(*) AS so_don, SUM(total) AS doanh_thu
+          FROM orders
+          WHERE created_at >= '2026-01-01';
+          ```
+          ## NULL khác 0
+          `COUNT(*)` đếm mọi dòng, còn `COUNT(cot)` bỏ qua dòng có cột đó là NULL. `AVG` cũng bỏ qua NULL.
+          Dùng `COALESCE(cot, 0)` để thay NULL bằng giá trị mặc định khi cần.
+          ## Loại trùng
+          `SELECT DISTINCT city FROM customers;` trả về mỗi thành phố một lần.
+      - type: quiz
+        title: "Kiểm tra: truy vấn cơ bản"
+        minutes: 8
+        questions:
+          - q: "Cách đúng để tìm dòng có cột phone chưa có giá trị là gì?"
+            options: ["phone = NULL", "phone IS NULL", "phone == NULL", "phone = ''"]
+            answer: 1
+            explain: "NULL chỉ so sánh được bằng IS NULL hoặc IS NOT NULL."
+          - q: "COUNT(*) và COUNT(phone) khác nhau thế nào?"
+            options: ["Không khác", "COUNT(phone) bỏ qua dòng có phone là NULL", "COUNT(*) bỏ qua NULL", "COUNT(phone) đếm cả bảng"]
+            answer: 1
+            explain: "COUNT(cột) chỉ đếm giá trị khác NULL."
+          - q: "Mệnh đề nào dùng để sắp xếp kết quả?"
+            options: ["GROUP BY", "ORDER BY", "SORT BY", "ARRANGE"]
+            answer: 1
+            explain: "ORDER BY sắp xếp, mặc định tăng dần (ASC)."
+          - q: "LIKE 'Ng%' khớp giá trị nào?"
+            options: ["An Nguyen", "Nguyen An", "Hang", "ngoc"]
+            answer: 1
+            explain: "'Ng%' khớp chuỗi bắt đầu bằng Ng; so sánh hoa thường phụ thuộc collation."
+  - title: "Kết hợp và tổng hợp dữ liệu"
+    lessons:
+      - type: article
+        title: "INNER JOIN và LEFT JOIN"
+        minutes: 12
+        body: |
+          ## Nối bảng
+          ```
+          SELECT c.name, o.total
+          FROM customers c
+          JOIN orders o ON o.customer_id = c.id;
+          ```
+          `JOIN` (INNER JOIN) chỉ giữ cặp dòng khớp điều kiện. Khách chưa có đơn sẽ không xuất hiện.
+          ## LEFT JOIN giữ bảng bên trái
+          ```
+          SELECT c.name, COUNT(o.id) AS so_don
+          FROM customers c
+          LEFT JOIN orders o ON o.customer_id = c.id
+          GROUP BY c.id, c.name;
+          ```
+          Khách chưa mua vẫn xuất hiện với `so_don = 0`. Lưu ý đếm theo `o.id`, không phải `COUNT(*)`, nếu không khách
+          chưa mua vẫn được tính một dòng.
+          ## Lỗi hay gặp
+          Quên điều kiện ON sẽ tạo tích Descartes: mỗi dòng bảng này ghép với mọi dòng bảng kia.
+      - type: article
+        title: "GROUP BY và HAVING"
+        minutes: 10
+        body: |
+          ## Gom nhóm
+          ```
+          SELECT customer_id, SUM(total) AS tong_mua
+          FROM orders
+          GROUP BY customer_id
+          HAVING SUM(total) > 5000000
+          ORDER BY tong_mua DESC;
+          ```
+          ## WHERE và HAVING
+          `WHERE` lọc dòng trước khi gom nhóm; `HAVING` lọc nhóm sau khi gom. Điều kiện trên hàm tổng hợp như `SUM`
+          phải đặt ở HAVING.
+          ## Quy tắc cột trong SELECT
+          Mọi cột trong SELECT hoặc nằm trong GROUP BY, hoặc nằm trong một hàm tổng hợp. Cột nào vi phạm sẽ gây lỗi
+          hoặc kết quả không xác định.
+      - type: quiz
+        title: "Kiểm tra: JOIN và gom nhóm"
+        minutes: 8
+        questions:
+          - q: "Muốn liệt kê cả khách chưa có đơn hàng nào, nên dùng gì?"
+            options: ["INNER JOIN", "LEFT JOIN từ customers sang orders", "CROSS JOIN", "UNION"]
+            answer: 1
+            explain: "LEFT JOIN giữ mọi dòng bảng bên trái, kể cả khi không có dòng khớp."
+          - q: "Điều kiện SUM(total) > 1000000 nên đặt ở đâu?"
+            options: ["WHERE", "HAVING", "ON", "ORDER BY"]
+            answer: 1
+            explain: "Điều kiện trên kết quả tổng hợp đặt ở HAVING."
+          - q: "Quên điều kiện ON trong JOIN thường gây ra điều gì?"
+            options: ["Không có gì", "Tích Descartes, số dòng tăng rất lớn", "Mất dòng", "Lỗi cú pháp luôn"]
+            answer: 1
+            explain: "Mỗi dòng bảng trái ghép với mọi dòng bảng phải."
+      - type: assignment
+        title: "Bài tập: báo cáo bán hàng"
+        minutes: 60
+        summary: "Chạy tệp cua-hang.sql đính kèm rồi viết bốn truy vấn báo cáo bán hàng, mỗi truy vấn có chú thích. Nộp một tệp .sql. Chi tiết trong tệp đề bài đính kèm."
+        description: |
+          Chạy tệp cua-hang.sql đính kèm để tạo ba bảng customers, orders, order_items cùng dữ liệu mẫu, rồi viết các truy vấn sau và nộp tệp .sql có chú thích:
+          (1) top 5 khách có tổng mua cao nhất; (2) doanh thu theo tháng của năm 2026; (3) danh sách khách chưa mua lần nào;
+          (4) sản phẩm bán nhiều nhất theo số lượng ở mỗi thành phố.
+          Mỗi truy vấn kèm một dòng giải thích vì sao chọn JOIN và điều kiện như vậy.

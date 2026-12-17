@@ -27,6 +27,8 @@ FREE_PLAN_ENTITLEMENTS = [
     ("assistant.course-checks", "QUOTA", None, 2, "REQUEST", "CALENDAR_MONTH"),
     ("assistant.qna-drafts", "QUOTA", None, 10, "REQUEST", "CALENDAR_MONTH"),
     ("assistant.grading-suggestions", "QUOTA", None, 0, "REQUEST", "CALENDAR_MONTH"),
+    ("learning.lab.runs", "QUOTA", None, 300, "REQUEST", "CALENDAR_MONTH"),
+    ("learning.lab.environment-minutes", "QUOTA", None, 120, "MINUTE", "CALENDAR_MONTH"),
 ]
 CENT = Decimal("0.01")
 

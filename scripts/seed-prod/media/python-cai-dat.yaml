@@ -1,0 +1,31 @@
+key: python-cai-dat
+title: "Cài đặt Python và chương trình đầu tiên"
+slides:
+  - heading: "Cài đặt Python"
+    bullets: ["Tải Python 3 từ python.org", "Tick Add Python to PATH khi cài trên Windows", "Kiểm tra: python --version"]
+    narration:
+      - "Chào mừng bạn đến với bài học đầu tiên của khoá Python cơ bản."
+      - "Hôm nay chúng ta cài đặt Python và chạy chương trình đầu tiên."
+      - "Trước hết, hãy mở trình duyệt và vào trang python.org, rồi tải phiên bản Python 3 mới nhất cho hệ điều hành của bạn."
+      - "Khi chạy bộ cài trên Windows, nhớ tick vào ô thêm Python vào biến môi trường PATH."
+      - "Chỉ một ô tick này giúp bạn tránh được nhiều rắc rối về sau."
+  - heading: "Kiểm tra bản cài"
+    bullets: ["Mở cửa sổ dòng lệnh", "Gõ: python --version", "Thấy số phiên bản là xong"]
+    narration:
+      - "Khi cài xong, hãy mở một cửa sổ dòng lệnh."
+      - "Gõ python, cách một dấu cách, hai dấu gạch ngang, chữ version, rồi nhấn Enter."
+      - "Nếu màn hình in ra số phiên bản, ví dụ Python ba chấm mười hai, nghĩa là bạn đã cài thành công."
+  - heading: "Chương trình đầu tiên"
+    bullets: ["Tạo tệp hello.py", "print(\"Xin chào, thế giới!\")", "Chạy: python hello.py"]
+    narration:
+      - "Bây giờ hãy tạo một tệp mới tên là hello chấm py."
+      - "Trong tệp, viết đúng một dòng lệnh print, mở ngoặc, một chuỗi Xin chào thế giới đặt trong dấu nháy, rồi đóng ngoặc."
+      - "Lưu tệp lại và chạy bằng lệnh python hello chấm py."
+      - "Dòng chữ Xin chào thế giới xuất hiện trên màn hình. Chúc mừng bạn, đó là chương trình Python đầu tiên."
+  - heading: "Thụt lề là cú pháp"
+    bullets: ["Python dùng thụt lề để chia khối mã", "Thường 4 dấu cách", "Đừng trộn dấu cách và tab"]
+    narration:
+      - "Một điều cần nhớ ngay từ đầu: Python dùng thụt lề để chia các khối mã, thay cho dấu ngoặc nhọn."
+      - "Thông thường ta thụt vào bốn dấu cách."
+      - "Nếu trộn lẫn dấu cách và dấu tab trong cùng một tệp, Python sẽ báo lỗi thụt lề."
+      - "Hẹn gặp bạn ở bài tiếp theo, nơi ta học về biến và kiểu dữ liệu."

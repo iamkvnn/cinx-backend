@@ -1,0 +1,50 @@
+key: python-lab
+title: "Thực hành Python: bài tập chấm tự động"
+category: Dữ liệu và AI
+instructor: minh-tuan
+price: 249000
+discounted: 199000
+certificate: false
+description: >-
+  Khoá thực hành ngắn cho người vừa học xong cú pháp Python: đọc đề, viết lời giải ngay trên trình duyệt, chạy thử với
+  các test mẫu và nộp để được chấm tự động theo test ẩn. Mỗi bài có gợi ý khi bạn bí.
+outcomes:
+  - Đọc dữ liệu từ đầu vào chuẩn và in kết quả đúng định dạng
+  - Dùng sum, max và vòng lặp để giải một bài tập nhỏ
+  - Chạy thử và nộp bài trên trình soạn mã của Cinx
+sections:
+  - title: "Bài thực hành đầu tay"
+    lessons:
+      - type: article
+        title: "Cách làm một bài thực hành"
+        minutes: 5
+        preview: true
+        body: |
+          ## Quy trình
+          Mỗi bài thực hành có đề bài, vài test mẫu và nhiều test ẩn. Bạn viết lời giải, bấm chạy thử để xem kết quả với
+          test mẫu, rồi nộp để được chấm với cả test ẩn.
+          ## Đầu vào và đầu ra
+          Chương trình đọc từ đầu vào chuẩn bằng `input()` và in kết quả bằng `print()`. Dòng in ra phải khớp đề bài từng ký
+          tự, kể cả dấu cách giữa các số.
+          ```
+          n = int(input())
+          numbers = list(map(int, input().split()))
+          ```
+          ## Khi bí
+          Dùng phần gợi ý của bài, hoặc hỏi CozX khi bài có bật trợ giảng.
+      - type: lab
+        title: "Thực hành: tổng và số lớn nhất"
+        minutes: 20
+        template: code-python-sum-max
+      - type: quiz
+        title: "Kiểm tra: đọc và in dữ liệu"
+        minutes: 5
+        questions:
+          - q: "Hàm nào đọc một dòng từ đầu vào chuẩn trong Python?"
+            options: ["print()", "input()", "read()", "scan()"]
+            answer: 1
+            explain: "input() trả về dòng người dùng nhập, dưới dạng chuỗi."
+          - q: "Với dòng nhập \"1 2 3\", biểu thức nào cho danh sách số nguyên [1, 2, 3]?"
+            options: ["int(input())", "input().split()", "list(map(int, input().split()))", "sum(input())"]
+            answer: 2
+            explain: "split() tách chuỗi theo dấu cách, map(int, ...) đổi từng phần tử sang số nguyên."
