@@ -121,7 +121,9 @@ public class StripeBillingProvider implements BillingProvider {
     @Override
     public ProviderSubscription changeSubscription(ChangeCommand command) {
         // Without the id of the item to replace, Stripe adds the price as a second item and the customer pays for both.
-        String itemId = get(SUBSCRIPTIONS + command.providerSubscriptionRef()).path(ITEMS).path("data").path(0).path("id").asText();
+        JsonNode current = get(SUBSCRIPTIONS + command.providerSubscriptionRef());
+        releasePendingSchedule(current);
+        String itemId = current.path(ITEMS).path("data").path(0).path("id").asText();
         JsonNode body = client.post().uri(SUBSCRIPTION_BY_ID, command.providerSubscriptionRef())
                 .headers(headers -> { headers.setBearerAuth(secretKey); headers.set("Stripe-Version", apiVersion);
                     headers.set("Idempotency-Key", "cinx_" + command.commandId()); })
@@ -159,6 +161,17 @@ public class StripeBillingProvider implements BillingProvider {
         return toProviderSubscription(get(SUBSCRIPTIONS + command.providerSubscriptionRef()));
     }
 
+    /**
+     * A subscription that sits on a schedule refuses a cancellation, and an upgrade made beside the schedule would be
+     * overridden when its next phase starts, so a pending period-end change is released before either.
+     */
+    private void releasePendingSchedule(JsonNode subscription) {
+        String schedule = subscription.path("schedule").asText("");
+        if (!schedule.isBlank()) {
+            post("/v1/subscription_schedules/" + schedule + "/release", "cinx_release_" + schedule, new LinkedMultiValueMap<>());
+        }
+    }
+
     private static String priceId(JsonNode price) {
         return price.isObject() ? price.path("id").asText() : price.asText();
     }
@@ -185,6 +198,7 @@ public class StripeBillingProvider implements BillingProvider {
 
     @Override
     public ProviderSubscription cancelAtPeriodEnd(String providerSubscriptionRef, String commandId) {
+        releasePendingSchedule(get(SUBSCRIPTIONS + providerSubscriptionRef));
         JsonNode body = client.post().uri(SUBSCRIPTION_BY_ID, providerSubscriptionRef)
                 .headers(headers -> { headers.setBearerAuth(secretKey); headers.set("Stripe-Version", apiVersion);
                     headers.set("Idempotency-Key", "cinx_" + commandId); })

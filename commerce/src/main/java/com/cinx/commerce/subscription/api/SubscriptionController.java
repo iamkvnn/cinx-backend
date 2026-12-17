@@ -63,7 +63,7 @@ public class SubscriptionController {
             @RequestHeader("Idempotency-Key") String key,
             @Valid @RequestBody SubscriptionChangeRequest request) {
         return ResponseEntity.ok(ApiResponse.success("Subscription change accepted",
-                mapper.toResponse(service.change(AuthenticationUtil.extractUserId(), key, request.offerId()))));
+                mapper.toResponse(service.change(AuthenticationUtil.extractUserId(), key, request.offerId(), Boolean.TRUE.equals(request.resumeIfCancelling())))));
     }
 
     @PostMapping("/subscriptions/me/resume")
