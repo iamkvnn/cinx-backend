@@ -26,6 +26,9 @@ public interface PlanCatalogLookup {
     /** What the price charges, to tell an upgrade from a downgrade or a change of cycle. */
     Optional<PriceTerms> priceTerms(String priceId);
 
+    /** The code of the plan an offer sells, whatever the offer's sales window. */
+    Optional<String> planCodeOfOffer(String offerId);
+
     /** The code of the plan a plan version belongs to. */
     Optional<String> planCodeOfVersion(String planVersionId);
 

@@ -90,6 +90,12 @@ public class PlanCatalogLookupService implements PlanCatalogLookup {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<String> planCodeOfOffer(String offerId) {
+        return catalog.findOfferById(offerId).flatMap(offer -> planCodeOfVersion(offer.getPlanVersionId()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public boolean planExists(String planCode) {
         return catalog.findPlanByCode(planCode).isPresent();
     }

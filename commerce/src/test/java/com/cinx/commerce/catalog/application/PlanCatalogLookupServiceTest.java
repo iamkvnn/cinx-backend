@@ -125,6 +125,15 @@ class PlanCatalogLookupServiceTest {
     }
 
     @Test
+    void theCodeOfAnOffersPlanIsLookedUpThroughItsVersion() {
+        when(catalog.findOfferById("o1")).thenReturn(Optional.of(offer("o1", null, null, null)));
+        when(catalog.findOfferById("none")).thenReturn(Optional.empty());
+
+        assertThat(service.planCodeOfOffer("o1")).contains("LEARNER_PLUS");
+        assertThat(service.planCodeOfOffer("none")).isEmpty();
+    }
+
+    @Test
     void aVersionIsFoundByThePlanCodeAndItsNumber() {
         when(catalog.findPlanByCode("LEARNER_PLUS")).thenReturn(Optional.of(
                 SubscriptionPlan.builder().id("p1").code("LEARNER_PLUS").build()));
