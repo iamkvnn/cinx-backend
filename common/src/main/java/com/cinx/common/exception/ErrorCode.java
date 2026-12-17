@@ -12,6 +12,7 @@ public enum ErrorCode {
     FEATURE_NOT_ENTITLED("Feature is not entitled"),
     IDEMPOTENCY_KEY_REUSED("Idempotency key was reused with a different request"),
     SUBSCRIPTION_TRANSITION_INVALID("Subscription transition is invalid"),
+    SUBSCRIPTION_CANCEL_PENDING("Subscription is set to end; resume it to change the plan"),
     PLAN_OR_PRICE_UNAVAILABLE("Plan or price is unavailable"),
     QUOTA_EXCEEDED("Quota exceeded"),
     QUOTA_RESERVATION_NOT_SETTLEABLE("Quota reservation cannot be settled"),

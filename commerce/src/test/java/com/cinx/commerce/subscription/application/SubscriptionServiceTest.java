@@ -44,6 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -378,6 +379,31 @@ class SubscriptionServiceTest {
     }
 
     @Test
+    void aPlanSetToEndIsNotChangedUntilTheUserAgreesToKeepIt() {
+        ReflectionTestUtils.setField(service, "billingEnabled", true);
+        givenOffer("o-new", "price-max");
+        givenCurrent("ACTIVE", "ACTIVE").setCancelAtPeriodEnd(true);
+
+        assertThatThrownBy(() -> service.change("user-1", "key-1", "o-new"))
+                .isInstanceOf(ConflictException.class).hasMessageContaining("resume it");
+        verify(provider, never()).resume(any(), any());
+        verify(provider, never()).changeSubscription(any());
+    }
+
+    @Test
+    void whenTheUserAgreesAPlanSetToEndIsKeptAndThenChanged() {
+        CommerceSubscription current = givenAChange("price-plus", "MONTH", "99000", "price-max", "MONTH", "199000");
+        current.setCancelAtPeriodEnd(true);
+
+        service.change("user-1", "key-1", "o-new", true);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(provider);
+        order.verify(provider).resume(eq("sub_x"), any());
+        order.verify(provider).changeSubscription(any());
+        assertThat(current.isCancelAtPeriodEnd()).isFalse();
+    }
+
+    @Test
     void anInstructorPlanIsNotSoldToAnAccountWithoutTheInstructorRole() {
         when(plans.resolveSaleableOffer("o-pro", NOW)).thenReturn(new SaleableOffer("o-pro", "price-pro", "stripe_pro", "VERIFIED_INSTRUCTOR"));
 
@@ -503,7 +529,7 @@ class SubscriptionServiceTest {
     // ---- fixtures
 
     /** A paid subscription on one price and a request to move to another, with what each price charges. */
-    private void givenAChange(String currentPrice, String currentInterval, String currentAmount,
+    private CommerceSubscription givenAChange(String currentPrice, String currentInterval, String currentAmount,
                               String targetPrice, String targetInterval, String targetAmount) {
         ReflectionTestUtils.setField(service, "billingEnabled", true);
         givenOffer("o-new", targetPrice);
@@ -516,6 +542,7 @@ class SubscriptionServiceTest {
         BillingProvider.ProviderSubscription remote = new BillingProvider.ProviderSubscription("sub_x", "ACTIVE", NOW_INSTANT, NOW_INSTANT.plusSeconds(86400), false, 6L);
         lenient().when(provider.changeSubscription(any())).thenReturn(remote);
         lenient().when(provider.changeSubscriptionAtPeriodEnd(any())).thenReturn(remote);
+        return current;
     }
 
     private void givenOffer(String offerId, String priceId) {
