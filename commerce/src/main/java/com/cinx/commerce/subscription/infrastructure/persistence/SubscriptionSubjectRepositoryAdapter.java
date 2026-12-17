@@ -60,4 +60,10 @@ class SubscriptionSubjectRepositoryAdapter implements SubscriptionSubjectReposit
                     }
                 });
     }
+
+    @Override
+    @Transactional
+    public SubscriptionSubject save(SubscriptionSubject subject) {
+        return mapper.toDomain(jpa.save(mapper.toEntity(subject)));
+    }
 }

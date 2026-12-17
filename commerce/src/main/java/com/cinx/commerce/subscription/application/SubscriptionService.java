@@ -112,12 +112,34 @@ public class SubscriptionService {
         if (start.answer() != null) return start.answer();
         SubscriptionCommand command = start.command();
         BillingProvider.CheckoutSession session = start.provider().createSubscriptionCheckout(
-                new BillingProvider.CheckoutCommand(command.getCommandId(), userId, start.providerPriceRef(), start.returnPath(), start.returnPath()));
+                new BillingProvider.CheckoutCommand(command.getCommandId(), customerOf(command.getSubjectId(), userId, start.provider()),
+                        start.providerPriceRef(), start.returnPath(), start.returnPath()));
         return transactions.execute(status -> {
             command.setResponseReference(session.checkoutUrl());
             command.setStatus("PROVIDER_PENDING");
             commands.save(command);
             return new CheckoutSessionView(command.getCommandId(), session.checkoutUrl(), session.expiresAt(), command.getStatus());
+        });
+    }
+
+    /** The subject's customer at the billing provider: created at the first purchase, then reused for every later one. */
+    private String customerOf(String subjectId, String userId, BillingProvider provider) {
+        String providerName = provider.providerName();
+        SubscriptionSubject stored = subjects.findById(subjectId).orElseThrow(() -> new ConflictException(
+                ErrorCode.SUBSCRIPTION_TRANSITION_INVALID, "Subscription subject is unavailable"));
+        if (stored.getProviderCustomerRef() != null && providerName.equals(stored.getProviderCustomerProvider())) {
+            return stored.getProviderCustomerRef();
+        }
+        String created = provider.createCustomer(userId, "cinx_customer_" + subjectId);
+        return transactions.execute(status -> {
+            SubscriptionSubject current = subjects.findById(subjectId).orElse(stored);
+            if (current.getProviderCustomerRef() != null && providerName.equals(current.getProviderCustomerProvider())) {
+                return current.getProviderCustomerRef();
+            }
+            current.setProviderCustomerProvider(providerName);
+            current.setProviderCustomerRef(created);
+            subjects.save(current);
+            return created;
         });
     }
 
