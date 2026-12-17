@@ -359,6 +359,86 @@ class SubscriptionServiceTest {
     }
 
     @Test
+    void aChangeThatWaitsRemembersItsTargetAndWhenItApplies() {
+        givenAChange("price-max", "MONTH", "199000", "price-plus", "MONTH", "99000");
+        SubscriptionCommand older = waitingChange("cmd-old", "o-old");
+        when(commands.findPendingChanges("s1")).thenReturn(List.of(older));
+
+        service.change("user-1", "key-1", "o-new");
+
+        ArgumentCaptor<SubscriptionCommand> saved = ArgumentCaptor.forClass(SubscriptionCommand.class);
+        verify(commands, org.mockito.Mockito.atLeastOnce()).save(saved.capture());
+        SubscriptionCommand recorded = saved.getAllValues().stream().filter(c -> "o-new".equals(c.getTargetOfferId())).findFirst().orElseThrow();
+        assertThat(recorded.getEffectiveAt()).isEqualTo(NOW.plusDays(1));
+        assertThat(recorded.getStatus()).isEqualTo("PROVIDER_PENDING");
+        assertThat(older.getStatus()).isEqualTo("CANCELED");
+    }
+
+    @Test
+    void anUpgradeRecordsNoScheduledChange() {
+        givenAChange("price-plus", "MONTH", "99000", "price-max", "MONTH", "199000");
+
+        service.change("user-1", "key-1", "o-new");
+
+        ArgumentCaptor<SubscriptionCommand> saved = ArgumentCaptor.forClass(SubscriptionCommand.class);
+        verify(commands, org.mockito.Mockito.atLeastOnce()).save(saved.capture());
+        assertThat(saved.getAllValues()).allSatisfy(c -> assertThat(c.getTargetOfferId()).isNull());
+    }
+
+    @Test
+    void theSubscriptionShowsTheChangeWaitingForThePeriodEnd() {
+        givenCurrent("ACTIVE", "ACTIVE");
+        when(commands.findPendingChanges("s1")).thenReturn(List.of(waitingChange("cmd-1", "o-plus")));
+        when(plans.planCodeOfOffer("o-plus")).thenReturn(Optional.of("LEARNER_PLUS"));
+
+        SubscriptionView view = service.read("user-1");
+
+        assertThat(view.scheduledChange()).isEqualTo(new SubscriptionView.ScheduledChange("LEARNER_PLUS", "o-plus", NOW.plusDays(20)));
+    }
+
+    @Test
+    void aPendingChangeWithoutATargetIsNotShownAsScheduled() {
+        givenCurrent("ACTIVE", "ACTIVE");
+        SubscriptionCommand upgrade = waitingChange("cmd-1", null);
+        when(commands.findPendingChanges("s1")).thenReturn(List.of(upgrade));
+
+        assertThat(service.read("user-1").scheduledChange()).isNull();
+    }
+
+    @Test
+    void undoingAScheduledChangeReleasesItAtTheProviderAndCancelsTheWaitingCommand() {
+        ReflectionTestUtils.setField(service, "billingEnabled", true);
+        givenCurrent("ACTIVE", "ACTIVE").setProviderSubscriptionRef("sub_x");
+        AtomicReference<SubscriptionCommand> undo = givenNewCommand();
+        SubscriptionCommand waiting = waitingChange("cmd-w", "o-plus");
+        when(commands.findPendingChanges("s1")).thenReturn(List.of(waiting));
+
+        service.cancelScheduledChange("user-1", "key-1");
+
+        verify(provider).releaseScheduledChange("sub_x", undo.get().getCommandId());
+        assertThat(waiting.getStatus()).isEqualTo("CANCELED");
+        assertThat(undo.get().getStatus()).isEqualTo("COMPLETED");
+        assertThat(undo.get().getCommandType()).isEqualTo("CANCEL_SCHEDULED_CHANGE");
+    }
+
+    @Test
+    void undoingWithNothingScheduledIsAConflictAndCallsNoProvider() {
+        ReflectionTestUtils.setField(service, "billingEnabled", true);
+        givenCurrent("ACTIVE", "ACTIVE").setProviderSubscriptionRef("sub_x");
+        givenNewCommand();
+        when(commands.findPendingChanges("s1")).thenReturn(List.of());
+
+        assertThatThrownBy(() -> service.cancelScheduledChange("user-1", "key-1"))
+                .isInstanceOf(ConflictException.class).hasMessageContaining("No plan change is scheduled");
+        verify(provider, never()).releaseScheduledChange(anyString(), anyString());
+    }
+
+    @Test
+    void undoingNeedsAnIdempotencyKey() {
+        assertThatThrownBy(() -> service.cancelScheduledChange("user-1", " ")).isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
     void aChangeOfCycleWaitsEvenWhenTheNewPlanCostsMore() {
         givenAChange("price-plus", "MONTH", "99000", "price-max-year", "YEAR", "1990000");
 
@@ -596,6 +676,11 @@ class SubscriptionServiceTest {
         when(subscriptions.findById("sub-1")).thenReturn(Optional.of(subscription));
         when(plans.planCodeOfVersion("pv1")).thenReturn(Optional.of("LEARNER_PLUS"));
         return subscription;
+    }
+
+    private static SubscriptionCommand waitingChange(String commandId, String targetOfferId) {
+        return SubscriptionCommand.builder().commandId(commandId).subjectId("s1").commandType("CHANGE").status("PROVIDER_PENDING")
+                .targetOfferId(targetOfferId).effectiveAt(targetOfferId == null ? null : NOW.plusDays(20)).createdAt(NOW.minusDays(1)).build();
     }
 
     private static SubscriptionSubject subject() {

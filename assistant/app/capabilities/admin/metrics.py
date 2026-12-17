@@ -7,7 +7,7 @@ from pydantic_ai import FunctionToolset, RunContext
 from app.agent.deps import AgentDeps
 from app.agent.persona import Placement
 from app.agent.registry import Capability, Persona, registry
-from app.capabilities.admin.common import has, mfa_missing
+from app.capabilities.admin.common import has
 from app.core.config import settings
 from app.tools.http import LEARNING, ToolHttpError
 from app.tools.internal import internal_get
@@ -21,8 +21,6 @@ FINANCE = "reporting.finance.read"
 async def _reporting(ctx: RunContext[AgentDeps], permission: str, path: str) -> dict[str, Any]:
     if not has(ctx, permission):
         return {"error": f"Needs {permission}; this admin does not have it. Say so."}
-    if (blocked := mfa_missing(ctx)) is not None:
-        return blocked
     try:
         return await internal_get(settings.REPORTING_SERVICE_BASE_URL, "cinx-reporting-internal", path)
     except ToolHttpError as exc:

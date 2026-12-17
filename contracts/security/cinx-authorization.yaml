@@ -7,7 +7,6 @@ permissions:
     - auth.account.read.any
     - auth.account.suspend.any
     - auth.account.reactivate.any
-    - auth.role.assign.any
     - user.profile.read.self
     - user.profile.read.any
     - user.profile.update.self
@@ -59,7 +58,6 @@ permissions:
     - notification.broadcast.send.any
     - reporting.dashboard.read
     - reporting.finance.read
-    - reporting.experiment.manage.any
   internal:
     cinx-auth-internal:
       - auth.internal.permission-members.read
@@ -113,36 +111,34 @@ roles:
       - learning.analytics.read.own
       - assistant.agent.use.instructor
       - assistant.action.approve.self
-  INSTRUCTOR_OPERATIONS:
-    permissions: [user.instructor.review.any]
-  CONTENT_REVIEWER:
-    permissions: [learning.course.review.any, learning.course.publish.any, assistant.agent.use.admin]
-  CATALOG_MANAGER:
-    permissions: [commerce.plan.manage.any, learning.course.subscription-policy.manage.any, learning.featured.manage.any]
-  COMMUNITY_MODERATOR:
-    permissions: [learning.community.moderate.any, assistant.agent.use.admin]
-  POLICY_MANAGER:
-    permissions: [user.policy.manage.any, user.policy.publish.any]
-  PROMOTION_MANAGER:
-    permissions: [commerce.voucher.manage.any]
-  SUPPORT_AGENT:
-    permissions: [auth.account.read.any, user.profile.read.any, commerce.order.read.any, recommendation.user.read.any]
-  IDENTITY_ADMIN:
-    permissions: [auth.account.read.any, auth.account.suspend.any, auth.account.reactivate.any, auth.role.assign.any]
-  FINANCE_OPERATOR:
-    permissions: [commerce.order.read.any, commerce.subscription.adjust.any, commerce.payment.reconcile.any, commerce.refund.manage.any, reporting.finance.read]
-  REPORT_ANALYST:
-    permissions: [learning.analytics.read.any, reporting.dashboard.read, reporting.experiment.manage.any, assistant.agent.use.admin]
-  NOTIFICATION_OPERATOR:
-    permissions: [notification.broadcast.send.any]
-  AI_OPERATOR:
-    permissions: [recommendation.user.read.any, recommendation.agent.debug, assistant.agent.use.admin, assistant.capability.manage.any]
   PLATFORM_ADMIN:
-    includes: [INSTRUCTOR_OPERATIONS, CONTENT_REVIEWER, CATALOG_MANAGER, COMMUNITY_MODERATOR, POLICY_MANAGER, PROMOTION_MANAGER, SUPPORT_AGENT, IDENTITY_ADMIN, FINANCE_OPERATOR, REPORT_ANALYST, NOTIFICATION_OPERATOR, AI_OPERATOR]
-  BREAK_GLASS_ADMIN:
-    includes: [PLATFORM_ADMIN]
-    permissions: [user.profile.update.any, learning.course.update.any]
-    maximumGrantSeconds: 3600
+    permissions:
+      - user.instructor.review.any
+      - learning.course.review.any
+      - learning.course.publish.any
+      - assistant.agent.use.admin
+      - commerce.plan.manage.any
+      - learning.course.subscription-policy.manage.any
+      - learning.featured.manage.any
+      - learning.community.moderate.any
+      - user.policy.manage.any
+      - user.policy.publish.any
+      - commerce.voucher.manage.any
+      - auth.account.read.any
+      - user.profile.read.any
+      - commerce.order.read.any
+      - recommendation.user.read.any
+      - auth.account.suspend.any
+      - auth.account.reactivate.any
+      - commerce.subscription.adjust.any
+      - commerce.payment.reconcile.any
+      - commerce.refund.manage.any
+      - reporting.finance.read
+      - learning.analytics.read.any
+      - reporting.dashboard.read
+      - notification.broadcast.send.any
+      - recommendation.agent.debug
+      - assistant.capability.manage.any
 
 serviceGrants:
   cinx-auth-internal:
@@ -179,4 +175,4 @@ serviceGrants:
 delegation:
   onboardingSystemOnly: [LEARNER]
   instructorWorkflowOnly: [INSTRUCTOR]
-  twoPersonApproval: [PLATFORM_ADMIN, BREAK_GLASS_ADMIN]
+  twoPersonApproval: [PLATFORM_ADMIN]

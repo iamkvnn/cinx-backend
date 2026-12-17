@@ -24,4 +24,6 @@ public class SubscriptionCommandJpaEntity {
     @Column(nullable = false) private String status;
     @Column(nullable = false) private LocalDateTime createdAt;
     private LocalDateTime expiresAt;
+    private String targetOfferId;
+    private LocalDateTime effectiveAt;
 }

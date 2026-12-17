@@ -17,14 +17,14 @@ public class ReportingController {
     private final ReportingOverviewMapper mapper;
 
     @GetMapping("/overview")
-    @PreAuthorize("hasAuthority('PERM_reporting.dashboard.read') and @cinxMfaVerifier.requireSatisfied(authentication)")
+    @PreAuthorize("hasAuthority('PERM_reporting.dashboard.read')")
     public ApiResponse<ReportingOverviewResponse> overview() {
         return new ApiResponse<>(true, "Reporting overview fetched successfully",
                 mapper.toDto(reportingQueryService.dashboardOverview()));
     }
 
     @GetMapping("/finance/overview")
-    @PreAuthorize("hasAuthority('PERM_reporting.finance.read') and @cinxMfaVerifier.requireSatisfied(authentication)")
+    @PreAuthorize("hasAuthority('PERM_reporting.finance.read')")
     public ApiResponse<FinanceOverviewResponse> financeOverview() {
         return new ApiResponse<>(true, "Finance overview fetched successfully",
                 mapper.toDto(reportingQueryService.financeOverview()));

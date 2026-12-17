@@ -42,6 +42,10 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class SubscriptionService {
+    private static final String PROVIDER_PENDING = "PROVIDER_PENDING";
+    private static final String COMPLETED = "COMPLETED";
+    private static final String CANCELED = "CANCELED";
+
     private final SubscriptionSubjectRepository subjects;
     private final CurrentSubscriptionPointerRepository pointers;
     private final SubscriptionCommandRepository commands;
@@ -74,7 +78,21 @@ public class SubscriptionService {
         if (current == null) return null;
         String planCode = plans.planCodeOfVersion(current.getPlanVersionId()).orElse(current.getPlanVersionId());
         return new SubscriptionView(current.getId(), planCode, current.getBillingStatus(),
-                current.getAccessStatus(), current.getCurrentPeriodEnd(), current.isCancelAtPeriodEnd(), current.getAggregateVersion());
+                current.getAccessStatus(), current.getCurrentPeriodEnd(), current.isCancelAtPeriodEnd(), current.getAggregateVersion(),
+                scheduledChangeOf(current.getSubjectId()));
+    }
+
+    /** The change waiting for the period end, read from the command that recorded it, so no provider call is made. */
+    private SubscriptionView.ScheduledChange scheduledChangeOf(String subjectId) {
+        return scheduledChanges(subjectId).stream().findFirst()
+                .flatMap(command -> plans.planCodeOfOffer(command.getTargetOfferId())
+                        .map(code -> new SubscriptionView.ScheduledChange(code, command.getTargetOfferId(), command.getEffectiveAt())))
+                .orElse(null);
+    }
+
+    private List<SubscriptionCommand> scheduledChanges(String subjectId) {
+        return commands.findPendingChanges(subjectId).stream()
+                .filter(command -> command.getTargetOfferId() != null && command.getEffectiveAt() != null).toList();
     }
 
     @Transactional(readOnly = true)
@@ -123,7 +141,7 @@ public class SubscriptionService {
                         start.providerPriceRef(), start.returnPath(), start.returnPath()));
         return transactions.execute(status -> {
             command.setResponseReference(session.checkoutUrl());
-            command.setStatus("PROVIDER_PENDING");
+            command.setStatus(PROVIDER_PENDING);
             commands.save(command);
             return new CheckoutSessionView(command.getCommandId(), session.checkoutUrl(), session.expiresAt(), command.getStatus());
         });
@@ -174,7 +192,7 @@ public class SubscriptionService {
         }
         BillingProvider provider = billingProvider.getIfAvailable();
         if (offer.priceId() == null) {
-            command.setStatus("COMPLETED");
+            command.setStatus(COMPLETED);
             commands.save(command);
             return CheckoutStart.answered(new CheckoutSessionView(command.getCommandId(), null, null, command.getStatus()));
         }
@@ -213,7 +231,32 @@ public class SubscriptionService {
                 value.setUpdatedAt(now());
                 subscriptions.save(value);
             });
-            step.command().setStatus("COMPLETED");
+            step.command().setStatus(COMPLETED);
+            commands.save(step.command());
+        });
+    }
+
+    /** Drops the plan change waiting for the period end: the provider releases its schedule and the waiting command is canceled. */
+    public void cancelScheduledChange(String userId, String idempotencyKey) {
+        requireKey(idempotencyKey);
+        ProviderStep step = transactions.execute(status -> {
+            ProviderStep started = startOnCurrent(userId, idempotencyKey, "CANCEL_SCHEDULED_CHANGE",
+                    SubscriptionCommandType.CANCEL_SCHEDULED_CHANGE, "Subscription cannot be changed from its current state");
+            if (started != null && scheduledChanges(started.command().getSubjectId()).isEmpty()) {
+                throw new ConflictException(ErrorCode.SUBSCRIPTION_TRANSITION_INVALID, "No plan change is scheduled");
+            }
+            return started;
+        });
+        if (step == null) return;
+        if (step.providerRef() != null) {
+            step.provider().releaseScheduledChange(step.providerRef(), step.command().getCommandId());
+        }
+        transactions.executeWithoutResult(status -> {
+            scheduledChanges(step.command().getSubjectId()).forEach(waiting -> {
+                waiting.setStatus(CANCELED);
+                commands.save(waiting);
+            });
+            step.command().setStatus(COMPLETED);
             commands.save(step.command());
         });
     }
@@ -246,8 +289,18 @@ public class SubscriptionService {
                 value.setUpdatedAt(now());
                 subscriptions.save(value);
             });
+            if (!start.immediate()) {
+                // a newer waiting change replaces the older one at the provider, so the older one is no longer shown
+                scheduledChanges(command.getSubjectId()).forEach(older -> {
+                    older.setStatus(CANCELED);
+                    commands.save(older);
+                });
+                command.setTargetOfferId(start.offerId());
+                command.setEffectiveAt(remote.periodEnd() == null ? start.current().currentPeriodEnd()
+                        : LocalDateTime.ofInstant(remote.periodEnd(), ZoneOffset.UTC));
+            }
             // Access is intentionally unchanged until the confirmation webhook.
-            command.setStatus("PROVIDER_PENDING");
+            command.setStatus(PROVIDER_PENDING);
             commands.save(command);
             return start.current();
         });
@@ -278,7 +331,7 @@ public class SubscriptionService {
         String fingerprint = IdempotencyFingerprint.sha256(userId, SubscriptionCommandType.CHANGE.name(),
                 "current=" + current.subscriptionId() + "&offer=" + offer.offerId());
         SubscriptionCommand command = reserve(subject, idempotencyKey, fingerprint, SubscriptionCommandType.CHANGE);
-        if ("COMPLETED".equals(command.getStatus())) return new ChangeStart(current, null, null, null, null, false, false);
+        if (COMPLETED.equals(command.getStatus())) return new ChangeStart(current, null, null, null, null, false, false, null);
         if (!billingEnabled || offer.priceId() == null) {
             throw new ForbiddenException(ErrorCode.PLAN_OR_PRICE_UNAVAILABLE,
                     "Subscription changes require an enabled billing provider");
@@ -290,11 +343,11 @@ public class SubscriptionService {
         }
         boolean immediate = upgradesNow(currentSubscription.getPriceId(), offer.priceId());
         return new ChangeStart(current, command, provider, currentSubscription.getProviderSubscriptionRef(), offer.providerPriceRef(), immediate,
-                current.cancelAtPeriodEnd());
+                current.cancelAtPeriodEnd(), offer.offerId());
     }
 
     private record ChangeStart(SubscriptionView current, SubscriptionCommand command, BillingProvider provider,
-                               String providerRef, String providerPriceRef, boolean immediate, boolean resume) {}
+                               String providerRef, String providerPriceRef, boolean immediate, boolean resume, String offerId) {}
 
     /**
      * Buying more, on the same billing cycle, takes effect at once and Stripe prorates it. A cheaper plan or another
@@ -332,7 +385,7 @@ public class SubscriptionService {
                 value.setUpdatedAt(now());
                 subscriptions.save(value);
             });
-            step.command().setStatus("COMPLETED");
+            step.command().setStatus(COMPLETED);
             commands.save(step.command());
         });
     }
@@ -348,7 +401,7 @@ public class SubscriptionService {
         }
         SubscriptionCommand command = reserve(subject, idempotencyKey,
                 IdempotencyFingerprint.sha256(userId, action, current.subscriptionId()), type);
-        if ("COMPLETED".equals(command.getStatus())) return null;
+        if (COMPLETED.equals(command.getStatus())) return null;
         BillingProvider provider = billingProvider.getIfAvailable();
         // the provider is asked only when billing is on and the subscription exists there
         String providerRef = !billingEnabled || provider == null ? null
@@ -375,7 +428,7 @@ public class SubscriptionService {
         String fingerprint = IdempotencyFingerprint.sha256(subject.getSubjectReference(),
                 SubscriptionCommandType.ADJUST.name(), subscriptionId + "|" + requestFingerprint(request));
         SubscriptionCommand command = reserve(subject, idempotencyKey, fingerprint, SubscriptionCommandType.ADJUST);
-        if ("COMPLETED".equals(command.getStatus())) {
+        if (COMPLETED.equals(command.getStatus())) {
             return toView(subscription);
         }
         String valueJson;
@@ -398,7 +451,7 @@ public class SubscriptionService {
         subscription.setAggregateVersion(subscription.getAggregateVersion() + 1);
         subscription.setUpdatedAt(now());
         subscriptions.save(subscription);
-        command.setStatus("COMPLETED");
+        command.setStatus(COMPLETED);
         commands.save(command);
         return toView(subscription);
     }

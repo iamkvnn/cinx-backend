@@ -7,7 +7,6 @@ from pydantic_ai import FunctionToolset, RunContext
 from app.agent.deps import AgentDeps
 from app.agent.persona import Placement
 from app.agent.registry import Capability, Persona, registry
-from app.capabilities.admin.common import mfa_missing
 from app.core.config import settings
 from app.knowledge.embedder import EmbeddingError
 from app.security.untrusted import untrusted
@@ -26,8 +25,6 @@ async def moderation_list_reports(ctx: RunContext[AgentDeps], type: Literal["REV
         type: Only reviews, questions or answers; leave empty for all.
         page: Page of 20.
     """
-    if (blocked := mfa_missing(ctx)) is not None:
-        return blocked
     try:
         body = await internal_get(settings.LEARNING_SERVICE_BASE_URL, "cinx-learning-internal", "/internal/community/reports",
                                   {"type": type, "page": max(1, page), "size": 20})

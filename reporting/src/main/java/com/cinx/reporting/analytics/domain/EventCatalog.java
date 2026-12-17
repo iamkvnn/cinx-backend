@@ -10,7 +10,6 @@ import java.util.Set;
  */
 public final class EventCatalog {
     public static final int VERSION = 1;
-    public static final String EXPERIMENT_EXPOSED = "experiment_exposed";
     private static final String[] SURFACES = {"launcher", "drawer", "tutor", "tutor_sheet", "path_workspace"};
     private static final Map<String, Map<String, PropRule>> EVENTS = build();
 
@@ -87,9 +86,6 @@ public final class EventCatalog {
                 "courseId", PropRule.id(false),
                 "lessonId", PropRule.id(false),
                 "correct", PropRule.bool()));
-        events.put(EXPERIMENT_EXPOSED, props(
-                "experimentKey", PropRule.key(true),
-                "variant", PropRule.key(true)));
         return Collections.unmodifiableMap(events);
     }
 

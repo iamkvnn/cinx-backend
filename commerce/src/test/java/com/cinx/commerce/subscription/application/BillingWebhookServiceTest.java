@@ -276,6 +276,25 @@ class BillingWebhookServiceTest {
     }
 
     @Test
+    void whenThePlanSwitchesTheChangeThatWasWaitingIsCompleted() {
+        givenFreshEvent();
+        CommerceSubscription current = subscription("ACTIVE", "ACTIVE", 5);
+        when(subscriptions.findByProviderRef("STRIPE", "default", "sub_ref")).thenReturn(Optional.of(current));
+        when(eligibility.isActive(any())).thenReturn(true);
+        when(subjects.findById("s1")).thenReturn(Optional.of(subject()));
+        when(plans.offerForProviderPrice("price_plus")).thenReturn(Optional.of(new ProviderOffer("o-plus", "pv-plus", "price-plus-id")));
+        SubscriptionCommand waiting = SubscriptionCommand.builder().commandId("cmd-w").commandType("CHANGE").status("PROVIDER_PENDING")
+                .targetOfferId("o-plus").effectiveAt(LocalDateTime.of(2027, 1, 17, 10, 0)).build();
+        when(commands.findPendingChanges("s1")).thenReturn(List.of(waiting));
+
+        service.accept("stripe", "default", BODY, new BillingProvider.NormalizedWebhook("evt-9", "sub_ref", 6, "customer.subscription.updated",
+                "active", NOW_INSTANT, null, "cus_1", "price_plus", null, null, false));
+
+        assertThat(waiting.getStatus()).isEqualTo("COMPLETED");
+        verify(commands).save(waiting);
+    }
+
+    @Test
     void aSubscriptionOnTheSamePriceKeepsItsPlan() {
         givenFreshEvent();
         CommerceSubscription current = subscription("ACTIVE", "ACTIVE", 5);

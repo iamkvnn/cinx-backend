@@ -29,6 +29,9 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class BillingWebhookService {
+    private static final String COMPLETED = "COMPLETED";
+    private static final String CANCELED = "CANCELED";
+
     private final BillingWebhookInboxRepository inbox;
     private final SubscriptionCommandRepository commands;
     private final CurrentSubscriptionPointerRepository pointers;
@@ -95,6 +98,7 @@ public class BillingWebhookService {
             subscriptions.save(subscription);
             snapshotPublisher.publish(subscription.getSubjectId(), snapshot(subscription));
             if (subscriptionEvent && event.eventType().endsWith(".deleted")) {
+                closePendingChanges(subscription.getSubjectId(), CANCELED);
                 subjects.findById(subscription.getSubjectId()).ifPresent(subject ->
                         provisioning.restoreFreeSubscription(subject.getSubjectReference(), "PAID_PLAN_ENDED"));
             }
@@ -124,7 +128,16 @@ public class BillingWebhookService {
                 .ifPresent(offer -> {
                     subscription.setPlanVersionId(offer.planVersionId());
                     subscription.setPriceId(offer.priceId());
+                    closePendingChanges(subscription.getSubjectId(), COMPLETED);
                 });
+    }
+
+    /** The plan switched (or the subscription ended), so the changes the provider had accepted are no longer waiting. */
+    private void closePendingChanges(String subjectId, String status) {
+        commands.findPendingChanges(subjectId).forEach(command -> {
+            command.setStatus(status);
+            commands.save(command);
+        });
     }
 
     /**
@@ -177,7 +190,7 @@ public class BillingWebhookService {
         pointer.setActiveCommandId(null);
         pointer.setActiveCommandStartedAt(now);
         pointers.save(pointer);
-        command.setStatus("COMPLETED");
+        command.setStatus(COMPLETED);
         commands.save(command);
         snapshotPublisher.publish(subject.getId(), snapshot(paid));
     }

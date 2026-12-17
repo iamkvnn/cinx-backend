@@ -26,12 +26,22 @@ class AuthorizationCatalogContractTest {
                 .contains("user.profile.read.self", "commerce.order.create.self")
                 .allMatch(permission -> !permission.startsWith("ROLE_") && !permission.startsWith("PERM_"));
 
-        // V8 seeds the token's entitlements; it must grant each role exactly what the catalog says
-        String v8 = Files.readString(Path.of("src", "main", "resources", "db", "migration", "V8__role_permissions.sql"));
+        // V8 seeds the token's entitlements and V10 retires the narrow staff roles; replayed in order they must grant
+        // each role exactly what the catalog says
         Map<String, Set<String>> seeded = new HashMap<>();
-        Matcher row = Pattern.compile("INSERT INTO role_permission \\(role_code, permission\\) VALUES \\('([^']+)', '([^']+)'\\)")
-                .matcher(v8);
-        while (row.find()) seeded.computeIfAbsent(row.group(1), k -> new HashSet<>()).add(row.group(2));
+        Pattern insert = Pattern.compile("INSERT INTO role_permission \\(role_code, permission\\) VALUES \\('([^']+)', '([^']+)'\\)");
+        Pattern delete = Pattern.compile("DELETE FROM role_permission WHERE role_code IN \\(([^)]*)\\)");
+        for (String file : new String[] {"V8__role_permissions.sql", "V10__single_admin_role.sql"}) {
+            String sql = Files.readString(Path.of("src", "main", "resources", "db", "migration", file));
+            Matcher step = Pattern.compile(insert.pattern() + "|" + delete.pattern()).matcher(sql);
+            while (step.find()) {
+                if (step.group(1) != null) {
+                    seeded.computeIfAbsent(step.group(1), k -> new HashSet<>()).add(step.group(2));
+                } else {
+                    for (String code : step.group(3).split(",")) seeded.remove(code.trim().replace("'", ""));
+                }
+            }
+        }
         for (AuthorizationRole role : AuthorizationRole.values()) {
             assertThat(seeded.getOrDefault(role.name(), Set.of()))
                     .as("seeded permissions for %s", role)

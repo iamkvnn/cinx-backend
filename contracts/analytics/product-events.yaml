@@ -74,10 +74,3 @@ events:
       lessonId: { type: id }
       correct: { type: boolean }
 
-  experiment_exposed:
-    description: >-
-      The learner reached the experiment's surface; the first one per experiment counts. Reporting recomputes the
-      variant from the user and refuses a mismatch.
-    props:
-      experimentKey: { type: key, required: true }
-      variant: { type: key, required: true }

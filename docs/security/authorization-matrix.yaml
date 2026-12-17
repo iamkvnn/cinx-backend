@@ -1,6 +1,6 @@
 $schema: ./authorization-matrix.schema.json
 schemaVersion: "1.0"
-# Implemented except two-person approval for PLATFORM_ADMIN/BREAK_GLASS_ADMIN grants and detection of manual edits to auth's account_role table.
+# Implemented except two-person approval for PLATFORM_ADMIN grants and detection of manual edits to auth's account_role table.
 status: active
 lastReviewed: "2026-07-31"
 owners:
@@ -28,11 +28,6 @@ defaults:
   forbiddenStatus: 403
   concealedResourceStatus: 404
   quotaExceededStatus: 429
-  mfaPolicy:
-    requiredAcr: urn:cinx:loa:2
-    allowedAmr: [otp, hwk, webauthn]
-    maxAuthAgeSeconds: 900
-    insufficientCode: MFA_STEP_UP_REQUIRED
   ownershipRule: >
     A self or own permission never proves ownership. The owning service
     resolves the relationship from its own database or trusted projection.
@@ -126,7 +121,6 @@ operations:
       required: true
       tokenKind: user
       audiences: [cinx-api]
-      mfaRequired: true
     authorization:
       permissionsAll: [auth.account.suspend.any]
       relationship: null
@@ -148,36 +142,12 @@ operations:
       required: true
       tokenKind: user
       audiences: [cinx-api]
-      mfaRequired: true
     authorization:
       permissionsAll: [auth.account.reactivate.any]
       relationship: null
       attributes:
         - valid account-state transition
         - break-glass and last-admin protections apply
-      entitlement: null
-      quota: null
-    audit: security-critical
-
-  - id: auth.role-assign-any
-    owner: auth
-    transport: http
-    exposure: user
-    routes:
-      - method: PUT
-        path: /api/v1/identity/accounts/{userId}/roles
-    authentication:
-      required: true
-      tokenKind: user
-      audiences: [cinx-api]
-      mfaRequired: true
-    authorization:
-      permissionsAll: [auth.role.assign.any]
-      relationship: null
-      attributes:
-        - requested roles are application roles from the allowlist
-        - caller cannot grant a role outside its delegation policy
-        - assignment expiry and reason are validated
       entitlement: null
       quota: null
     audit: security-critical
@@ -360,7 +330,6 @@ operations:
       required: true
       tokenKind: user
       audiences: [cinx-api]
-      mfaRequired: true
     authorization:
       permissionsAll: [user.instructor.review.any]
       relationship: null
@@ -519,7 +488,6 @@ operations:
       required: true
       tokenKind: user
       audiences: [cinx-api]
-      mfaRequired: true
     authorization:
       permissionsAll: [user.policy.publish.any]
       relationship: null
@@ -747,7 +715,6 @@ operations:
       required: true
       tokenKind: user
       audiences: [cinx-api]
-      mfaRequired: true
     authorization:
       permissionsAll: [commerce.plan.manage.any]
       relationship: null
@@ -833,7 +800,6 @@ operations:
       required: true
       tokenKind: user
       audiences: [cinx-api]
-      mfaRequired: true
     authorization:
       permissionsAll: [commerce.subscription.adjust.any]
       relationship: null
@@ -1084,7 +1050,6 @@ operations:
       required: true
       tokenKind: user
       audiences: [cinx-api]
-      mfaRequired: true
     authorization:
       permissionsAll: [learning.featured.manage.any]
       relationship: null
@@ -1132,7 +1097,6 @@ operations:
       required: true
       tokenKind: user
       audiences: [cinx-api]
-      mfaRequired: true
     authorization:
       permissionsAll: [learning.featured.manage.any]
       relationship: null
@@ -1520,7 +1484,6 @@ operations:
       required: true
       tokenKind: user
       audiences: [cinx-api]
-      mfaRequired: true
     authorization:
       permissionsAll: [learning.course.review.any]
       relationship: null
@@ -1542,7 +1505,6 @@ operations:
       required: true
       tokenKind: user
       audiences: [cinx-api]
-      mfaRequired: true
     authorization:
       permissionsAll:
         - learning.course.review.any
@@ -1565,7 +1527,6 @@ operations:
       required: true
       tokenKind: user
       audiences: [cinx-api]
-      mfaRequired: true
     authorization:
       permissionsAll: [learning.course.subscription-policy.manage.any]
       relationship: null
@@ -2246,7 +2207,6 @@ operations:
       required: true
       tokenKind: user
       audiences: [cinx-api]
-      mfaRequired: true
     authorization:
       permissionsAll: [learning.course.review.any]
       relationship: null
@@ -2289,7 +2249,6 @@ operations:
       required: true
       tokenKind: user
       audiences: [cinx-api]
-      mfaRequired: true
     authorization:
       permissionsAll: [learning.community.moderate.any]
       relationship: null
@@ -2712,7 +2671,6 @@ operations:
       required: true
       tokenKind: user
       audiences: [cinx-api]
-      mfaRequired: true
     authorization:
       permissionsAll: [notification.test.send.any]
       relationship: null
@@ -2733,7 +2691,6 @@ operations:
       required: true
       tokenKind: user
       audiences: [cinx-api]
-      mfaRequired: true
     authorization:
       permissionsAll: [notification.broadcast.send.any]
       relationship: null
@@ -2777,7 +2734,6 @@ operations:
       required: true
       tokenKind: user
       audiences: [cinx-api]
-      mfaRequired: true
     authorization:
       permissionsAll: [reporting.dashboard.read]
       relationship: null
@@ -2798,7 +2754,6 @@ operations:
       required: true
       tokenKind: user
       audiences: [cinx-api]
-      mfaRequired: true
     authorization:
       permissionsAll: [reporting.finance.read]
       relationship: null
@@ -2832,96 +2787,6 @@ operations:
       required: false
       key: eventId in the body; a repeated eventId is a counted no-op
     audit: none
-
-  - id: reporting.experiment-assignment-self
-    owner: reporting
-    transport: http
-    exposure: user
-    routes:
-      - method: GET
-        path: /api/v1/reporting/experiments/me
-    authentication:
-      required: true
-      tokenKind: user
-      audiences: [cinx-api]
-    authorization:
-      permissionsAll: []
-      relationship: self
-      attributes:
-        - only the caller's own variants of running experiments; a hash of the token's sub, no stored row
-      entitlement: null
-      quota: null
-    audit: none
-
-  - id: reporting.experiment-manage
-    owner: reporting
-    transport: http
-    exposure: user
-    routes:
-      - method: POST
-        path: /api/v1/reporting/experiments
-      - method: POST
-        path: /api/v1/reporting/experiments/{key}/start
-      - method: POST
-        path: /api/v1/reporting/experiments/{key}/stop
-    authentication:
-      required: true
-      tokenKind: user
-      audiences: [cinx-api]
-      mfaRequired: true
-    authorization:
-      permissionsAll: [reporting.experiment.manage.any]
-      relationship: null
-      attributes:
-        - a running experiment's variants never change; stopping it gives everyone control at once
-      entitlement: null
-      quota: null
-    audit: security
-
-  - id: reporting.experiment-read
-    owner: reporting
-    transport: http
-    exposure: user
-    routes:
-      - method: GET
-        path: /api/v1/reporting/experiments
-    authentication:
-      required: true
-      tokenKind: user
-      audiences: [cinx-api]
-      mfaRequired: true
-    authorization:
-      permissionsAny: [reporting.dashboard.read, reporting.experiment.manage.any]
-      relationship: null
-      attributes: []
-      entitlement: null
-      quota: null
-    audit: privacy
-
-  - id: reporting.funnel-read
-    owner: reporting
-    transport: http
-    exposure: user
-    routes:
-      - method: GET
-        path: /api/v1/reporting/funnels
-      - method: GET
-        path: /api/v1/reporting/events/catalog
-      - method: GET
-        path: /api/v1/reporting/experiments/{key}/results
-    authentication:
-      required: true
-      tokenKind: user
-      audiences: [cinx-api]
-      mfaRequired: true
-    authorization:
-      permissionsAll: [reporting.dashboard.read]
-      relationship: null
-      attributes:
-        - counts only; no user id or event row leaves the service
-      entitlement: null
-      quota: null
-    audit: privacy
 
   - id: assistant.agent-chat
     owner: assistant
@@ -3061,7 +2926,6 @@ operations:
       required: true
       tokenKind: user
       audiences: [cinx-api, cinx-assistant]
-      mfaRequired: true
     authorization:
       permissionsAny: [assistant.capability.manage.any]
       relationship: null
@@ -3340,7 +3204,6 @@ operations:
       required: true
       tokenKind: user
       audiences: [cinx-api, cinx-assistant]
-      mfaRequired: true
     authorization:
       permissionsAll: [assistant.capability.manage.any]
       relationship: null

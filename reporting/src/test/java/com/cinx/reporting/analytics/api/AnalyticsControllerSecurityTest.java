@@ -1,12 +1,8 @@
 package com.cinx.reporting.analytics.api;
 
-import com.cinx.common.security.CinxMfaVerifier;
 import com.cinx.reporting.analytics.api.mapper.AnalyticsMapperImpl;
 import com.cinx.reporting.analytics.application.EventRateLimitedException;
-import com.cinx.reporting.analytics.application.IExperimentService;
-import com.cinx.reporting.analytics.application.IFunnelService;
 import com.cinx.reporting.analytics.application.IProductEventService;
-import com.cinx.reporting.analytics.application.query.AssignmentView;
 import com.cinx.reporting.analytics.application.query.IngestResult;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,8 +21,6 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
-import java.time.Instant;
-import java.util.List;
 
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
@@ -39,8 +33,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(controllers = {ProductEventController.class, ExperimentController.class, FunnelController.class})
-@Import({AnalyticsMapperImpl.class, CinxMfaVerifier.class, AnalyticsControllerSecurityTest.SecurityTestConfig.class})
+@WebMvcTest(controllers = ProductEventController.class)
+@Import({AnalyticsMapperImpl.class, AnalyticsControllerSecurityTest.SecurityTestConfig.class})
 class AnalyticsControllerSecurityTest {
     private static final String BATCH = """
             {"events":[{"eventId":"3f1c2a9e-8f7b-4c2d-9a51-0d4b7e6f1a20","name":"recommendation_clicked",
@@ -50,31 +44,21 @@ class AnalyticsControllerSecurityTest {
     private MockMvc mockMvc;
     @MockBean
     private IProductEventService productEvents;
-    @MockBean
-    private IExperimentService experiments;
-    @MockBean
-    private IFunnelService funnels;
 
     @Test
     void everyRouteNeedsAToken() throws Exception {
         mockMvc.perform(post("/api/v1/reporting/events").contentType(MediaType.APPLICATION_JSON).content(BATCH))
                 .andExpect(status().isUnauthorized());
-        mockMvc.perform(get("/api/v1/reporting/experiments/me")).andExpect(status().isUnauthorized());
-        mockMvc.perform(get("/api/v1/reporting/funnels?steps=a,b&from=2026-10-01&to=2026-10-13")).andExpect(status().isUnauthorized());
-        verifyNoInteractions(productEvents, experiments, funnels);
+        verifyNoInteractions(productEvents);
     }
 
     @Test
-    void aLearnerRecordsEventsAsTheTokensUserAndReadsTheirAssignments() throws Exception {
+    void aLearnerRecordsEventsAsTheTokensUser() throws Exception {
         when(productEvents.ingest(eq("u1"), anyList())).thenReturn(new IngestResult(1, 0, 0));
-        when(experiments.assignments("u1")).thenReturn(List.of(new AssignmentView("week_review_card", "hidden")));
 
         mockMvc.perform(post("/api/v1/reporting/events").contentType(MediaType.APPLICATION_JSON).content(BATCH).with(learner()))
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.data.accepted").value(1));
-        mockMvc.perform(get("/api/v1/reporting/experiments/me").with(learner()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[0].variant").value("hidden"));
         verify(productEvents).ingest(eq("u1"), anyList());
     }
 
@@ -87,39 +71,8 @@ class AnalyticsControllerSecurityTest {
                 .andExpect(status().isTooManyRequests());
     }
 
-    @Test
-    void aLearnerCannotManageOrReadExperimentsAndFunnels() throws Exception {
-        mockMvc.perform(post("/api/v1/reporting/experiments/week_review_card/stop").with(learner())).andExpect(status().isForbidden());
-        mockMvc.perform(get("/api/v1/reporting/experiments").with(learner())).andExpect(status().isForbidden());
-        mockMvc.perform(get("/api/v1/reporting/funnels?steps=a,b&from=2026-10-01&to=2026-10-13").with(learner()))
-                .andExpect(status().isForbidden());
-        verifyNoInteractions(experiments, funnels);
-    }
-
-    @Test
-    void theRightPermissionStillNeedsMfa() throws Exception {
-        mockMvc.perform(post("/api/v1/reporting/experiments/week_review_card/stop")
-                        .with(jwt().jwt(j -> j.subject("a1")).authorities(new SimpleGrantedAuthority("PERM_reporting.experiment.manage.any"))))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("MFA_STEP_UP_REQUIRED"));
-        verifyNoInteractions(experiments);
-    }
-
-    @Test
-    void anAnalystWithMfaStopsAnExperiment() throws Exception {
-        mockMvc.perform(post("/api/v1/reporting/experiments/week_review_card/stop").with(analystWithMfa()))
-                .andExpect(status().isOk());
-        verify(experiments).stop("week_review_card", "a1");
-    }
-
     private static RequestPostProcessor learner() {
         return jwt().jwt(j -> j.subject("u1")).authorities(new SimpleGrantedAuthority("PERM_learning.progress.read.self"));
-    }
-
-    private static RequestPostProcessor analystWithMfa() {
-        return jwt().jwt(j -> j.subject("a1").claim("acr", CinxMfaVerifier.REQUIRED_ACR).claim("amr", List.of("otp"))
-                        .claim("auth_time", Instant.now().getEpochSecond()))
-                .authorities(new SimpleGrantedAuthority("PERM_reporting.experiment.manage.any"));
     }
 
     @TestConfiguration

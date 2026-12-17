@@ -1,7 +1,6 @@
 package com.cinx.learning.lab.api;
 
 import com.cinx.common.paging.PageResult;
-import com.cinx.common.security.CinxMfaVerifier;
 import com.cinx.learning.lab.api.mapper.LabApiMapperImpl;
 import com.cinx.learning.lab.application.ILabReviewService;
 import com.cinx.learning.lab.application.query.LabReviewView;
@@ -24,7 +23,6 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
-import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -40,7 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(AdminLabReviewController.class)
-@Import({LabApiMapperImpl.class, CinxMfaVerifier.class, AdminLabReviewControllerSecurityTest.SecurityTestConfig.class})
+@Import({LabApiMapperImpl.class, AdminLabReviewControllerSecurityTest.SecurityTestConfig.class})
 class AdminLabReviewControllerSecurityTest {
     private static final String QUEUE = "/api/v1/admin/lab-reviews";
     private static final LocalDateTime AT = LocalDateTime.of(2026, 11, 15, 9, 0);
@@ -51,13 +49,8 @@ class AdminLabReviewControllerSecurityTest {
     @MockBean
     private ILabReviewService reviews;
 
-    private static RequestPostProcessor admin(boolean mfa, String... permissions) {
-        var builder = jwt().jwt(j -> {
-            j.subject("admin-1");
-            if (mfa) {
-                j.claim("acr", CinxMfaVerifier.REQUIRED_ACR).claim("amr", List.of("otp")).claim("auth_time", Instant.now().getEpochSecond());
-            }
-        });
+    private static RequestPostProcessor admin(String... permissions) {
+        var builder = jwt().jwt(j -> j.subject("admin-1"));
         return builder.authorities(java.util.Arrays.stream(permissions).map(p -> (org.springframework.security.core.GrantedAuthority) new SimpleGrantedAuthority("PERM_" + p))
                 .toArray(org.springframework.security.core.GrantedAuthority[]::new));
     }
@@ -79,7 +72,7 @@ class AdminLabReviewControllerSecurityTest {
 
     @Test
     void anInstructorOrALearnerCannotReadOrDecideAReview() throws Exception {
-        var instructor = admin(true, "learning.curriculum.update.own", "learning.course.update.any");
+        var instructor = admin("learning.curriculum.update.own", "learning.course.update.any");
 
         mockMvc.perform(get(QUEUE).with(instructor)).andExpect(status().isForbidden());
         mockMvc.perform(get(QUEUE + "/r1").with(instructor)).andExpect(status().isForbidden());
@@ -93,7 +86,7 @@ class AdminLabReviewControllerSecurityTest {
     void theQueueIsPagedAndDefaultsToPendingReviewWithoutTheScripts() throws Exception {
         when(reviews.list(LabReviewStatus.PENDING_REVIEW, 1, 10)).thenReturn(new PageResult<>(List.of(row(LabReviewStatus.PENDING_REVIEW, false)), 1, 10, 1));
 
-        mockMvc.perform(get(QUEUE).with(admin(false, "learning.course.review.any")))
+        mockMvc.perform(get(QUEUE).with(admin("learning.course.review.any")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].releaseId").value("r1"))
                 .andExpect(jsonPath("$.data[0].courseTitle").value("Nginx"))
@@ -103,16 +96,16 @@ class AdminLabReviewControllerSecurityTest {
                 .andExpect(jsonPath("$.data[0].steps").doesNotExist())
                 .andExpect(jsonPath("$.meta.totalElements").value(1));
         when(reviews.list(LabReviewStatus.REJECTED, 3, 5)).thenReturn(new PageResult<>(List.of(), 3, 5, 0));
-        mockMvc.perform(get(QUEUE + "?status=REJECTED&page=3&size=5").with(admin(false, "learning.course.review.any"))).andExpect(status().isOk());
+        mockMvc.perform(get(QUEUE + "?status=REJECTED&page=3&size=5").with(admin("learning.course.review.any"))).andExpect(status().isOk());
         verify(reviews).list(LabReviewStatus.REJECTED, 3, 5);
-        mockMvc.perform(get(QUEUE + "?status=BOGUS").with(admin(false, "learning.course.review.any"))).andExpect(status().isBadRequest());
+        mockMvc.perform(get(QUEUE + "?status=BOGUS").with(admin("learning.course.review.any"))).andExpect(status().isBadRequest());
     }
 
     @Test
     void openingOneReleaseShowsTheScriptsRecipeAndTasks() throws Exception {
         when(reviews.get("r1")).thenReturn(row(LabReviewStatus.PENDING_REVIEW, true));
 
-        mockMvc.perform(get(QUEUE + "/r1").with(admin(false, "learning.course.review.any")))
+        mockMvc.perform(get(QUEUE + "/r1").with(admin("learning.course.review.any")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.statement").value("Statement"))
                 .andExpect(jsonPath("$.data.setupScript").value("useradd x"))
@@ -124,37 +117,33 @@ class AdminLabReviewControllerSecurityTest {
     }
 
     @Test
-    void approvingNeedsReviewAndPublishPermissionsAndAFreshMfaAndUsesTheTokenSubject() throws Exception {
+    void approvingNeedsReviewAndPublishPermissionsAndUsesTheTokenSubject() throws Exception {
         when(reviews.approve("admin-1", "r1")).thenReturn(row(LabReviewStatus.APPROVED, false));
 
-        mockMvc.perform(post(QUEUE + "/r1/approve").with(admin(true, "learning.course.review.any"))).andExpect(status().isForbidden());
-        mockMvc.perform(post(QUEUE + "/r1/approve").with(admin(true, "learning.course.publish.any"))).andExpect(status().isForbidden());
-        mockMvc.perform(post(QUEUE + "/r1/approve").with(admin(false, "learning.course.review.any", "learning.course.publish.any")))
-                .andExpect(status().isForbidden());
+        mockMvc.perform(post(QUEUE + "/r1/approve").with(admin("learning.course.review.any"))).andExpect(status().isForbidden());
+        mockMvc.perform(post(QUEUE + "/r1/approve").with(admin("learning.course.publish.any"))).andExpect(status().isForbidden());
         verifyNoInteractions(reviews);
 
-        mockMvc.perform(post(QUEUE + "/r1/approve").with(admin(true, "learning.course.review.any", "learning.course.publish.any")))
+        mockMvc.perform(post(QUEUE + "/r1/approve").with(admin("learning.course.review.any", "learning.course.publish.any")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.reviewStatus").value("APPROVED"));
         verify(reviews).approve("admin-1", "r1");
     }
 
     @Test
-    void rejectingNeedsReviewPermissionAndMfaAndAReasonOfOneToAThousandCharacters() throws Exception {
+    void rejectingNeedsReviewPermissionAndAReasonOfOneToAThousandCharacters() throws Exception {
         when(reviews.reject(eq("admin-1"), eq("r1"), any())).thenReturn(row(LabReviewStatus.REJECTED, false));
         var json = MediaType.APPLICATION_JSON;
 
-        mockMvc.perform(post(QUEUE + "/r1/reject").with(admin(false, "learning.course.review.any")).contentType(json).content("{\"reason\":\"no\"}"))
-                .andExpect(status().isForbidden());
-        mockMvc.perform(post(QUEUE + "/r1/reject").with(admin(true, "learning.course.review.any")).contentType(json).content("{\"reason\":\"\"}"))
+        mockMvc.perform(post(QUEUE + "/r1/reject").with(admin("learning.course.review.any")).contentType(json).content("{\"reason\":\"\"}"))
                 .andExpect(status().isBadRequest());
-        mockMvc.perform(post(QUEUE + "/r1/reject").with(admin(true, "learning.course.review.any")).contentType(json).content("{}"))
+        mockMvc.perform(post(QUEUE + "/r1/reject").with(admin("learning.course.review.any")).contentType(json).content("{}"))
                 .andExpect(status().isBadRequest());
-        mockMvc.perform(post(QUEUE + "/r1/reject").with(admin(true, "learning.course.review.any")).contentType(json)
+        mockMvc.perform(post(QUEUE + "/r1/reject").with(admin("learning.course.review.any")).contentType(json)
                 .content("{\"reason\":\"" + "x".repeat(1001) + "\"}")).andExpect(status().isBadRequest());
         verifyNoInteractions(reviews);
 
-        mockMvc.perform(post(QUEUE + "/r1/reject").with(admin(true, "learning.course.review.any")).contentType(json).content("{\"reason\":\"Unsafe script\"}"))
+        mockMvc.perform(post(QUEUE + "/r1/reject").with(admin("learning.course.review.any")).contentType(json).content("{\"reason\":\"Unsafe script\"}"))
                 .andExpect(status().isOk());
         verify(reviews).reject("admin-1", "r1", "Unsafe script");
     }

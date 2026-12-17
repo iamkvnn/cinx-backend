@@ -2,7 +2,6 @@ package com.cinx.auth.identity.application;
 
 import com.cinx.auth.account.application.IAccountRoles;
 import com.cinx.auth.identity.application.command.BanUserCommand;
-import com.cinx.auth.identity.application.command.UpdateStaffRolesCommand;
 import com.cinx.auth.identity.application.event.AuthorizationChanged;
 import com.cinx.auth.identity.application.query.IdentityAccountView;
 import com.cinx.auth.identity.domain.AuthorizationRole;
@@ -40,8 +39,6 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class IdentityService implements IIdentityService {
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final Set<AuthorizationRole> WORKFLOW_ROLES = EnumSet.of(AuthorizationRole.LEARNER,
-            AuthorizationRole.INSTRUCTOR, AuthorizationRole.PLATFORM_ADMIN, AuthorizationRole.BREAK_GLASS_ADMIN);
 
     private final IdentityAccountRepository accounts;
     private final IAccountRoles roles;
@@ -131,29 +128,6 @@ public class IdentityService implements IIdentityService {
         return List.copyOf(userIds);
     }
 
-    @Override
-    @Transactional
-    public IdentityAccountView updateStaffRoles(String actorId, String userId, UpdateStaffRolesCommand command) {
-        if (actorId.equals(userId)) throw new BadRequestException(ErrorCode.BAD_REQUEST, "Self role assignment is not allowed");
-        if (command.roles().stream().anyMatch(WORKFLOW_ROLES::contains)) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "Requested role requires a dedicated approval workflow");
-        }
-        IdentityAccount account = lock(userId);
-        Set<AuthorizationRole> held = known(roles.directRoles(userId));
-        Set<AuthorizationRole> toAdd = EnumSet.noneOf(AuthorizationRole.class);
-        Set<AuthorizationRole> toRemove = EnumSet.noneOf(AuthorizationRole.class);
-        for (AuthorizationRole role : AuthorizationRole.values()) {
-            if (WORKFLOW_ROLES.contains(role)) continue;
-            boolean wanted = command.roles().contains(role);
-            if (wanted && !held.contains(role)) toAdd.add(role);
-            if (!wanted && held.contains(role)) toRemove.add(role);
-        }
-        if (toAdd.isEmpty() && toRemove.isEmpty()) return currentView(account);
-        roles.addRoles(userId, names(toAdd));
-        roles.removeRoles(userId, names(toRemove));
-        return persistChange(account, "STAFF_ROLE_SET_UPDATED", null);
-    }
-
     private IdentityAccountView persistChange(IdentityAccount account, String action, AuthorizationRole role) {
         account.markChanged(now());
         accounts.save(account);
@@ -216,12 +190,6 @@ public class IdentityService implements IIdentityService {
                 // a role outside the authorization catalog carries no permission here
             }
         }
-        return result;
-    }
-
-    private static Set<String> names(Set<AuthorizationRole> values) {
-        Set<String> result = new LinkedHashSet<>();
-        values.forEach(role -> result.add(role.name()));
         return result;
     }
 

@@ -66,6 +66,13 @@ public class SubscriptionController {
                 mapper.toResponse(service.change(AuthenticationUtil.extractUserId(), key, request.offerId(), Boolean.TRUE.equals(request.resumeIfCancelling())))));
     }
 
+    @DeleteMapping("/subscriptions/me/scheduled-change")
+    @PreAuthorize("hasAuthority('PERM_commerce.subscription.change.self')")
+    ResponseEntity<ApiResponse<Void>> cancelScheduledChange(@RequestHeader("Idempotency-Key") String key) {
+        service.cancelScheduledChange(AuthenticationUtil.extractUserId(), key);
+        return ResponseEntity.ok(ApiResponse.success("Scheduled plan change canceled", null));
+    }
+
     @PostMapping("/subscriptions/me/resume")
     @PreAuthorize("hasAuthority('PERM_commerce.subscription.change.self')")
     ResponseEntity<ApiResponse<Void>> resume(@RequestHeader("Idempotency-Key") String key) {
@@ -74,7 +81,7 @@ public class SubscriptionController {
     }
 
     @PostMapping("/admin/subscriptions/{subscriptionId}/adjust")
-    @PreAuthorize("hasAuthority('PERM_commerce.subscription.adjust.any') and @cinxMfaVerifier.requireSatisfied(authentication)")
+    @PreAuthorize("hasAuthority('PERM_commerce.subscription.adjust.any')")
     ResponseEntity<ApiResponse<SubscriptionResponse>> adjust(
             @PathVariable String subscriptionId,
             @RequestHeader("Idempotency-Key") String idempotencyKey,

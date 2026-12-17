@@ -52,7 +52,7 @@ public class AdminLabReviewController {
 
     @Operation(summary = "Approve a ROOT lab release: it publishes and the one learners had retires", security = @SecurityRequirement(name = "bearer-jwt"))
     @PostMapping("/{releaseId}/approve")
-    @PreAuthorize("hasAuthority('PERM_learning.course.review.any') and hasAuthority('PERM_learning.course.publish.any') and @cinxMfaVerifier.requireSatisfied(authentication)")
+    @PreAuthorize("hasAuthority('PERM_learning.course.review.any') and hasAuthority('PERM_learning.course.publish.any')")
     public ResponseEntity<ApiResponse<LabReviewResponse>> approve(@PathVariable String releaseId) {
         return ResponseEntity.ok(ApiResponse.success("Lab release approved successfully",
                 mapper.toResponse(reviews.approve(AuthenticationUtil.extractUserId(), releaseId))));
@@ -60,7 +60,7 @@ public class AdminLabReviewController {
 
     @Operation(summary = "Reject a ROOT lab release with a reason", security = @SecurityRequirement(name = "bearer-jwt"))
     @PostMapping("/{releaseId}/reject")
-    @PreAuthorize("hasAuthority('PERM_learning.course.review.any') and @cinxMfaVerifier.requireSatisfied(authentication)")
+    @PreAuthorize("hasAuthority('PERM_learning.course.review.any')")
     public ResponseEntity<ApiResponse<LabReviewResponse>> reject(@PathVariable String releaseId, @Valid @RequestBody RejectLabReviewRequest request) {
         return ResponseEntity.ok(ApiResponse.success("Lab release rejected successfully",
                 mapper.toResponse(reviews.reject(AuthenticationUtil.extractUserId(), releaseId, request.reason()))));

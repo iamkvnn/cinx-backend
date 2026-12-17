@@ -18,7 +18,7 @@ to look at. Items are removed when fixed.
   so a token minted earlier in the second of a revocation stays valid until it expires. Documented
   in `docs/security/authentication-authorization.md` § 18 as accepted.
 - **No hierarchy guard on suspend.** `IdentityService.ban` lets an operator suspend themselves or
-  an account holding `PLATFORM_ADMIN` / `BREAK_GLASS_ADMIN`.
+  an account holding `PLATFORM_ADMIN`.
 - **`findUserIdsByPermission`** throws `IllegalArgumentException` for a permission outside the
   allowlist; no handler for it was found in `common/exception`, so the caller likely gets a 500.
 - **The notification WebSocket does not check freshness.** The gateway cannot see a token inside a

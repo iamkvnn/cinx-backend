@@ -190,25 +190,19 @@ class ActionServiceTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await db.get(PendingAction, due.id)).status, "EXPIRED")
             self.assertEqual((await db.get(PendingAction, fresh.id)).status, "PENDING")
 
-    async def test_permission_rule_needs_the_permission_and_mfa(self):
+    async def test_permission_rule_needs_the_permission(self):
         from app.actions.service import ActionService
         from app.core.problem import ProblemDetailException
 
         action = await self.propose("note.publish", {"text": "hello"})
-        moderator = support.user("m1", permissions={"learning.community.moderate.any"})
         async with self.sessions() as db:
             with self.assertRaises(ProblemDetailException) as raised:
-                await ActionService(db, self.runner, self.types).approve(action.id, moderator, 1)
-        self.assertEqual(raised.exception.code, "MFA_STEP_UP_REQUIRED")
-
-        async with self.sessions() as db:
-            with self.assertRaises(ProblemDetailException) as raised:
-                await ActionService(db, self.runner, self.types).approve(action.id, support.user("x", mfa=True), 1)
+                await ActionService(db, self.runner, self.types).approve(action.id, support.user("x"), 1)
         self.assertEqual(raised.exception.status, 404)
 
-        stepped_up = support.user("m1", permissions={"learning.community.moderate.any"}, mfa=True)
+        moderator = support.user("m1", permissions={"learning.community.moderate.any"})
         async with self.sessions() as db:
-            approved = await ActionService(db, self.runner, self.types).approve(action.id, stepped_up, 1)
+            approved = await ActionService(db, self.runner, self.types).approve(action.id, moderator, 1)
         self.assertEqual(approved.status, "APPROVED")
 
     async def test_revise_bumps_version_and_key_and_keeps_it_pending(self):

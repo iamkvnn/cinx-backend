@@ -6,7 +6,6 @@ import com.cinx.auth.identity.api.dto.request.BanUserRequest;
 import com.cinx.auth.identity.api.dto.IdentityAccountResponse;
 import com.cinx.auth.identity.api.mapper.IdentityAccountMapper;
 import com.cinx.common.dto.ApiResponse;
-import com.cinx.common.utils.AuthenticationUtil;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
@@ -15,7 +14,6 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -35,7 +33,7 @@ public class IdentityController {
     }
 
     @PostMapping("/{userId}/suspend")
-    @PreAuthorize("hasAuthority('PERM_auth.account.suspend.any') and @cinxMfaVerifier.requireSatisfied(authentication)")
+    @PreAuthorize("hasAuthority('PERM_auth.account.suspend.any')")
     @Operation(security = @SecurityRequirement(name = "bearer-jwt"))
     ApiResponse<IdentityAccountResponse> suspend(
             @PathVariable String userId,
@@ -46,20 +44,9 @@ public class IdentityController {
     }
 
     @PostMapping("/{userId}/reactivate")
-    @PreAuthorize("hasAuthority('PERM_auth.account.reactivate.any') and @cinxMfaVerifier.requireSatisfied(authentication)")
+    @PreAuthorize("hasAuthority('PERM_auth.account.reactivate.any')")
     @Operation(security = @SecurityRequirement(name = "bearer-jwt"))
     ApiResponse<IdentityAccountResponse> reactivate(@PathVariable String userId) {
         return new ApiResponse<>(true, "Account reactivated successfully", mapper.toDto(identityService.unban(userId)));
-    }
-
-    @PutMapping("/{userId}/roles")
-    @PreAuthorize("hasAuthority('PERM_auth.role.assign.any') and @cinxMfaVerifier.requireSatisfied(authentication)")
-    @Operation(security = @SecurityRequirement(name = "bearer-jwt"))
-    ApiResponse<IdentityAccountResponse> updateRoles(
-            @PathVariable String userId,
-            @Valid @RequestBody com.cinx.auth.identity.api.dto.UpdateRolesRequest request
-    ) {
-        return ApiResponse.success("Account roles updated successfully",
-                mapper.toDto(identityService.updateStaffRoles(AuthenticationUtil.extractUserId(), userId, mapper.toCommand(request))));
     }
 }
