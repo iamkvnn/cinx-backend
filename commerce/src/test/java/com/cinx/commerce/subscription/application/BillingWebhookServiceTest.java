@@ -50,11 +50,12 @@ class BillingWebhookServiceTest {
     @Mock AuthEligibility eligibility;
     @Mock EntitlementSnapshots snapshots;
     @Mock PlanCatalogLookup plans;
+    @Mock SubscriptionProvisioningService provisioning;
     BillingWebhookService service;
 
     @BeforeEach
     void setUp() {
-        service = new BillingWebhookService(inbox, commands, pointers, subscriptions, subjects, eligibility, snapshots, plans, Clock.fixed(NOW_INSTANT, ZoneOffset.UTC));
+        service = new BillingWebhookService(inbox, commands, pointers, subscriptions, subjects, eligibility, snapshots, plans, provisioning, Clock.fixed(NOW_INSTANT, ZoneOffset.UTC));
     }
 
     @Test
@@ -253,6 +254,54 @@ class BillingWebhookServiceTest {
         verify(pointers, never()).save(any());
         verify(snapshots, never()).publish(any(), any());
         assertThat(savedInbox().getFailureCode()).isEqualTo("ACTIVATION_SLOT_TAKEN");
+    }
+
+    @Test
+    void aSubscriptionThatNowChargesAnotherPriceMovesToThatPlanAndTakesTheNewPeriod() {
+        givenFreshEvent();
+        CommerceSubscription current = subscription("ACTIVE", "ACTIVE", 5);
+        when(subscriptions.findByProviderRef("STRIPE", "default", "sub_ref")).thenReturn(Optional.of(current));
+        when(eligibility.isActive(any())).thenReturn(true);
+        when(subjects.findById("s1")).thenReturn(Optional.of(subject()));
+        when(plans.offerForProviderPrice("price_max")).thenReturn(Optional.of(new ProviderOffer("o-max", "pv-max", "price-max-id")));
+
+        service.accept("stripe", "default", BODY, new BillingProvider.NormalizedWebhook("evt-9", "sub_ref", 6, "customer.subscription.updated",
+                "active", NOW_INSTANT, "cmd-1", "cus_1", "price_max", Instant.parse("2026-12-17T10:00:00Z"), Instant.parse("2027-01-17T10:00:00Z"), true));
+
+        assertThat(current.getPlanVersionId()).isEqualTo("pv-max");
+        assertThat(current.getPriceId()).isEqualTo("price-max-id");
+        assertThat(current.getCurrentPeriodEnd()).isEqualTo(LocalDateTime.of(2027, 1, 17, 10, 0));
+        assertThat(current.isCancelAtPeriodEnd()).isTrue();
+        verify(snapshots).publish(eq("s1"), any());
+    }
+
+    @Test
+    void aSubscriptionOnTheSamePriceKeepsItsPlan() {
+        givenFreshEvent();
+        CommerceSubscription current = subscription("ACTIVE", "ACTIVE", 5);
+        when(subscriptions.findByProviderRef("STRIPE", "default", "sub_ref")).thenReturn(Optional.of(current));
+        when(eligibility.isActive(any())).thenReturn(true);
+        when(subjects.findById("s1")).thenReturn(Optional.of(subject()));
+        when(plans.offerForProviderPrice("price_same")).thenReturn(Optional.of(new ProviderOffer("o1", "pv1", "price-1")));
+
+        service.accept("stripe", "default", BODY, new BillingProvider.NormalizedWebhook("evt-9", "sub_ref", 6, "customer.subscription.updated",
+                "active", NOW_INSTANT, null, "cus_1", "price_same", null, null, false));
+
+        assertThat(current.getPlanVersionId()).isEqualTo("pv1");
+        assertThat(current.isCancelAtPeriodEnd()).isFalse();
+    }
+
+    @Test
+    void aSubscriptionThatIsDeletedSendsTheAccountBackToTheFreePlan() {
+        givenFreshEvent();
+        CommerceSubscription current = subscription("ACTIVE", "ACTIVE", 5);
+        when(subscriptions.findByProviderRef("STRIPE", "default", "sub_ref")).thenReturn(Optional.of(current));
+        when(eligibility.isActive(any())).thenReturn(true);
+        when(subjects.findById("s1")).thenReturn(Optional.of(subject()));
+
+        service.accept("stripe", "default", BODY, event("evt-9", 6, "customer.subscription.deleted", "canceled"));
+
+        verify(provisioning).restoreFreeSubscription("user-1", "PAID_PLAN_ENDED");
     }
 
     private void givenFreshEvent() {

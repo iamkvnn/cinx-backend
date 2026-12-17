@@ -37,6 +37,7 @@ public class BillingWebhookService {
     private final AuthEligibility eligibility;
     private final EntitlementSnapshots snapshotPublisher;
     private final PlanCatalogLookup plans;
+    private final SubscriptionProvisioningService provisioning;
     private final Clock clock;
 
     @Transactional
@@ -78,6 +79,10 @@ public class BillingWebhookService {
             }
             subscription.advanceVersion();
             subscription.setBillingStatus(nextBillingStatus);
+            boolean subscriptionEvent = event.eventType() != null && event.eventType().startsWith("customer.subscription.");
+            if (subscriptionEvent) {
+                followSubscription(subscription, event, nextBillingStatus);
+            }
             String accessStatus = normalizeAccessStatus(event.eventType(), event.status());
             if (!eligible(subscription)) {
                 // Billing confirmation never bypasses the latest committed
@@ -89,6 +94,10 @@ public class BillingWebhookService {
             subscription.setUpdatedAt(now());
             subscriptions.save(subscription);
             snapshotPublisher.publish(subscription.getSubjectId(), snapshot(subscription));
+            if (subscriptionEvent && event.eventType().endsWith(".deleted")) {
+                subjects.findById(subscription.getSubjectId()).ifPresent(subject ->
+                        provisioning.restoreFreeSubscription(subject.getSubjectReference(), "PAID_PLAN_ENDED"));
+            }
         });
         if (known.isEmpty()) {
             activateFirstPayment(normalizedProvider, account, event, record);
@@ -98,6 +107,24 @@ public class BillingWebhookService {
             record.setProcessedAt(now());
         }
         inbox.save(record);
+    }
+
+    /**
+     * Keeps the row in step with what Stripe says about its subscription: the period, the cancel-at-period-end flag, and
+     * the plan version of the price it now charges. Stripe does the arithmetic, so an upgrade shows here at once and a
+     * downgrade or a change of cycle shows when Stripe moves the subscription to the new price at the end of the period.
+     */
+    private void followSubscription(CommerceSubscription subscription, BillingProvider.NormalizedWebhook event, String billingStatus) {
+        if (event.periodStart() != null) subscription.setCurrentPeriodStart(utc(event.periodStart()));
+        if (event.periodEnd() != null) subscription.setCurrentPeriodEnd(utc(event.periodEnd()));
+        subscription.setCancelAtPeriodEnd(event.cancelAtPeriodEnd());
+        if (!"ACTIVE".equals(billingStatus) && !"TRIALING".equals(billingStatus)) return;
+        plans.offerForProviderPrice(event.priceReference())
+                .filter(offer -> !offer.planVersionId().equals(subscription.getPlanVersionId()))
+                .ifPresent(offer -> {
+                    subscription.setPlanVersionId(offer.planVersionId());
+                    subscription.setPriceId(offer.priceId());
+                });
     }
 
     /**

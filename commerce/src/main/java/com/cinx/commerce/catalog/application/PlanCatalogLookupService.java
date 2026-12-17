@@ -2,6 +2,7 @@ package com.cinx.commerce.catalog.application;
 
 import com.cinx.commerce.catalog.application.query.PlanFeatureGrant;
 import com.cinx.commerce.catalog.application.query.PlanVersionRef;
+import com.cinx.commerce.catalog.application.query.PriceTerms;
 import com.cinx.commerce.catalog.application.query.ProviderOffer;
 import com.cinx.commerce.catalog.application.query.SaleableOffer;
 import com.cinx.commerce.catalog.domain.PlanCatalogRepository;
@@ -59,7 +60,9 @@ public class PlanCatalogLookupService implements PlanCatalogLookup {
             }
             providerPriceRef = price.getProviderPriceRef();
         }
-        return new SaleableOffer(offer.getId(), offer.getPriceId(), providerPriceRef);
+        String eligibilityPolicyKey = catalog.findProductLineById(plan.getProductLineId())
+                .map(line -> line.getEligibilityPolicyKey()).orElse(null);
+        return new SaleableOffer(offer.getId(), offer.getPriceId(), providerPriceRef, eligibilityPolicyKey);
     }
 
     @Override
@@ -68,6 +71,13 @@ public class PlanCatalogLookupService implements PlanCatalogLookup {
         if (providerPriceRef == null || providerPriceRef.isBlank()) return Optional.empty();
         return catalog.findPriceByProviderRef(providerPriceRef).flatMap(price -> catalog.findOffersByPrice(price.getId(), "ACTIVE").stream()
                 .findFirst().map(offer -> new ProviderOffer(offer.getId(), offer.getPlanVersionId(), price.getId())));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<PriceTerms> priceTerms(String priceId) {
+        if (priceId == null) return Optional.empty();
+        return catalog.findPriceById(priceId).map(price -> new PriceTerms(price.getAmount(), price.getBillingInterval(), price.getIntervalCount()));
     }
 
     @Override
