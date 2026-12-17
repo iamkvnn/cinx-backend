@@ -120,6 +120,56 @@ class StripeBillingProviderTest {
     }
 
     @Test
+    void changeSubscriptionAtPeriodEnd_putsTheNewPriceInASecondPhaseWithoutProration() {
+        String subscription = "{\"id\":\"sub_1\",\"status\":\"active\",\"current_period_start\":1000,\"current_period_end\":2000,\"created\":5,\"schedule\":null}";
+        String schedule = "{\"id\":\"sub_sched_1\",\"phases\":[{\"start_date\":1000,\"end_date\":2000,\"items\":[{\"price\":\"price_old\",\"quantity\":1}]}]}";
+        server.expect(requestTo(BASE + "/v1/subscriptions/sub_1")).andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess(subscription, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE + "/v1/subscription_schedules")).andExpect(method(HttpMethod.POST))
+                .andExpect(content().formDataContains(Map.of("from_subscription", "sub_1")))
+                .andRespond(withSuccess("{\"id\":\"sub_sched_1\"}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE + "/v1/subscription_schedules/sub_sched_1")).andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess(schedule, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE + "/v1/prices/price_new")).andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("{\"recurring\":{\"interval\":\"year\"}}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE + "/v1/subscription_schedules/sub_sched_1")).andExpect(method(HttpMethod.POST))
+                .andExpect(content().formDataContains(Map.ofEntries(
+                        Map.entry("end_behavior", "release"),
+                        Map.entry("phases[0][start_date]", "1000"), Map.entry("phases[0][end_date]", "2000"),
+                        Map.entry("phases[0][items][0][price]", "price_old"), Map.entry("phases[0][items][0][quantity]", "1"),
+                        Map.entry("phases[1][items][0][price]", "price_new"), Map.entry("phases[1][items][0][quantity]", "1"),
+                        Map.entry("phases[1][duration][interval]", "year"), Map.entry("phases[1][duration][interval_count]", "1"),
+                        Map.entry("phases[1][proration_behavior]", "none"))))
+                .andRespond(withSuccess(schedule, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE + "/v1/subscriptions/sub_1")).andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess(subscription, MediaType.APPLICATION_JSON));
+
+        ProviderSubscription sub = provider.changeSubscriptionAtPeriodEnd(new ChangeCommand("cmd4", "sub_1", "price_new"));
+
+        assertThat(sub.reference()).isEqualTo("sub_1");
+        server.verify();
+    }
+
+    @Test
+    void changeSubscriptionAtPeriodEnd_reusesTheScheduleTheSubscriptionAlreadyHas() {
+        String subscription = "{\"id\":\"sub_1\",\"status\":\"active\",\"created\":5,\"schedule\":\"sub_sched_9\"}";
+        String schedule = "{\"id\":\"sub_sched_9\",\"phases\":[{\"start_date\":1000,\"end_date\":2000,\"items\":[{\"price\":{\"id\":\"price_old\"},\"quantity\":2}]}]}";
+        server.expect(requestTo(BASE + "/v1/subscriptions/sub_1")).andRespond(withSuccess(subscription, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE + "/v1/subscription_schedules/sub_sched_9")).andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess(schedule, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE + "/v1/prices/price_new")).andRespond(withSuccess("{\"recurring\":{\"interval\":\"month\"}}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE + "/v1/subscription_schedules/sub_sched_9")).andExpect(method(HttpMethod.POST))
+                .andExpect(content().formDataContains(Map.of("phases[0][items][0][price]", "price_old", "phases[0][items][0][quantity]", "2",
+                        "phases[1][duration][interval]", "month")))
+                .andRespond(withSuccess(schedule, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE + "/v1/subscriptions/sub_1")).andRespond(withSuccess(subscription, MediaType.APPLICATION_JSON));
+
+        provider.changeSubscriptionAtPeriodEnd(new ChangeCommand("cmd5", "sub_1", "price_new"));
+
+        server.verify();
+    }
+
+    @Test
     void cancelAndResume_deriveStableIdempotencyKeysFromTheSubscription() {
         server.expect(requestTo(BASE + "/v1/subscriptions/sub_1")).andExpect(header("Idempotency-Key", "cinx_cancel_sub_1"))
                 .andExpect(content().formDataContains(Map.of("cancel_at_period_end", "true")))

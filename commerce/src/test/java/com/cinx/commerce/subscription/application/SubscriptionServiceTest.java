@@ -2,6 +2,7 @@ package com.cinx.commerce.subscription.application;
 
 import com.cinx.commerce.catalog.application.PlanCatalogLookup;
 import com.cinx.commerce.catalog.application.query.PlanFeatureGrant;
+import com.cinx.commerce.catalog.application.query.PriceTerms;
 import com.cinx.commerce.catalog.application.query.SaleableOffer;
 import com.cinx.commerce.subscription.application.command.AdjustSubscriptionCommand;
 import com.cinx.commerce.subscription.application.query.CheckoutSessionView;
@@ -337,6 +338,77 @@ class SubscriptionServiceTest {
     }
 
     @Test
+    void anUpgradeOnTheSameCycleIsAppliedAtOnce() {
+        givenAChange("price-plus", "MONTH", "99000", "price-max", "MONTH", "199000");
+
+        service.change("user-1", "key-1", "o-new");
+
+        verify(provider).changeSubscription(any());
+        verify(provider, never()).changeSubscriptionAtPeriodEnd(any());
+    }
+
+    @Test
+    void aCheaperPlanWaitsForTheEndOfThePeriod() {
+        givenAChange("price-max", "MONTH", "199000", "price-plus", "MONTH", "99000");
+
+        service.change("user-1", "key-1", "o-new");
+
+        verify(provider).changeSubscriptionAtPeriodEnd(any());
+        verify(provider, never()).changeSubscription(any());
+    }
+
+    @Test
+    void aChangeOfCycleWaitsEvenWhenTheNewPlanCostsMore() {
+        givenAChange("price-plus", "MONTH", "99000", "price-max-year", "YEAR", "1990000");
+
+        service.change("user-1", "key-1", "o-new");
+
+        verify(provider).changeSubscriptionAtPeriodEnd(any());
+        verify(provider, never()).changeSubscription(any());
+    }
+
+    @Test
+    void aChangeWhosePriceIsUnknownWaitsForTheEndOfThePeriod() {
+        givenAChange("price-plus", "MONTH", "99000", "price-new", "MONTH", "199000");
+        when(plans.priceTerms("price-new")).thenReturn(Optional.empty());
+
+        service.change("user-1", "key-1", "o-new");
+
+        verify(provider).changeSubscriptionAtPeriodEnd(any());
+    }
+
+    @Test
+    void anInstructorPlanIsNotSoldToAnAccountWithoutTheInstructorRole() {
+        when(plans.resolveSaleableOffer("o-pro", NOW)).thenReturn(new SaleableOffer("o-pro", "price-pro", "stripe_pro", "VERIFIED_INSTRUCTOR"));
+
+        assertThatThrownBy(() -> service.createCheckout("user-1", "key-1", "o-pro", "/plans"))
+                .isInstanceOf(ForbiddenException.class).hasMessageContaining("instructor accounts");
+        verify(provider, never()).createSubscriptionCheckout(any());
+    }
+
+    @Test
+    void anInstructorPlanPassesTheCheckForAnInstructorAccount() {
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.authentication.TestingAuthenticationToken("user-1", "n/a", "ROLE_INSTRUCTOR"));
+        try {
+            ReflectionTestUtils.setField(service, "billingEnabled", true);
+            when(plans.resolveSaleableOffer("o-pro", NOW)).thenReturn(new SaleableOffer("o-pro", "price-pro", "stripe_pro", "VERIFIED_INSTRUCTOR"));
+            givenNewCommand();
+            when(subjects.findById("s1")).thenReturn(Optional.of(subject()));
+            when(provider.providerName()).thenReturn("STRIPE");
+            when(provider.createCustomer(any(), any(), any())).thenReturn("cus_1");
+            when(provider.createSubscriptionCheckout(any())).thenReturn(
+                    new BillingProvider.CheckoutSession("sess-9", "https://pay.example/pro", NOW_INSTANT.plusSeconds(1800)));
+
+            CheckoutSessionView view = service.createCheckout("user-1", "key-1", "o-pro", "/plans");
+
+            assertThat(view.checkoutUrl()).isEqualTo("https://pay.example/pro");
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
     void resumingClearsTheCancellationAndAsksTheProvider() {
         ReflectionTestUtils.setField(service, "billingEnabled", true);
         CommerceSubscription current = givenCurrent("ACTIVE", "ACTIVE");
@@ -429,6 +501,22 @@ class SubscriptionServiceTest {
     }
 
     // ---- fixtures
+
+    /** A paid subscription on one price and a request to move to another, with what each price charges. */
+    private void givenAChange(String currentPrice, String currentInterval, String currentAmount,
+                              String targetPrice, String targetInterval, String targetAmount) {
+        ReflectionTestUtils.setField(service, "billingEnabled", true);
+        givenOffer("o-new", targetPrice);
+        CommerceSubscription current = givenCurrent("ACTIVE", "ACTIVE");
+        current.setProviderSubscriptionRef("sub_x");
+        current.setPriceId(currentPrice);
+        givenNewCommand();
+        lenient().when(plans.priceTerms(currentPrice)).thenReturn(Optional.of(new PriceTerms(new java.math.BigDecimal(currentAmount), currentInterval, 1)));
+        lenient().when(plans.priceTerms(targetPrice)).thenReturn(Optional.of(new PriceTerms(new java.math.BigDecimal(targetAmount), targetInterval, 1)));
+        BillingProvider.ProviderSubscription remote = new BillingProvider.ProviderSubscription("sub_x", "ACTIVE", NOW_INSTANT, NOW_INSTANT.plusSeconds(86400), false, 6L);
+        lenient().when(provider.changeSubscription(any())).thenReturn(remote);
+        lenient().when(provider.changeSubscriptionAtPeriodEnd(any())).thenReturn(remote);
+    }
 
     private void givenOffer(String offerId, String priceId) {
         when(plans.resolveSaleableOffer(offerId, NOW)).thenReturn(new SaleableOffer(offerId, priceId, priceId == null ? null : "stripe_" + priceId));

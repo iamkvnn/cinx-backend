@@ -2,6 +2,7 @@ package com.cinx.commerce.catalog.application;
 
 import com.cinx.commerce.catalog.application.query.PlanFeatureGrant;
 import com.cinx.commerce.catalog.application.query.PlanVersionRef;
+import com.cinx.commerce.catalog.application.query.PriceTerms;
 import com.cinx.commerce.catalog.application.query.ProviderOffer;
 import com.cinx.commerce.catalog.application.query.SaleableOffer;
 
@@ -21,6 +22,9 @@ public interface PlanCatalogLookup {
 
     /** The active offer of a price the billing provider knows; no sales window is applied, since the payment is already made. */
     Optional<ProviderOffer> offerForProviderPrice(String providerPriceRef);
+
+    /** What the price charges, to tell an upgrade from a downgrade or a change of cycle. */
+    Optional<PriceTerms> priceTerms(String priceId);
 
     /** The code of the plan a plan version belongs to. */
     Optional<String> planCodeOfVersion(String planVersionId);

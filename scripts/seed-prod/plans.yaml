@@ -100,7 +100,7 @@ plans:
     grants:
       learning.subscription-catalog.access: true
       recommendation.agent.advanced: true
-      assistant.credits: 4000
+      assistant.credits: 6000
       assistant.course-checks: 10
       assistant.qna-drafts: 80
       assistant.grading-suggestions: 50
@@ -109,8 +109,8 @@ plans:
       learning.instructor.ai-slides: true
       learning.instructor.ai-video.minutes: 60
       learning.instructor.ai-video.max-minutes: 10
-      learning.lab.runs: 1000
-      learning.lab.environment-minutes: 600
+      learning.lab.runs: 3000
+      learning.lab.environment-minutes: 1800
       studio.lab.test-machine-minutes: 300
       campus.zone.host: true
       campus.lecture-hall: true
@@ -144,8 +144,8 @@ plans:
       learning.instructor.ai-slides: true
       learning.instructor.ai-video.minutes: 300
       learning.instructor.ai-video.max-minutes: 30
-      learning.lab.runs: 3000
-      learning.lab.environment-minutes: 1800
+      learning.lab.runs: 6000
+      learning.lab.environment-minutes: 3600
       studio.lab.environment.root: true
       studio.lab.test-machine-minutes: 1200
       campus.zone.host: true

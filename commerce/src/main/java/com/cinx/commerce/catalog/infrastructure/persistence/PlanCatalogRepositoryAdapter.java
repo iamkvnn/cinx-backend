@@ -160,6 +160,12 @@ class PlanCatalogRepositoryAdapter implements PlanCatalogRepository {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<PlanPrice> findPriceById(String id) {
+        return prices.findById(id).map(priceMapper::toDomain);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<PlanPrice> findPriceByProviderRef(String providerPriceRef) {
         return prices.findFirstByProviderPriceRef(providerPriceRef).map(priceMapper::toDomain);
     }

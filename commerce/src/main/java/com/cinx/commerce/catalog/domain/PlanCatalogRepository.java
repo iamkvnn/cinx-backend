@@ -46,6 +46,8 @@ public interface PlanCatalogRepository {
     /** The price the billing provider knows under this id. */
     Optional<PlanPrice> findPriceByProviderRef(String providerPriceRef);
 
+    Optional<PlanPrice> findPriceById(String id);
+
     List<PlanOffer> findOffersByPrice(String priceId, String status);
 
     /** The version's entitlements in feature-key order. */
