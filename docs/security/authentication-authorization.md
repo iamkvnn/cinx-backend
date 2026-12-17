@@ -253,13 +253,13 @@ through the roles; internal permissions go on service tokens through
 `service_client_permission`, and a human role never includes one.
 
 The matrix is data in auth's database, seeded by `V8__role_permissions.sql` and
-reduced to one admin role by `V10__single_admin_role.sql`: `role_permission`
+reduced to one admin role by `V13__single_admin_role.sql`: `role_permission`
 lists the permissions of each role. Auth loads it at startup (`RoleCatalog`,
 `JdbcRoleCatalogLoader`) to validate grants, calculate permission membership and
 fill the `entitlements` claim. Do not keep a second role-to-permission map in
 Java, and do not copy the matrix into docs: read the migration, and change it
 with a new migration, never by editing an applied one. To list one role's permissions:
-`grep "'<ROLE>'" auth/src/main/resources/db/migration/V10__single_admin_role.sql`.
+`grep "'<ROLE>'" auth/src/main/resources/db/migration/V13__single_admin_role.sql`.
 
 Role-assignment delegation is policy:
 
