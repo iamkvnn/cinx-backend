@@ -1,0 +1,123 @@
+key: english-office
+title: "Tiếng Anh giao tiếp công sở"
+category: Ngoại ngữ
+instructor: quynh-anh
+price: 449000
+discounted: 349000
+certificate: true
+description: >-
+  Tiếng Anh dùng được ngay trong công việc: chào hỏi và làm quen, họp, trao đổi qua điện thoại và email, nêu ý kiến và hỏi
+  lại khi chưa hiểu. Ví dụ và mẫu câu có giải thích bằng tiếng Việt.
+outcomes:
+  - Tự giới thiệu và làm quen với đồng nghiệp, đối tác bằng tiếng Anh
+  - Tham gia họp: đưa ý kiến, đồng ý, phản đối lịch sự, hỏi lại
+  - Nghe và ghi lại thông tin trong cuộc gọi
+  - Viết email ngắn bằng tiếng Anh đúng giọng công việc
+sections:
+  - title: "Làm quen và xã giao"
+    lessons:
+      - type: article
+        title: "Tự giới thiệu và small talk"
+        minutes: 10
+        preview: true
+        body: |
+          ## Tự giới thiệu ngắn
+          Cấu trúc: tên, vai trò, nơi làm việc, một chi tiết thú vị.
+          - "Hi, I'm Lan. I work in the finance team, mainly on monthly reports."
+          - "Nice to meet you. How long have you been with the company?"
+          ## Small talk an toàn
+          Chủ đề dễ nói: công việc, thời tiết, chuyến đi, món ăn. Nên tránh hỏi tuổi, lương, quan điểm chính trị.
+          Hỏi câu mở như "How was your weekend?" thay vì câu có/không để cuộc trò chuyện tiếp tục.
+          ## Kết thúc cuộc trò chuyện
+          "It was great talking to you. Let's catch up again soon." hoặc "I should get back to my desk."
+      - type: article
+        title: "Mẫu câu lịch sự khi nhờ và đáp lại"
+        minutes: 10
+        body: |
+          ## Nhờ giúp đỡ
+          - "Could you send me the file, please?" lịch sự trong hầu hết trường hợp.
+          - "Would it be possible to move the deadline to Friday?" dùng khi đề nghị có thể gây khó cho người nghe.
+          Tránh "Give me the file", nghe như ra lệnh.
+          ## Đồng ý và từ chối
+          - "Sure, no problem." / "Of course."
+          - "I'm afraid I can't make it on Tuesday. Would Wednesday work?"
+          ## Khi chưa nghe rõ
+          "Sorry, could you say that again?" hoặc "Do you mean...?" Hỏi lại không đáng ngại; nó tránh hiểu nhầm về sau.
+      - type: quiz
+        title: "Kiểm tra: xã giao"
+        minutes: 6
+        questions:
+          - q: "Câu nào lịch sự nhất khi nhờ đồng nghiệp gửi tệp?"
+            options: ["Send me the file.", "Could you send me the file, please?", "You must send the file.", "File now."]
+            answer: 1
+            explain: "Could you... please là cách nhờ lịch sự thông dụng."
+          - q: "Câu hỏi nào giúp cuộc trò chuyện kéo dài hơn?"
+            options: ["Did you have a good weekend?", "How was your weekend?", "Are you busy?", "Is it cold?"]
+            answer: 1
+            explain: "Câu hỏi mở với How/What khuyến khích người nghe kể thêm."
+          - q: "Khi chưa nghe rõ, nên nói gì?"
+            options: ["Im lặng gật đầu", "Sorry, could you say that again?", "What?!", "Never mind."]
+            answer: 1
+            explain: "Hỏi lại lịch sự giúp tránh hiểu nhầm."
+  - title: "Họp và trao đổi công việc"
+    lessons:
+      - type: article
+        title: "Cụm từ dùng trong cuộc họp"
+        minutes: 12
+        body: |
+          ## Mở đầu và nêu mục đích
+          "Let's get started." "The purpose of today's meeting is to decide the launch date."
+          ## Nêu ý kiến
+          - "In my opinion, we should test it first."
+          - "I think we could reduce the scope."
+          ## Đồng ý, phản đối lịch sự
+          - Đồng ý: "I agree with that." "That makes sense."
+          - Phản đối nhẹ: "I see your point, but I'm worried about the budget."
+          ## Ngắt lời và quay lại
+          "Sorry to interrupt, may I add something?" và "Let's get back to the agenda."
+          ## Kết thúc
+          "To summarise, we agreed to launch on the 15th. Lan will send the minutes."
+      - type: article
+        title: "Gọi điện thoại và viết email ngắn"
+        minutes: 12
+        body: |
+          ## Mở đầu cuộc gọi
+          "Hello, this is Lan from ABC Company. May I speak to Mr. Minh?"
+          ## Ghi lại thông tin
+          Hỏi lại số và tên: "Could you spell that, please?" "Let me repeat to make sure: the meeting is on the 12th at 3 p.m."
+          ## Email ngắn
+          ```
+          Subject: Meeting time confirmation
+
+          Hi Minh,
+          I'm writing to confirm our meeting on Tuesday, 12 May at 3 p.m.
+          Please let me know if this time still works for you.
+
+          Best regards,
+          Lan
+          ```
+          Mở đầu bằng lý do viết, nêu một việc cần làm, kết thúc lịch sự.
+      - type: quiz
+        title: "Kiểm tra: họp và liên lạc"
+        minutes: 6
+        questions:
+          - q: "Câu nào dùng để phản đối một cách lịch sự?"
+            options: ["You are wrong.", "I see your point, but I'm worried about the budget.", "No.", "That is stupid."]
+            answer: 1
+            explain: "Ghi nhận ý kiến rồi nêu lo ngại là cách nhẹ nhàng."
+          - q: "Khi muốn tóm tắt cuộc họp, bạn mở đầu bằng cụm nào?"
+            options: ["To summarise,", "By the way,", "Anyway,", "Before,"]
+            answer: 0
+            explain: "To summarise dùng để tóm tắt các điểm đã thống nhất."
+          - q: "Trong cuộc gọi, để chắc chắn đã nghe đúng thông tin, bạn nên làm gì?"
+            options: ["Đoán", "Nhắc lại để xác nhận", "Cúp máy", "Hỏi lại cả cuộc gọi"]
+            answer: 1
+            explain: "Nhắc lại thông tin quan trọng để tránh sai sót."
+      - type: assignment
+        title: "Bài tập: kịch bản cuộc họp ngắn"
+        minutes: 40
+        summary: "Viết hội thoại 10 lượt về việc dời ngày ra mắt sản phẩm, dùng ít nhất năm cụm từ trong bài, rồi viết email xác nhận. Nộp một tệp văn bản. Chi tiết trong tệp đề bài đính kèm."
+        description: |
+          Viết một đoạn hội thoại khoảng 10 lượt lời giữa hai đồng nghiệp bàn việc dời ngày ra mắt sản phẩm. Dùng ít nhất
+          năm cụm từ trong bài (nêu ý kiến, đồng ý, phản đối lịch sự, hỏi lại, tóm tắt).
+          Sau đó viết một email xác nhận kết quả họp gồm tiêu đề và ba đến bốn câu. Nộp một tệp văn bản.

@@ -1,0 +1,107 @@
+key: productivity
+title: "Quản lý thời gian và năng suất cá nhân"
+category: Kỹ năng làm việc
+instructor: thu-ha
+price: 299000
+discounted: 199000
+certificate: true
+description: >-
+  Hệ thống đơn giản để bớt quá tải: ghi lại mọi việc, chọn việc quan trọng, lập kế hoạch tuần và giữ sự tập trung. Có biểu
+  mẫu áp dụng ngay từ tuần đầu.
+outcomes:
+  - Gom mọi việc cần làm về một nơi và xử lý theo quy trình rõ ràng
+  - Phân loại việc theo mức quan trọng và khẩn cấp
+  - Lập kế hoạch tuần thực tế, chừa thời gian cho việc phát sinh
+  - Giảm xao nhãng và bảo vệ thời gian làm việc sâu
+sections:
+  - title: "Gom việc và chọn việc"
+    lessons:
+      - type: article
+        title: "Vì sao đầu óc không phải nơi chứa việc"
+        minutes: 8
+        preview: true
+        body: |
+          ## Gánh nặng của việc chưa ghi
+          Khi giữ mọi việc trong đầu, bộ não liên tục nhắc bạn, gây cảm giác quá tải dù việc chưa tới hạn. Ghi chúng ra một
+          nơi tin cậy giúp đầu óc rảnh để suy nghĩ.
+          ## Hộp thu việc
+          Chọn một nơi duy nhất để ghi mọi thứ: sổ tay, ứng dụng ghi chú hoặc danh sách việc. Ghi ngay khi nghĩ ra, chưa cần
+          sắp xếp.
+          ## Xử lý hộp thu mỗi ngày
+          Mỗi ngày dành 10 phút duyệt hộp thu. Với từng mục, hỏi: có hành động được không? Nếu không, bỏ đi hoặc lưu tham khảo.
+          Nếu làm dưới hai phút, làm ngay. Nếu lâu hơn, đặt lịch hoặc giao người khác.
+      - type: article
+        title: "Ma trận quan trọng và khẩn cấp"
+        minutes: 10
+        body: |
+          ## Bốn nhóm việc
+          - Quan trọng và khẩn cấp: làm ngay (sự cố, hạn nộp sát nút).
+          - Quan trọng nhưng không khẩn cấp: lên lịch (học tập, kế hoạch, sức khoẻ).
+          - Khẩn cấp nhưng không quan trọng: giao hoặc rút gọn (nhiều cuộc gọi, tin nhắn).
+          - Không quan trọng, không khẩn cấp: bỏ.
+          ## Điều cần để ý
+          Phần lớn giá trị dài hạn nằm ở nhóm thứ hai. Nếu bạn chỉ xử lý việc khẩn cấp, nhóm này bị bỏ quên cho đến khi nó
+          trở thành khủng hoảng. Mỗi tuần hãy dành thời gian cố định cho nhóm này trước khi lịch bị lấp đầy.
+      - type: quiz
+        title: "Kiểm tra: gom việc và ưu tiên"
+        minutes: 6
+        questions:
+          - q: "Việc quan trọng nhưng chưa khẩn cấp nên xử lý thế nào?"
+            options: ["Bỏ qua", "Lên lịch thời gian cụ thể", "Giao hết cho người khác", "Làm khi rảnh"]
+            answer: 1
+            explain: "Không đặt lịch thì việc loại này thường bị đẩy lùi mãi."
+          - q: "Khi duyệt hộp thu, việc làm dưới hai phút nên được xử lý ra sao?"
+            options: ["Làm ngay", "Để sang tuần", "Đưa vào dự án", "Xoá"]
+            answer: 0
+            explain: "Ghi lại và quản lý việc nhỏ tốn nhiều thời gian hơn làm luôn."
+          - q: "Vì sao nên ghi mọi việc ra thay vì nhớ?"
+            options: ["Để trông chuyên nghiệp", "Giảm gánh nặng ghi nhớ trong đầu", "Để khoe", "Không có lý do"]
+            answer: 1
+            explain: "Ghi ra giúp đầu óc tập trung vào việc đang làm."
+  - title: "Lên kế hoạch và giữ tập trung"
+    lessons:
+      - type: article
+        title: "Kế hoạch tuần thực tế"
+        minutes: 10
+        body: |
+          ## Ba việc lớn mỗi tuần
+          Cuối tuần trước, chọn tối đa ba kết quả quan trọng nhất cho tuần tới. Mỗi kết quả viết ở dạng có thể kiểm tra:
+          "Hoàn thành bản đề xuất gửi khách" tốt hơn "Làm đề xuất".
+          ## Chừa khoảng đệm
+          Chỉ xếp lịch khoảng 60 đến 70% thời gian làm việc; phần còn lại dành cho họp phát sinh, trả lời tin nhắn và việc
+          kéo dài hơn dự kiến. Người ta thường đánh giá thấp thời gian cần cho một việc.
+          ## Rà soát cuối tuần
+          Mười lăm phút: xem việc nào đã xong, việc nào dở dang vì sao, và rút ra một điều chỉnh cho tuần sau.
+      - type: article
+        title: "Bảo vệ sự tập trung"
+        minutes: 10
+        body: |
+          ## Chuyển đổi tác vụ có giá
+          Mỗi lần dừng để xem tin nhắn, bạn cần thời gian để quay lại mạch suy nghĩ. Gom việc kiểu này vào vài khung giờ cố
+          định trong ngày.
+          ## Khung làm việc sâu
+          Đặt một hoặc hai khung 60 đến 90 phút cho việc khó nhất, tắt thông báo, để điện thoại xa tầm tay. Báo đồng nghiệp
+          khung giờ này để họ biết khi nào bạn phản hồi.
+          ## Kỹ thuật Pomodoro
+          Làm 25 phút, nghỉ 5 phút, sau bốn vòng nghỉ dài hơn. Phù hợp khi bạn khó bắt đầu, vì cam kết chỉ 25 phút dễ hơn
+          cam kết cả buổi.
+      - type: quiz
+        title: "Kiểm tra: kế hoạch và tập trung"
+        minutes: 6
+        questions:
+          - q: "Nên xếp lịch khoảng bao nhiêu phần trăm thời gian làm việc?"
+            options: ["100%", "Khoảng 60 đến 70%", "30%", "Không cần xếp lịch"]
+            answer: 1
+            explain: "Phần còn lại là khoảng đệm cho việc phát sinh."
+          - q: "Mục đích của một khung làm việc sâu là gì?"
+            options: ["Họp nhóm", "Làm việc khó mà không bị ngắt quãng", "Trả lời email", "Nghỉ ngơi"]
+            answer: 1
+            explain: "Bảo vệ thời gian tập trung cho việc cần suy nghĩ nhiều."
+      - type: assignment
+        title: "Bài tập: kế hoạch tuần đầu tiên"
+        minutes: 40
+        summary: "Gom việc đang nhớ, phân loại theo ma trận bốn nhóm, chọn ba kết quả cho tuần tới và xếp vào lịch cùng một khung làm việc sâu. Nộp ảnh hoặc tệp văn bản. Chi tiết trong đề bài đính kèm."
+        description: |
+          Làm bước gom việc: ghi toàn bộ việc đang nhớ vào một danh sách, phân loại vào bốn nhóm của ma trận, chọn ba kết
+          quả quan trọng nhất cho tuần tới và xếp chúng vào lịch cùng một khung làm việc sâu.
+          Nộp ảnh chụp hoặc tệp văn bản gồm: danh sách đã phân loại, ba kết quả của tuần và lịch dự kiến.

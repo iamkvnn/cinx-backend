@@ -1,0 +1,93 @@
+key: python-bien-kieu
+title: "Biến, kiểu dữ liệu và điều kiện trong Python"
+slides:
+  - heading: "Biến là gì?"
+    bullets: ["Biến là một cái tên trỏ tới một giá trị", "Gán bằng dấu =", "Python tự suy ra kiểu dữ liệu"]
+    narration:
+      - "Chào mừng bạn quay lại. Trong bài này chúng ta tìm hiểu về biến, các kiểu dữ liệu cơ bản và cách rẽ nhánh bằng câu lệnh điều kiện."
+      - "Đây là nền tảng của mọi chương trình, nên mình sẽ đi chậm và có nhiều ví dụ."
+      - "Trước hết, biến là gì? Hãy tưởng tượng một chiếc hộp có dán nhãn. Nhãn là tên biến, còn thứ nằm trong hộp là giá trị."
+      - "Trong Python, bạn tạo biến bằng dấu bằng. Ví dụ, viết tuổi bằng hai mươi, thì Python tạo một biến tên là tuổi và đặt giá trị hai mươi vào đó."
+      - "Điểm hay của Python là bạn không cần khai báo kiểu. Python tự hiểu hai mươi là một số nguyên."
+      - "Bạn có thể gán lại biến bất cứ lúc nào. Viết tuổi bằng hai mươi mốt, thì chiếc hộp bây giờ chứa số hai mươi mốt."
+      - "Khi cần xem giá trị, bạn dùng lệnh print. In biến tuổi ra màn hình, bạn sẽ thấy con số hiện tại."
+      - "Để một chương trình dễ đọc, hãy đặt tên biến có nghĩa. Tuổi, giá, tên khách hàng, rõ ràng hơn nhiều so với chữ a hay chữ b."
+  - heading: "Quy tắc đặt tên biến"
+    bullets: ["Chữ cái, số và dấu gạch dưới", "Không bắt đầu bằng số", "Phân biệt chữ hoa và chữ thường"]
+    narration:
+      - "Bây giờ là quy tắc đặt tên. Tên biến chỉ được chứa chữ cái, chữ số và dấu gạch dưới."
+      - "Tên không được bắt đầu bằng chữ số. Vì vậy, hai người dùng là tên sai, còn người dùng hai là tên đúng."
+      - "Tên cũng không được chứa dấu cách. Nếu muốn ghép nhiều từ, hãy nối bằng dấu gạch dưới, ví dụ tổng tiền hàng."
+      - "Python phân biệt chữ hoa và chữ thường. Biến giá và biến Giá viết hoa là hai biến hoàn toàn khác nhau."
+      - "Ngoài ra, bạn không nên dùng các từ khoá của Python làm tên biến, chẳng hạn như if, for hay class."
+      - "Thói quen tốt là đặt tên bằng chữ thường, các từ cách nhau bằng dấu gạch dưới. Quy ước này giúp mã của bạn giống với mã của cộng đồng Python."
+  - heading: "Bốn kiểu dữ liệu cơ bản"
+    bullets: ["int: số nguyên", "float: số thực", "str: chuỗi ký tự", "bool: đúng hoặc sai"]
+    narration:
+      - "Python có bốn kiểu dữ liệu cơ bản mà bạn sẽ dùng mỗi ngày."
+      - "Kiểu thứ nhất là int, số nguyên, như hai mươi, âm năm hay một nghìn."
+      - "Kiểu thứ hai là float, số thực, có phần thập phân, như mười chín chấm năm."
+      - "Kiểu thứ ba là str, chuỗi ký tự. Bạn đặt chuỗi trong dấu nháy đơn hoặc dấu nháy kép, ví dụ Python hay xin chào."
+      - "Kiểu thứ tư là bool, chỉ có hai giá trị là True và False, nghĩa là đúng và sai. Chữ cái đầu phải viết hoa."
+      - "Để biết một giá trị thuộc kiểu nào, bạn dùng hàm type. Gọi type của hai mươi sẽ cho kết quả là int."
+      - "Bạn cũng có thể đổi kiểu. Hàm int đổi chuỗi hai mươi thành số nguyên hai mươi, hàm str đổi ngược một số thành chuỗi."
+      - "Lưu ý rằng cộng hai chuỗi sẽ nối chúng lại, còn cộng hai số sẽ ra tổng. Hai cộng hai là bốn, nhưng chuỗi hai cộng chuỗi hai ra chuỗi hai hai."
+  - heading: "Các phép toán"
+    bullets: ["+ - * /", "// chia lấy phần nguyên", "% chia lấy dư", "** luỹ thừa"]
+    narration:
+      - "Tiếp theo là các phép toán. Cộng, trừ, nhân dùng dấu cộng, dấu trừ và dấu sao."
+      - "Dấu gạch chéo là phép chia và luôn cho kết quả là số thực. Bảy chia hai bằng ba chấm năm."
+      - "Nếu muốn chia lấy phần nguyên, hãy dùng hai dấu gạch chéo. Bảy chia nguyên hai bằng ba."
+      - "Dấu phần trăm cho phần dư của phép chia. Bảy chia lấy dư hai bằng một."
+      - "Phép dư rất hữu ích, ví dụ để kiểm tra một số là chẵn hay lẻ. Một số chia lấy dư hai bằng không thì nó là số chẵn."
+      - "Hai dấu sao là phép luỹ thừa. Hai mũ mười bằng một nghìn không trăm hai mươi bốn."
+      - "Thứ tự ưu tiên giống toán học thông thường: luỹ thừa trước, rồi nhân chia, sau cùng mới đến cộng trừ."
+      - "Khi không chắc, bạn cứ thêm dấu ngoặc đơn để mã rõ ràng hơn."
+  - heading: "Làm việc với chuỗi"
+    bullets: ["Nối chuỗi bằng +", "f-string: f\"Xin chào, {ten}\"", "len() đếm số ký tự", "Cắt chuỗi: s[0:3]"]
+    narration:
+      - "Chuỗi là kiểu dữ liệu bạn dùng nhiều nhất, nên mình dành riêng một phần cho nó."
+      - "Bạn có thể nối hai chuỗi bằng dấu cộng, nhưng cách gọn hơn là f-string. Viết chữ f ngay trước dấu nháy, rồi đặt tên biến trong dấu ngoặc nhọn."
+      - "Ví dụ, f nháy xin chào, ngoặc nhọn tên, đóng ngoặc nhọn, nháy. Python sẽ thay tên bằng giá trị thật của biến."
+      - "Hàm len cho biết một chuỗi có bao nhiêu ký tự. Len của chữ Python là sáu."
+      - "Mỗi ký tự trong chuỗi có một vị trí, đánh số từ không. Chữ P ở vị trí không, chữ y ở vị trí một."
+      - "Bạn có thể cắt chuỗi bằng cách viết hai vị trí trong dấu ngoặc vuông, cách nhau bởi dấu hai chấm. Phần cắt lấy từ vị trí đầu và dừng trước vị trí cuối."
+      - "Ngoài ra, chuỗi còn có nhiều phương thức tiện lợi, như upper để viết hoa, lower để viết thường và strip để xoá khoảng trắng ở hai đầu."
+  - heading: "So sánh và logic"
+    bullets: ["== != < > <= >=", "and, or, not", "Kết quả là True hoặc False"]
+    narration:
+      - "Để chương trình ra quyết định, ta cần so sánh các giá trị."
+      - "Hai dấu bằng kiểm tra hai giá trị có bằng nhau không. Đừng nhầm với một dấu bằng, vốn dùng để gán."
+      - "Dấu chấm than bằng là khác nhau. Các dấu nhỏ hơn, lớn hơn, nhỏ hơn hoặc bằng, lớn hơn hoặc bằng hoạt động như bạn vẫn thấy trong toán học."
+      - "Kết quả của mọi phép so sánh là một giá trị bool, True hoặc False."
+      - "Bạn có thể kết hợp nhiều điều kiện bằng ba từ and, or và not."
+      - "And chỉ đúng khi cả hai vế cùng đúng. Or đúng khi ít nhất một vế đúng. Not đảo ngược đúng thành sai và ngược lại."
+      - "Ví dụ, tuổi lớn hơn mười tám and có thẻ bằng True, chỉ khi người đó đủ tuổi và có thẻ."
+  - heading: "Câu lệnh if"
+    bullets: ["if điều kiện:", "elif: thử điều kiện khác", "else: mọi trường hợp còn lại", "Nhớ dấu hai chấm và thụt lề"]
+    narration:
+      - "Bây giờ ta đến câu lệnh điều kiện, trái tim của việc rẽ nhánh."
+      - "Cấu trúc là chữ if, một điều kiện, rồi dấu hai chấm. Các dòng bên dưới, thụt vào bốn dấu cách, chỉ chạy khi điều kiện đúng."
+      - "Nếu điều kiện sai, bạn có thể thêm nhánh else, nghĩa là trường hợp còn lại."
+      - "Khi có nhiều trường hợp, hãy dùng elif, viết tắt của else if, để thử thêm các điều kiện khác theo thứ tự."
+      - "Ví dụ, chấm điểm: nếu điểm từ tám trở lên thì xếp loại giỏi, elif điểm từ sáu rưỡi trở lên thì xếp loại khá, còn lại là trung bình."
+      - "Python kiểm tra từ trên xuống dưới và dừng ở nhánh đầu tiên có điều kiện đúng, nên thứ tự các nhánh rất quan trọng."
+      - "Hai lỗi thường gặp nhất của người mới là quên dấu hai chấm ở cuối dòng if, và thụt lề không đều. Hãy kiểm tra hai điều này đầu tiên khi gặp lỗi."
+  - heading: "Ví dụ tổng hợp"
+    bullets: ["Nhập tuổi", "Đổi sang số nguyên với int()", "Dùng if để xếp nhóm", "In kết quả"]
+    narration:
+      - "Hãy ghép mọi thứ lại với một ví dụ nhỏ. Chương trình hỏi tuổi và cho biết người dùng thuộc nhóm nào."
+      - "Đầu tiên, dùng hàm input để hỏi tuổi. Hàm này luôn trả về chuỗi, nên ta bọc nó trong hàm int để có số nguyên."
+      - "Tiếp theo, dùng if: nếu tuổi nhỏ hơn mười tám thì in ra chữ thiếu niên."
+      - "Elif tuổi nhỏ hơn sáu mươi thì in ra chữ người lớn, còn lại thì in ra chữ người cao tuổi."
+      - "Chạy thử với các số như mười lăm, ba mươi và bảy mươi, bạn sẽ thấy mỗi lần cho một kết quả khác nhau."
+      - "Hãy thử đổi các mốc tuổi, thêm nhóm mới, hoặc hỏi thêm một thông tin như tên. Tự sửa mã là cách học nhanh nhất."
+  - heading: "Tổng kết"
+    bullets: ["Biến, int, float, str, bool", "Phép toán và so sánh", "if, elif, else", "Bài tiếp: vòng lặp"]
+    narration:
+      - "Chúng ta cùng ôn lại những gì đã học trong bài này."
+      - "Biến là tên trỏ tới một giá trị. Bốn kiểu dữ liệu cơ bản là int, float, str và bool."
+      - "Bạn đã biết dùng các phép toán, các phép so sánh, và kết hợp điều kiện bằng and, or, not."
+      - "Cuối cùng, câu lệnh if, elif, else giúp chương trình rẽ nhánh theo từng trường hợp."
+      - "Bài tập về nhà: viết một chương trình hỏi điểm và in ra xếp loại học lực."
+      - "Ở bài sau, ta học về vòng lặp để lặp lại một việc nhiều lần mà không phải viết lại mã. Cảm ơn bạn đã theo dõi, hẹn gặp lại."

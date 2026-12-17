@@ -1,0 +1,161 @@
+# Paid plan catalog for the commerce service. plans_sql.py turns it into idempotent SQL, plans_stripe.py creates the
+# Stripe products and prices. Every grant below is checked against the feature registry (type, unit, saleable, active).
+market: VN
+currency: VND
+billing_policy: STANDARD_NO_TRIAL
+free_plan: LEARNER_FREE   # the plan a creator falls back to when it loses eligibility
+
+# Features that are not saleable stay off in every plan: the publication rule refuses to grant them.
+# The two inactive ones (assistant.instructor.credits, recommendation.agent.requests) are left out.
+plans:
+  LEARNER_PLUS:
+    line: LEARNING
+    month: 99000
+    year: 990000
+    badge: {vi: Phổ biến, en: Popular}
+    name: {vi: Học viên Plus, en: Learner Plus}
+    description:
+      vi: "Mở khoá kho khoá học theo gói, nhiều credit CozX hơn và chạy lab thoải mái hơn."
+      en: "Unlocks the subscription course catalog, more CozX credits and more lab runs."
+    grants:
+      learning.subscription-catalog.access: true
+      recommendation.agent.advanced: true
+      assistant.credits: 2000
+      assistant.course-checks: 2
+      assistant.qna-drafts: 10
+      learning.instructor.subtitle.minutes: 50
+      learning.instructor.subtitle.max-video-minutes: 15
+      learning.lab.runs: 1000
+      learning.lab.environment-minutes: 600
+      campus.leaderboard: true
+      campus.zone.capacity: 20
+      campus.quiz.sessions: 5
+      campus.events.scheduled: 2
+      campus.club.create: 1
+      campus.club.capacity: 20
+      campus.club.quiz: 3
+  LEARNER_MAX:
+    line: LEARNING
+    month: 199000
+    year: 1990000
+    badge: {vi: Đầy đủ nhất, en: Everything}
+    name: {vi: Học viên Max, en: Learner Max}
+    description:
+      vi: "Mọi thứ của Plus, thêm nhiều credit CozX, nhiều lượt lab và quyền tổ chức khu và câu lạc bộ trong Campus."
+      en: "Everything in Plus with far more CozX credits and lab runs, and the right to host zones and clubs in Campus."
+    grants:
+      learning.subscription-catalog.access: true
+      recommendation.agent.advanced: true
+      assistant.credits: 6000
+      assistant.course-checks: 2
+      assistant.qna-drafts: 10
+      learning.instructor.subtitle.minutes: 50
+      learning.instructor.subtitle.max-video-minutes: 15
+      learning.lab.runs: 3000
+      learning.lab.environment-minutes: 1800
+      campus.zone.host: true
+      campus.leaderboard: true
+      campus.club.lecture: true
+      campus.club.private: true
+      campus.zone.capacity: 50
+      campus.quiz.sessions: 20
+      campus.events.scheduled: 10
+      campus.club.create: 3
+      campus.club.capacity: 50
+      campus.club.quiz: 10
+  INSTRUCTOR_FREE:
+    line: CREATOR
+    badge: null
+    name: {vi: Giảng viên Cơ bản, en: Instructor Basic}
+    description:
+      vi: "Gói mặc định của giảng viên đã được duyệt: soạn khoá học, phụ đề tự động và giảng đường cơ bản."
+      en: "The default plan of a verified instructor: course authoring, automatic subtitles and a basic lecture hall."
+    grants:
+      assistant.credits: 300
+      assistant.course-checks: 2
+      assistant.qna-drafts: 10
+      learning.instructor.subtitle.minutes: 50
+      learning.instructor.subtitle.max-video-minutes: 15
+      learning.lab.runs: 300
+      learning.lab.environment-minutes: 120
+      studio.lab.test-machine-minutes: 60
+      campus.zone.host: true
+      campus.lecture-hall: true
+      campus.leaderboard: true
+      campus.zone.capacity: 20
+      campus.quiz.sessions: 5
+      campus.events.scheduled: 2
+      campus.club.create: 1
+      campus.club.capacity: 20
+      campus.club.quiz: 3
+  INSTRUCTOR_PRO:
+    line: CREATOR
+    month: 299000
+    year: 2990000
+    badge: {vi: Phổ biến, en: Popular}
+    name: {vi: Giảng viên Pro, en: Instructor Pro}
+    description:
+      vi: "Slide và video AI, chấm bài có gợi ý, phụ đề nhiều giờ hơn và Campus cho lớp đông."
+      en: "AI slides and video, grading suggestions, more subtitle minutes and Campus for larger classes."
+    grants:
+      learning.subscription-catalog.access: true
+      recommendation.agent.advanced: true
+      assistant.credits: 4000
+      assistant.course-checks: 10
+      assistant.qna-drafts: 80
+      assistant.grading-suggestions: 50
+      learning.instructor.subtitle.minutes: 500
+      learning.instructor.subtitle.max-video-minutes: 60
+      learning.instructor.ai-slides: true
+      learning.instructor.ai-video.minutes: 60
+      learning.instructor.ai-video.max-minutes: 10
+      learning.lab.runs: 1000
+      learning.lab.environment-minutes: 600
+      studio.lab.test-machine-minutes: 300
+      campus.zone.host: true
+      campus.lecture-hall: true
+      campus.leaderboard: true
+      campus.club.lecture: true
+      campus.club.private: true
+      campus.zone.capacity: 100
+      campus.quiz.sessions: 30
+      campus.events.scheduled: 10
+      campus.club.create: 5
+      campus.club.capacity: 100
+      campus.club.quiz: 10
+  INSTRUCTOR_STUDIO:
+    line: CREATOR
+    month: 599000
+    year: 5990000
+    badge: {vi: Cho đội ngũ, en: For teams}
+    name: {vi: Giảng viên Studio, en: Instructor Studio}
+    description:
+      vi: "Hạn mức lớn nhất cho nhà đào tạo chuyên nghiệp, gồm môi trường lab gốc và Campus quy mô lớn."
+      en: "The largest limits for professional trainers, including the root lab environment and large Campus rooms."
+    grants:
+      learning.subscription-catalog.access: true
+      recommendation.agent.advanced: true
+      assistant.credits: 12000
+      assistant.course-checks: 30
+      assistant.qna-drafts: 250
+      assistant.grading-suggestions: 150
+      learning.instructor.subtitle.minutes: 1500
+      learning.instructor.subtitle.max-video-minutes: 180
+      learning.instructor.ai-slides: true
+      learning.instructor.ai-video.minutes: 300
+      learning.instructor.ai-video.max-minutes: 30
+      learning.lab.runs: 3000
+      learning.lab.environment-minutes: 1800
+      studio.lab.environment.root: true
+      studio.lab.test-machine-minutes: 1200
+      campus.zone.host: true
+      campus.lecture-hall: true
+      campus.leaderboard: true
+      campus.club.lecture: true
+      campus.club.private: true
+      campus.zone.capacity: 300
+      campus.quiz.sessions: 100
+      campus.events.scheduled: 40
+      campus.club.create: 20
+      campus.club.capacity: 300
+      campus.club.quiz: 30
