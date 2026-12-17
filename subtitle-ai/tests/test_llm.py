@@ -41,6 +41,25 @@ class LlmTest(unittest.TestCase):
 
         self.assertEqual(4, chat.call_count)
 
+    def _chat_options(self, effort):
+        llm = ChatLLM()
+        llm.api_key = "test-key"
+        client = patch("app.services.llm.shared_openai_client").start()
+        self.addCleanup(patch.stopall)
+        client.return_value.chat.completions.create.return_value.choices = [
+            type("C", (), {"message": type("M", (), {"content": '{"ok": 1}'})()})()
+        ]
+        with patch("app.services.llm.settings.LLM_REASONING_EFFORT", effort):
+            llm._chat_json("task", "system", "user", 100, 0.1)
+        return client.return_value.chat.completions.create.call_args.kwargs
+
+    def test_a_configured_reasoning_effort_is_sent_in_the_request_body(self):
+        options = self._chat_options(" low ")
+        self.assertEqual({"reasoning": {"effort": "low"}}, options["extra_body"])
+
+    def test_no_reasoning_option_is_sent_when_none_is_configured(self):
+        self.assertNotIn("extra_body", self._chat_options(""))
+
 
 class LimitsTest(unittest.TestCase):
     def test_translation_batches_follow_the_settings(self):

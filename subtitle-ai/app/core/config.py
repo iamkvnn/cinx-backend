@@ -40,6 +40,8 @@ class Settings(BaseSettings):
     LLM_MAX_COMPLETION_TOKENS: int = 8000
     LLM_MAX_RETRIES: int = 2
     LLM_RETRY_DELAY_SECONDS: float = 10.0
+    # Reasoning level sent to the provider (low, medium, high); empty sends nothing and the model picks its own.
+    LLM_REASONING_EFFORT: str = ""
     # The longest transcript sent to the analysis call, and the answer budget of each call (capped by MAX_COMPLETION_TOKENS).
     # Reasoning models spend part of that budget thinking, so a small cap returns an empty answer.
     LLM_ANALYSIS_INPUT_CHARS: int = 12000

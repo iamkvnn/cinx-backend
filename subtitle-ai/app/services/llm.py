@@ -273,6 +273,7 @@ Output format:
                 messages=[{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}],
                 temperature=temperature,
                 max_completion_tokens=min(max_tokens, settings.LLM_MAX_COMPLETION_TOKENS),
+                **_reasoning_options(),
             )
         except Exception as exc:
             LLM_CALLS.labels(task, "error").inc()
@@ -307,6 +308,12 @@ Output format:
 
 class OpenAIProviderError(Exception):
     pass
+
+
+def _reasoning_options() -> dict[str, Any]:
+    """OpenRouter's reasoning level, passed in the request body; nothing when none is configured."""
+    effort = settings.LLM_REASONING_EFFORT.strip()
+    return {"extra_body": {"reasoning": {"effort": effort}}} if effort else {}
 
 
 def _observe_tokens(task: str, usage) -> None:
