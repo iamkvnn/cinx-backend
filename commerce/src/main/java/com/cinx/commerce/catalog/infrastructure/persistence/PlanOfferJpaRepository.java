@@ -7,4 +7,6 @@ import java.util.List;
 
 interface PlanOfferJpaRepository extends JpaRepository<PlanOfferJpaEntity, String> {
     List<PlanOfferJpaEntity> findAllByPlanVersionIdAndStatus(String planVersionId, String status);
+
+    List<PlanOfferJpaEntity> findAllByPriceIdAndStatus(String priceId, String status);
 }

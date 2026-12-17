@@ -62,10 +62,11 @@ class StripeBillingProviderTest {
                 .andExpect(header("Idempotency-Key", "cinx_cmd1"))
                 .andExpect(content().formDataContains(Map.of("mode", "subscription", "line_items[0][price]", "price_1",
                         "client_reference_id", "cmd1", "success_url", "https://app.example.test/ok",
-                        "cancel_url", "https://app.example.test/no")))
+                        "cancel_url", "https://app.example.test/no", "customer", "cus_1",
+                        "subscription_data[metadata][cinx_command_id]", "cmd1")))
                 .andRespond(withSuccess("{\"id\":\"cs_1\",\"url\":\"https://pay\",\"expires_at\":1790000000}", MediaType.APPLICATION_JSON));
 
-        CheckoutSession session = provider.createSubscriptionCheckout(new CheckoutCommand("cmd1", "u1", "price_1", "/ok", "/no"));
+        CheckoutSession session = provider.createSubscriptionCheckout(new CheckoutCommand("cmd1", "cus_1", "price_1", "/ok", "/no"));
 
         assertThat(session.providerSessionReference()).isEqualTo("cs_1");
         assertThat(session.checkoutUrl()).isEqualTo("https://pay");
@@ -182,6 +183,51 @@ class StripeBillingProviderTest {
         Mac mac = Mac.getInstance("HmacSHA256");
         mac.init(new SecretKeySpec("whsec_test".getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
         return "t=" + timestamp + ",v1=" + HexFormat.of().formatHex(mac.doFinal((timestamp + "." + body).getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    void createCustomer_keepsTheUserOnTheCustomerAndUsesTheKeyForRetries() {
+        server.expect(requestTo(BASE + "/v1/customers")).andExpect(method(HttpMethod.POST))
+                .andExpect(header("Idempotency-Key", "cinx_customer_s1"))
+                .andExpect(content().formDataContains(Map.of("metadata[cinx_subject_ref]", "user-1")))
+                .andRespond(withSuccess("{\"id\":\"cus_9\"}", MediaType.APPLICATION_JSON));
+
+        assertThat(provider.createCustomer("user-1", "cinx_customer_s1")).isEqualTo("cus_9");
+        server.verify();
+    }
+
+    @Test
+    void webhook_ofASubscriptionCarriesTheCheckoutCommandTheCustomerThePriceAndThePeriod() throws Exception {
+        String body = "{\"id\":\"evt_2\",\"type\":\"customer.subscription.created\",\"created\":" + NOW.getEpochSecond()
+                + ",\"data\":{\"object\":{\"object\":\"subscription\",\"id\":\"sub_9\",\"status\":\"active\",\"customer\":\"cus_9\","
+                + "\"cancel_at_period_end\":true,\"metadata\":{\"cinx_command_id\":\"cmd-7\"},\"items\":{\"data\":[{\"price\":{\"id\":\"price_7\"},"
+                + "\"current_period_start\":1790000000,\"current_period_end\":1792592000}]}}}}";
+
+        NormalizedWebhook hook = provider.verifyAndParseWebhook(body.getBytes(StandardCharsets.UTF_8),
+                new ProviderHeaders(sign(NOW.getEpochSecond(), body), null, null));
+
+        assertThat(hook.objectReference()).isEqualTo("sub_9");
+        assertThat(hook.commandId()).isEqualTo("cmd-7");
+        assertThat(hook.customerReference()).isEqualTo("cus_9");
+        assertThat(hook.priceReference()).isEqualTo("price_7");
+        assertThat(hook.periodStart()).isEqualTo(Instant.ofEpochSecond(1790000000L));
+        assertThat(hook.periodEnd()).isEqualTo(Instant.ofEpochSecond(1792592000L));
+        assertThat(hook.cancelAtPeriodEnd()).isTrue();
+    }
+
+    @Test
+    void webhook_ofAnInvoiceCarriesNoneOfTheSubscriptionFields() throws Exception {
+        String body = "{\"id\":\"evt_3\",\"type\":\"invoice.payment_failed\",\"created\":" + NOW.getEpochSecond()
+                + ",\"data\":{\"object\":{\"object\":\"invoice\",\"id\":\"in_1\",\"subscription\":\"sub_1\",\"customer\":\"cus_1\"}}}";
+
+        NormalizedWebhook hook = provider.verifyAndParseWebhook(body.getBytes(StandardCharsets.UTF_8),
+                new ProviderHeaders(sign(NOW.getEpochSecond(), body), null, null));
+
+        assertThat(hook.commandId()).isNull();
+        assertThat(hook.customerReference()).isNull();
+        assertThat(hook.priceReference()).isNull();
+        assertThat(hook.periodEnd()).isNull();
+        assertThat(hook.cancelAtPeriodEnd()).isFalse();
     }
 
     @Test

@@ -16,4 +16,7 @@ public interface SubscriptionSubjectRepository {
 
     /** Like {@link #findOrCreate} but the subject is returned locked until the surrounding transaction ends. */
     SubscriptionSubject lockOrCreate(SubscriptionSubject candidate);
+
+    /** Stores the subject's changed fields. */
+    SubscriptionSubject save(SubscriptionSubject subject);
 }

@@ -17,6 +17,12 @@ class SubscriptionCommandRepositoryAdapter implements SubscriptionCommandReposit
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<SubscriptionCommand> findById(String commandId) {
+        return jpa.findById(commandId).map(mapper::toDomain);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<SubscriptionCommand> findBySubjectIdAndIdempotencyKey(String subjectId, String idempotencyKey) {
         return jpa.findBySubjectIdAndIdempotencyKey(subjectId, idempotencyKey).map(mapper::toDomain);
     }

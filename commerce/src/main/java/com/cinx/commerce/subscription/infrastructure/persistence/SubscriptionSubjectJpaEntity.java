@@ -15,4 +15,6 @@ public class SubscriptionSubjectJpaEntity {
     @Column(name = "subject_type", nullable = false) private String subjectType;
     @Column(name = "subject_reference", nullable = false) private String subjectReference;
     @Column(nullable = false) private LocalDateTime createdAt;
+    @Column(name = "provider_customer_provider") private String providerCustomerProvider;
+    @Column(name = "provider_customer_ref") private String providerCustomerRef;
 }

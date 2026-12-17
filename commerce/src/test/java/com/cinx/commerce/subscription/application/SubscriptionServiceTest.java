@@ -129,18 +129,47 @@ class SubscriptionServiceTest {
         Instant expires = NOW_INSTANT.plusSeconds(1800);
         when(provider.createSubscriptionCheckout(any())).thenReturn(
                 new BillingProvider.CheckoutSession("sess-1", "https://pay.example/session", expires));
+        when(provider.providerName()).thenReturn("STRIPE");
+        when(provider.createCustomer("user-1", "cinx_customer_s1")).thenReturn("cus_1");
+        when(subjects.findById("s1")).thenReturn(Optional.of(subject()));
 
         CheckoutSessionView view = service.createCheckout("user-1", "key-1", "o1", "/plans");
 
         ArgumentCaptor<BillingProvider.CheckoutCommand> sent = ArgumentCaptor.forClass(BillingProvider.CheckoutCommand.class);
         verify(provider).createSubscriptionCheckout(sent.capture());
         assertThat(sent.getValue().providerPriceReference()).isEqualTo("stripe_price-1");
-        assertThat(sent.getValue().customerReference()).isEqualTo("user-1");
+        assertThat(sent.getValue().customerReference()).isEqualTo("cus_1");
+        ArgumentCaptor<SubscriptionSubject> stored = ArgumentCaptor.forClass(SubscriptionSubject.class);
+        verify(subjects).save(stored.capture());
+        assertThat(stored.getValue().getProviderCustomerRef()).isEqualTo("cus_1");
+        assertThat(stored.getValue().getProviderCustomerProvider()).isEqualTo("STRIPE");
         assertThat(sent.getValue().commandId()).isEqualTo(created.get().getCommandId());
         assertThat(view.checkoutUrl()).isEqualTo("https://pay.example/session");
         assertThat(view.expiresAt()).isEqualTo(expires);
         assertThat(view.status()).isEqualTo("PROVIDER_PENDING");
         assertThat(created.get().getResponseReference()).isEqualTo("https://pay.example/session");
+    }
+
+    @Test
+    void aSubjectWithACustomerAtTheProviderKeepsItForTheNextPurchase() {
+        ReflectionTestUtils.setField(service, "billingEnabled", true);
+        givenOffer("o1", "price-1");
+        givenNewCommand();
+        SubscriptionSubject known = subject();
+        known.setProviderCustomerProvider("STRIPE");
+        known.setProviderCustomerRef("cus_old");
+        when(subjects.findById("s1")).thenReturn(Optional.of(known));
+        when(provider.providerName()).thenReturn("STRIPE");
+        when(provider.createSubscriptionCheckout(any())).thenReturn(
+                new BillingProvider.CheckoutSession("sess-2", "https://pay.example/second", NOW_INSTANT.plusSeconds(1800)));
+
+        service.createCheckout("user-1", "key-1", "o1", "/plans");
+
+        ArgumentCaptor<BillingProvider.CheckoutCommand> sent = ArgumentCaptor.forClass(BillingProvider.CheckoutCommand.class);
+        verify(provider).createSubscriptionCheckout(sent.capture());
+        assertThat(sent.getValue().customerReference()).isEqualTo("cus_old");
+        verify(provider, never()).createCustomer(any(), any());
+        verify(subjects, never()).save(any());
     }
 
     @Test

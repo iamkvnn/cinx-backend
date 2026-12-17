@@ -61,6 +61,11 @@ public class StripeBillingProvider implements BillingProvider {
         form.add("success_url", frontendBaseUrl + command.successPath());
         form.add("cancel_url", frontendBaseUrl + command.cancelPath());
         form.add("client_reference_id", command.commandId());
+        // the subscription carries the command, so its webhooks can be matched to this checkout
+        form.add("subscription_data[metadata][cinx_command_id]", command.commandId());
+        if (command.customerReference() != null && !command.customerReference().isBlank()) {
+            form.add("customer", command.customerReference());
+        }
         JsonNode body = client.post().uri("/v1/checkout/sessions")
                 .headers(headers -> { headers.setBearerAuth(secretKey); headers.set("Stripe-Version", apiVersion);
                     headers.set("Idempotency-Key", "cinx_" + command.commandId()); })
@@ -72,6 +77,20 @@ public class StripeBillingProvider implements BillingProvider {
         }
         return new CheckoutSession(body.path("id").asText(), body.path("url").asText(),
                 Instant.ofEpochSecond(body.path("expires_at").asLong(Instant.now(clock).plusSeconds(900).getEpochSecond())));
+    }
+
+    @Override
+    public String createCustomer(String subjectReference, String idempotencyKey) {
+        JsonNode body = client.post().uri("/v1/customers")
+                .headers(headers -> { headers.setBearerAuth(secretKey); headers.set("Stripe-Version", apiVersion);
+                    headers.set("Idempotency-Key", idempotencyKey); })
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                .body(form("metadata[cinx_subject_ref]", subjectReference))
+                .retrieve().body(JsonNode.class);
+        if (body == null || body.path("id").asText().isBlank()) {
+            throw new IllegalStateException("Stripe returned an invalid customer");
+        }
+        return body.path("id").asText();
     }
 
     @Override
@@ -150,6 +169,10 @@ public class StripeBillingProvider implements BillingProvider {
                 body.path("cancel_at_period_end").asBoolean(false), providerVersion);
     }
 
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value;
+    }
+
     /** An invoice names its subscription in `subscription` before API 2025-03-31 and in `parent.subscription_details` after it. */
     private static String subscriptionReference(JsonNode object) {
         String direct = object.path("subscription").asText();
@@ -177,9 +200,19 @@ public class StripeBillingProvider implements BillingProvider {
             JsonNode object = root.path("data").path("object");
             long providerObjectVersion = object.path("updated").asLong(root.path("created").asLong());
             String objectReference = subscriptionReference(object);
+            boolean subscription = "subscription".equals(object.path("object").asText());
+            JsonNode firstItem = object.path("items").path("data").path(0);
+            long periodStart = object.path("current_period_start").asLong(firstItem.path("current_period_start").asLong(0L));
+            long periodEnd = object.path("current_period_end").asLong(firstItem.path("current_period_end").asLong(0L));
             return new NormalizedWebhook(root.path("id").asText(), objectReference,
                     providerObjectVersion, root.path("type").asText(),
-                    object.path("status").asText(), Instant.ofEpochSecond(root.path("created").asLong()));
+                    object.path("status").asText(), Instant.ofEpochSecond(root.path("created").asLong()),
+                    subscription ? blankToNull(object.path("metadata").path("cinx_command_id").asText()) : null,
+                    subscription ? blankToNull(object.path("customer").asText()) : null,
+                    subscription ? blankToNull(firstItem.path("price").path("id").asText()) : null,
+                    subscription && periodStart > 0 ? Instant.ofEpochSecond(periodStart) : null,
+                    subscription && periodEnd > 0 ? Instant.ofEpochSecond(periodEnd) : null,
+                    subscription && object.path("cancel_at_period_end").asBoolean(false));
         } catch (Exception exception) {
             throw new IllegalArgumentException("Invalid Stripe webhook payload", exception);
         }

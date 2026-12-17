@@ -2,10 +2,15 @@ package com.cinx.commerce.subscription.application;
 
 import com.cinx.commerce.catalog.application.PlanCatalogLookup;
 import com.cinx.commerce.catalog.application.query.PlanFeatureGrant;
+import com.cinx.commerce.catalog.application.query.ProviderOffer;
 import com.cinx.commerce.subscription.domain.BillingWebhookInbox;
 import com.cinx.commerce.subscription.domain.BillingWebhookInboxRepository;
 import com.cinx.commerce.subscription.domain.CommerceSubscription;
 import com.cinx.commerce.subscription.domain.CommerceSubscriptionRepository;
+import com.cinx.commerce.subscription.domain.CurrentSubscriptionPointer;
+import com.cinx.commerce.subscription.domain.CurrentSubscriptionPointerRepository;
+import com.cinx.commerce.subscription.domain.SubscriptionCommand;
+import com.cinx.commerce.subscription.domain.SubscriptionCommandRepository;
 import com.cinx.commerce.subscription.domain.SubscriptionSubject;
 import com.cinx.commerce.subscription.domain.SubscriptionSubjectRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,6 +43,8 @@ class BillingWebhookServiceTest {
     static final byte[] BODY = "{}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
 
     @Mock BillingWebhookInboxRepository inbox;
+    @Mock SubscriptionCommandRepository commands;
+    @Mock CurrentSubscriptionPointerRepository pointers;
     @Mock CommerceSubscriptionRepository subscriptions;
     @Mock SubscriptionSubjectRepository subjects;
     @Mock AuthEligibility eligibility;
@@ -47,7 +54,7 @@ class BillingWebhookServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new BillingWebhookService(inbox, subscriptions, subjects, eligibility, snapshots, plans, Clock.fixed(NOW_INSTANT, ZoneOffset.UTC));
+        service = new BillingWebhookService(inbox, commands, pointers, subscriptions, subjects, eligibility, snapshots, plans, Clock.fixed(NOW_INSTANT, ZoneOffset.UTC));
     }
 
     @Test
@@ -169,6 +176,111 @@ class BillingWebhookServiceTest {
     private void givenNewEvent() {
         when(inbox.exists("STRIPE", "default", "evt-1")).thenReturn(false);
         when(inbox.insertIfAbsent(any())).thenReturn(true);
+    }
+
+    @Test
+    void theFirstPaymentOfACheckoutMovesTheBaseSlotFromTheFreePlanToThePlanBought() {
+        givenFreshEvent();
+        CommerceSubscription free = freePlan();
+        CurrentSubscriptionPointer pointer = pointerOn("free-1");
+        SubscriptionCommand command = checkoutCommand();
+        when(commands.findById("cmd-1")).thenReturn(Optional.of(command));
+        when(plans.offerForProviderPrice("price_x")).thenReturn(Optional.of(new ProviderOffer("o2", "pv-paid", "price-1")));
+        when(subjects.findById("s1")).thenReturn(Optional.of(subject()));
+        when(pointers.lock("s1", "BASE")).thenReturn(Optional.of(pointer));
+        when(subscriptions.findById("free-1")).thenReturn(Optional.of(free));
+        when(eligibility.isActive("user-1")).thenReturn(true);
+        when(subscriptions.save(any())).thenAnswer(call -> call.getArgument(0));
+
+        service.accept("stripe", "default", BODY, activation("active"));
+
+        ArgumentCaptor<CommerceSubscription> saved = ArgumentCaptor.forClass(CommerceSubscription.class);
+        verify(subscriptions, atLeastOnce()).save(saved.capture());
+        CommerceSubscription paid = saved.getAllValues().stream().filter(value -> "sub_new".equals(value.getProviderSubscriptionRef())).findFirst().orElseThrow();
+        assertThat(paid.getPlanVersionId()).isEqualTo("pv-paid");
+        assertThat(paid.getPriceId()).isEqualTo("price-1");
+        assertThat(paid.getOrigin()).isEqualTo("PROVIDER");
+        assertThat(paid.getProviderCustomerRef()).isEqualTo("cus_1");
+        assertThat(paid.getBillingStatus()).isEqualTo("ACTIVE");
+        assertThat(paid.getAccessStatus()).isEqualTo("ACTIVE");
+        assertThat(paid.getCurrentPeriodEnd()).isEqualTo(LocalDateTime.of(2026, 11, 7, 3, 0));
+        assertThat(free.getBillingStatus()).isEqualTo("ENDED");
+        assertThat(free.getEndedAt()).isEqualTo(NOW);
+        assertThat(pointer.getSubscriptionId()).isEqualTo(paid.getId());
+        verify(pointers).save(pointer);
+        assertThat(command.getStatus()).isEqualTo("COMPLETED");
+        verify(snapshots).publish(eq("s1"), any());
+        assertThat(savedInbox().getProcessingStatus()).isEqualTo("PROCESSED");
+    }
+
+    @Test
+    void aSubscriptionThatIsNotPaidYetIsNotActivated() {
+        givenFreshEvent();
+
+        service.accept("stripe", "default", BODY, activation("incomplete"));
+
+        verify(commands, never()).findById(any());
+        verify(pointers, never()).save(any());
+        assertThat(savedInbox().getProcessingStatus()).isEqualTo("PROCESSED");
+    }
+
+    @Test
+    void aCheckoutWeDoNotKnowIsRecordedAsUnmatchedAndChangesNothing() {
+        givenFreshEvent();
+        when(commands.findById("cmd-1")).thenReturn(Optional.empty());
+
+        service.accept("stripe", "default", BODY, activation("active"));
+
+        verify(pointers, never()).save(any());
+        verify(snapshots, never()).publish(any(), any());
+        assertThat(savedInbox().getProcessingStatus()).isEqualTo("UNMATCHED");
+        assertThat(savedInbox().getFailureCode()).isEqualTo("ACTIVATION_UNMATCHED");
+    }
+
+    @Test
+    void aSlotThatAlreadyHoldsAPaidSubscriptionIsLeftAloneAndFlagged() {
+        givenFreshEvent();
+        CommerceSubscription paidAlready = freePlan();
+        paidAlready.setProviderSubscriptionRef("sub_other");
+        when(commands.findById("cmd-1")).thenReturn(Optional.of(checkoutCommand()));
+        when(plans.offerForProviderPrice("price_x")).thenReturn(Optional.of(new ProviderOffer("o2", "pv-paid", "price-1")));
+        when(subjects.findById("s1")).thenReturn(Optional.of(subject()));
+        when(pointers.lock("s1", "BASE")).thenReturn(Optional.of(pointerOn("free-1")));
+        when(subscriptions.findById("free-1")).thenReturn(Optional.of(paidAlready));
+
+        service.accept("stripe", "default", BODY, activation("active"));
+
+        verify(pointers, never()).save(any());
+        verify(snapshots, never()).publish(any(), any());
+        assertThat(savedInbox().getFailureCode()).isEqualTo("ACTIVATION_SLOT_TAKEN");
+    }
+
+    private void givenFreshEvent() {
+        when(inbox.exists("STRIPE", "default", "evt-9")).thenReturn(false);
+        when(inbox.insertIfAbsent(any())).thenReturn(true);
+    }
+
+    private static BillingProvider.NormalizedWebhook activation(String status) {
+        return new BillingProvider.NormalizedWebhook("evt-9", "sub_new", 100, "customer.subscription.created", status, NOW_INSTANT,
+                "cmd-1", "cus_1", "price_x", Instant.parse("2026-10-07T03:00:00Z"), Instant.parse("2026-11-07T03:00:00Z"), false);
+    }
+
+    private static SubscriptionCommand checkoutCommand() {
+        return SubscriptionCommand.builder().commandId("cmd-1").subjectId("s1").subscriptionSlotCode("BASE")
+                .commandType("CREATE_CHECKOUT").status("PROVIDER_PENDING").build();
+    }
+
+    private static CurrentSubscriptionPointer pointerOn(String subscriptionId) {
+        return CurrentSubscriptionPointer.builder().subjectId("s1").subscriptionSlotCode("BASE").subscriptionId(subscriptionId).build();
+    }
+
+    private static SubscriptionSubject subject() {
+        return SubscriptionSubject.builder().id("s1").subjectType("USER").subjectReference("user-1").createdAt(NOW).build();
+    }
+
+    private static CommerceSubscription freePlan() {
+        return CommerceSubscription.builder().id("free-1").subjectId("s1").planVersionId("pv-free").origin("INTERNAL_FREE")
+                .billingStatus("ACTIVE").accessStatus("ACTIVE").aggregateVersion(1L).currentPeriodStart(NOW.minusDays(3)).currentPeriodEnd(NOW.plusDays(20)).build();
     }
 
     private BillingWebhookInbox savedInbox() {
