@@ -176,6 +176,7 @@ public class StripeBillingProvider implements BillingProvider {
     public ProviderSubscription releaseScheduledChange(String providerSubscriptionRef, String commandId) {
         JsonNode current = get(SUBSCRIPTIONS + providerSubscriptionRef);
         // /cancel would cancel the subscription itself; /release only detaches the schedule
+        if (current.path("schedule").asText("").isBlank()) return toProviderSubscription(current);
         releasePendingSchedule(current);
         return toProviderSubscription(get(SUBSCRIPTIONS + providerSubscriptionRef));
     }

@@ -177,7 +177,7 @@ class StripeBillingProviderTest {
         server.expect(requestTo(BASE + "/v1/subscriptions/sub_1")).andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess(subscription, MediaType.APPLICATION_JSON));
         server.expect(requestTo(BASE + "/v1/subscription_schedules/sub_sched_9/release")).andExpect(method(HttpMethod.POST))
-                .andExpect(header("Idempotency-Key", "cinx_cmd7"))
+                .andExpect(header("Idempotency-Key", "cinx_release_sub_sched_9"))
                 .andRespond(withSuccess("{\"id\":\"sub_sched_9\",\"status\":\"released\"}", MediaType.APPLICATION_JSON));
         server.expect(requestTo(BASE + "/v1/subscriptions/sub_1")).andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess("{\"id\":\"sub_1\",\"status\":\"active\",\"created\":5,\"schedule\":null}", MediaType.APPLICATION_JSON));
