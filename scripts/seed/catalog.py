@@ -108,9 +108,10 @@ def _course_rows(w: World, c: Course, spec: dict):
             s.add("learningdb", "course_draft_outcome", course_draft_id=draft_id, sort_order=i, outcome=outcome)
     if c.publish_status == "REJECTED":
         at = w.ago(6, 2)
-        s.add("learningdb", "reject_course_reason", id=sid("reject", c.id), version=0, **_audit(at, w.by_kind("staff")[0].id),
+        reviewer = w.by_kind("admin")[0]
+        s.add("learningdb", "reject_course_reason", id=sid("reject", c.id), version=0, **_audit(at, reviewer.id),
               course_id=c.id, reason=w.rng.choice(vi.REJECT_REASONS))
-        s.add("learningdb", "course_review_note", id=sid("review-note", c.id), version=0, **_audit(at, w.by_kind("staff")[0].id),
+        s.add("learningdb", "course_review_note", id=sid("review-note", c.id), version=0, **_audit(at, reviewer.id),
               course_id=c.id, target="DESCRIPTION", lesson_id=None, video_second=None,
               content="Bổ sung phần 'Ai nên học khoá này' và yêu cầu đầu vào.", status="SENT", sent_at=at)
 
