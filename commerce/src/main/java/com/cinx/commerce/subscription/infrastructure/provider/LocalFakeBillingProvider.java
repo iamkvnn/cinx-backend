@@ -38,6 +38,11 @@ public class LocalFakeBillingProvider implements BillingProvider {
     }
 
     @Override
+    public ProviderSubscription changeSubscriptionAtPeriodEnd(ChangeCommand command) {
+        return subscription(command.providerSubscriptionRef());
+    }
+
+    @Override
     public ProviderSubscription cancelAtPeriodEnd(String providerSubscriptionRef) {
         ProviderSubscription value = subscription(providerSubscriptionRef);
         return new ProviderSubscription(value.reference(), "ACTIVE", value.periodStart(), value.periodEnd(), true, value.providerVersion());

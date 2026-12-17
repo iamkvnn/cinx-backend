@@ -1,6 +1,7 @@
 package com.cinx.commerce.subscription.application;
 
 import com.cinx.commerce.catalog.application.PlanCatalogLookup;
+import com.cinx.commerce.catalog.application.query.PriceTerms;
 import com.cinx.commerce.catalog.application.query.SaleableOffer;
 import com.cinx.commerce.subscription.application.command.AdjustSubscriptionCommand;
 import com.cinx.commerce.subscription.application.query.CheckoutSessionView;
@@ -19,6 +20,7 @@ import com.cinx.common.exception.BadRequestException;
 import com.cinx.common.exception.ConflictException;
 import com.cinx.common.exception.ErrorCode;
 import com.cinx.common.exception.ForbiddenException;
+import com.cinx.common.utils.AuthenticationUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
@@ -161,6 +163,7 @@ public class SubscriptionService {
 
     private CheckoutStart startCheckout(String userId, String idempotencyKey, String offerId, String returnPath) {
         SaleableOffer offer = plans.resolveSaleableOffer(offerId, now());
+        requireEligible(offer);
         String normalizedPath = validateReturnPath(returnPath);
         String fingerprint = IdempotencyFingerprint.sha256(userId, SubscriptionCommandType.CREATE_CHECKOUT.name(),
                 "offer=" + offer.offerId() + "&returnPath=" + normalizedPath);
@@ -220,8 +223,11 @@ public class SubscriptionService {
         ChangeStart start = transactions.execute(status -> startChange(userId, idempotencyKey, offerId));
         if (start.command() == null) return start.current();
         SubscriptionCommand command = start.command();
-        BillingProvider.ProviderSubscription remote = start.provider().changeSubscription(new BillingProvider.ChangeCommand(
-                command.getCommandId(), start.providerRef(), start.providerPriceRef()));
+        BillingProvider.ChangeCommand change = new BillingProvider.ChangeCommand(
+                command.getCommandId(), start.providerRef(), start.providerPriceRef());
+        BillingProvider.ProviderSubscription remote = start.immediate()
+                ? start.provider().changeSubscription(change)
+                : start.provider().changeSubscriptionAtPeriodEnd(change);
         return transactions.execute(status -> {
             subscriptions.findById(start.current().subscriptionId()).ifPresent(value -> {
                 value.setProviderObjectVersion(Math.max(value.getProviderObjectVersion(), remote.providerVersion()));
@@ -237,6 +243,7 @@ public class SubscriptionService {
 
     private ChangeStart startChange(String userId, String idempotencyKey, String offerId) {
         SaleableOffer offer = plans.resolveSaleableOffer(offerId, now());
+        requireEligible(offer);
         SubscriptionSubject subject = subject(userId);
         SubscriptionView current = read(userId);
         if (current == null) throw new ConflictException(ErrorCode.SUBSCRIPTION_TRANSITION_INVALID, "No current subscription");
@@ -247,7 +254,7 @@ public class SubscriptionService {
         String fingerprint = IdempotencyFingerprint.sha256(userId, SubscriptionCommandType.CHANGE.name(),
                 "current=" + current.subscriptionId() + "&offer=" + offer.offerId());
         SubscriptionCommand command = reserve(subject, idempotencyKey, fingerprint, SubscriptionCommandType.CHANGE);
-        if ("COMPLETED".equals(command.getStatus())) return new ChangeStart(current, null, null, null, null);
+        if ("COMPLETED".equals(command.getStatus())) return new ChangeStart(current, null, null, null, null, false);
         if (!billingEnabled || offer.priceId() == null) {
             throw new ForbiddenException(ErrorCode.PLAN_OR_PRICE_UNAVAILABLE,
                     "Subscription changes require an enabled billing provider");
@@ -260,11 +267,32 @@ public class SubscriptionService {
             throw new ForbiddenException(ErrorCode.PLAN_OR_PRICE_UNAVAILABLE,
                     "Subscription provider state is unavailable");
         }
-        return new ChangeStart(current, command, provider, currentSubscription.getProviderSubscriptionRef(), offer.providerPriceRef());
+        boolean immediate = upgradesNow(currentSubscription.getPriceId(), offer.priceId());
+        return new ChangeStart(current, command, provider, currentSubscription.getProviderSubscriptionRef(), offer.providerPriceRef(), immediate);
     }
 
     private record ChangeStart(SubscriptionView current, SubscriptionCommand command, BillingProvider provider,
-                               String providerRef, String providerPriceRef) {}
+                               String providerRef, String providerPriceRef, boolean immediate) {}
+
+    /**
+     * Buying more, on the same billing cycle, takes effect at once and Stripe prorates it. A cheaper plan or another
+     * cycle waits for the end of the period the customer has paid for; when a price is unknown the change waits too.
+     */
+    private boolean upgradesNow(String currentPriceId, String targetPriceId) {
+        PriceTerms current = plans.priceTerms(currentPriceId).orElse(null);
+        PriceTerms target = plans.priceTerms(targetPriceId).orElse(null);
+        if (current == null || target == null) return false;
+        boolean sameCycle = current.billingInterval().equalsIgnoreCase(target.billingInterval())
+                && current.intervalCount() == target.intervalCount();
+        return sameCycle && target.perMonth().compareTo(current.perMonth()) > 0;
+    }
+
+    /** A plan of the instructor product line is sold to instructor accounts only. */
+    private void requireEligible(SaleableOffer offer) {
+        if ("VERIFIED_INSTRUCTOR".equals(offer.eligibilityPolicyKey()) && !AuthenticationUtil.hasRole("INSTRUCTOR")) {
+            throw new ForbiddenException(ErrorCode.PLAN_OR_PRICE_UNAVAILABLE, "This plan is for instructor accounts");
+        }
+    }
 
     public void resume(String userId, String idempotencyKey) {
         requireKey(idempotencyKey);

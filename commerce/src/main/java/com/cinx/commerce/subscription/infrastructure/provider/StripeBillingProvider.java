@@ -124,6 +124,52 @@ public class StripeBillingProvider implements BillingProvider {
     }
 
     @Override
+    public ProviderSubscription changeSubscriptionAtPeriodEnd(ChangeCommand command) {
+        String key = "cinx_" + command.commandId();
+        JsonNode current = get("/v1/subscriptions/" + command.providerSubscriptionRef());
+        String scheduleId = current.path("schedule").asText("");
+        if (scheduleId.isBlank()) {
+            scheduleId = post("/v1/subscription_schedules", key + "_schedule",
+                    form("from_subscription", command.providerSubscriptionRef())).path("id").asText();
+        }
+        JsonNode schedule = get("/v1/subscription_schedules/" + scheduleId);
+        JsonNode phase = schedule.path("phases").path(0);
+        JsonNode item = phase.path("items").path(0);
+        String interval = get("/v1/prices/" + command.providerPriceReference()).path("recurring").path("interval").asText("month");
+        post("/v1/subscription_schedules/" + scheduleId, key + "_phases", form(
+                "end_behavior", "release",
+                "phases[0][start_date]", phase.path("start_date").asText(),
+                "phases[0][end_date]", phase.path("end_date").asText(),
+                "phases[0][items][0][price]", priceId(item.path("price")),
+                "phases[0][items][0][quantity]", item.path("quantity").asText("1"),
+                "phases[1][items][0][price]", command.providerPriceReference(),
+                "phases[1][items][0][quantity]", "1",
+                "phases[1][duration][interval]", interval,
+                "phases[1][duration][interval_count]", "1",
+                "phases[1][proration_behavior]", "none"));
+        return toProviderSubscription(get("/v1/subscriptions/" + command.providerSubscriptionRef()));
+    }
+
+    private static String priceId(JsonNode price) {
+        return price.isObject() ? price.path("id").asText() : price.asText();
+    }
+
+    private JsonNode get(String path) {
+        return client.get().uri(path)
+                .headers(headers -> { headers.setBearerAuth(secretKey); headers.set("Stripe-Version", apiVersion); })
+                .retrieve().body(JsonNode.class);
+    }
+
+    private JsonNode post(String path, String idempotencyKey, MultiValueMap<String, String> body) {
+        return client.post().uri(path)
+                .headers(headers -> { headers.setBearerAuth(secretKey); headers.set("Stripe-Version", apiVersion);
+                    headers.set("Idempotency-Key", idempotencyKey); })
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                .body(body)
+                .retrieve().body(JsonNode.class);
+    }
+
+    @Override
     public ProviderSubscription cancelAtPeriodEnd(String providerSubscriptionRef) {
         return cancelAtPeriodEnd(providerSubscriptionRef, "cancel_" + providerSubscriptionRef);
     }

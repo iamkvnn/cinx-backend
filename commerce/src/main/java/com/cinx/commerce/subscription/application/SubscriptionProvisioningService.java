@@ -67,6 +67,16 @@ public class SubscriptionProvisioningService {
     /** Replace an ineligible current paid subscription through the data-managed free binding. */
     @Transactional
     public CommerceSubscription fallbackToFreeSubscription(String userId, String reason) {
+        return replaceWithFree(userId, reason, "INELIGIBLE", true);
+    }
+
+    /** A paid subscription that ran to its end: the account goes back to the free plan, nothing is left to cancel at the provider. */
+    @Transactional
+    public CommerceSubscription restoreFreeSubscription(String userId, String reason) {
+        return replaceWithFree(userId, reason, "ENDED", false);
+    }
+
+    private CommerceSubscription replaceWithFree(String userId, String reason, String endStatus, boolean cancelAtProvider) {
         SubscriptionSubject subject = subjects.lockByTypeAndReference("USER", userId)
                 .orElse(null);
         if (subject == null) return ensureFreeSubscription(userId, reason);
@@ -80,7 +90,7 @@ public class SubscriptionProvisioningService {
             return current;
         }
         BillingProvider provider = billingProvider.getIfAvailable();
-        if (billingEnabled && provider != null && current.getProviderSubscriptionRef() != null) {
+        if (cancelAtProvider && billingEnabled && provider != null && current.getProviderSubscriptionRef() != null) {
             try {
                 provider.cancelAtPeriodEnd(current.getProviderSubscriptionRef(),
                         "eligibility-loss-" + current.getId());
@@ -90,8 +100,9 @@ public class SubscriptionProvisioningService {
                 log.warn("Unable to schedule provider cancellation subscriptionId={}", current.getId(), exception);
             }
         }
-        current.setAccessStatus("INELIGIBLE");
-        current.setBillingStatus("INELIGIBLE");
+        current.setAccessStatus(endStatus);
+        current.setBillingStatus(endStatus);
+        if ("ENDED".equals(endStatus)) current.setEndedAt(now());
         current.advanceVersion();
         current.setUpdatedAt(now());
         subscriptions.save(current);
