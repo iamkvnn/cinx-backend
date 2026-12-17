@@ -27,6 +27,7 @@ public class StripeBillingProvider implements BillingProvider {
     private final StripeSignatureVerifier signatureVerifier;
     private final String secretKey;
     private final String apiVersion;
+    private final String frontendBaseUrl;
     private final Clock clock;
 
     public StripeBillingProvider(RestClient.Builder builder,
@@ -36,7 +37,8 @@ public class StripeBillingProvider implements BillingProvider {
                                  @Value("${stripe.webhook-secret:}") String webhookSecret,
                                  @Value("${stripe.webhook-tolerance-seconds:300}") long toleranceSeconds,
                                  @Value("${stripe.api-version:2024-06-20}") String apiVersion,
-                                 @Value("${stripe.api-base-url:https://api.stripe.com}") String apiBaseUrl) {
+                                 @Value("${stripe.api-base-url:https://api.stripe.com}") String apiBaseUrl,
+                                 @Value("${cinx.payment.frontend-base-url:http://localhost:5174}") String frontendBaseUrl) {
         if (secretKey == null || secretKey.isBlank()) {
             throw new IllegalStateException("Stripe provider requires stripe.secret-key");
         }
@@ -45,6 +47,7 @@ public class StripeBillingProvider implements BillingProvider {
         this.objectMapper = objectMapper;
         this.clock = clock;
         this.apiVersion = apiVersion;
+        this.frontendBaseUrl = frontendBaseUrl.endsWith("/") ? frontendBaseUrl.substring(0, frontendBaseUrl.length() - 1) : frontendBaseUrl;
         this.signatureVerifier = new StripeSignatureVerifier(webhookSecret, clock, toleranceSeconds);
     }
 
@@ -54,8 +57,9 @@ public class StripeBillingProvider implements BillingProvider {
         form.add("mode", "subscription");
         form.add("line_items[0][price]", command.providerPriceReference());
         form.add("line_items[0][quantity]", "1");
-        form.add("success_url", command.successPath());
-        form.add("cancel_url", command.cancelPath());
+        // Stripe needs absolute return URLs; the command carries internal paths
+        form.add("success_url", frontendBaseUrl + command.successPath());
+        form.add("cancel_url", frontendBaseUrl + command.cancelPath());
         form.add("client_reference_id", command.commandId());
         JsonNode body = client.post().uri("/v1/checkout/sessions")
                 .headers(headers -> { headers.setBearerAuth(secretKey); headers.set("Stripe-Version", apiVersion);

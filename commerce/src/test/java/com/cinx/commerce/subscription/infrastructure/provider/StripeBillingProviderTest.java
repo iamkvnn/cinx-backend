@@ -45,13 +45,13 @@ class StripeBillingProviderTest {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
         provider = new StripeBillingProvider(builder, new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC),
-                "sk_test", "whsec_test", 300, "2024-06-20", BASE);
+                "sk_test", "whsec_test", 300, "2024-06-20", BASE, "https://app.example.test/");
     }
 
     @Test
     void constructor_refusesAMissingSecretKey() {
         assertThatThrownBy(() -> new StripeBillingProvider(RestClient.builder(), new ObjectMapper(), Clock.systemUTC(),
-                " ", "w", 300, "v", BASE)).isInstanceOf(IllegalStateException.class);
+                " ", "w", 300, "v", BASE, "https://app.example.test")).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -61,7 +61,8 @@ class StripeBillingProviderTest {
                 .andExpect(header("Stripe-Version", "2024-06-20"))
                 .andExpect(header("Idempotency-Key", "cinx_cmd1"))
                 .andExpect(content().formDataContains(Map.of("mode", "subscription", "line_items[0][price]", "price_1",
-                        "client_reference_id", "cmd1")))
+                        "client_reference_id", "cmd1", "success_url", "https://app.example.test/ok",
+                        "cancel_url", "https://app.example.test/no")))
                 .andRespond(withSuccess("{\"id\":\"cs_1\",\"url\":\"https://pay\",\"expires_at\":1790000000}", MediaType.APPLICATION_JSON));
 
         CheckoutSession session = provider.createSubscriptionCheckout(new CheckoutCommand("cmd1", "u1", "price_1", "/ok", "/no"));
