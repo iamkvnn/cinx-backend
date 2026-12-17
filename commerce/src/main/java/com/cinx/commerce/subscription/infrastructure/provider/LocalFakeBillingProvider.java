@@ -54,6 +54,11 @@ public class LocalFakeBillingProvider implements BillingProvider {
     }
 
     @Override
+    public String createCustomer(String subjectReference, String idempotencyKey) {
+        return "cus_local_" + subjectReference;
+    }
+
+    @Override
     public NormalizedWebhook verifyAndParseWebhook(byte[] rawBody, ProviderHeaders headers) {
         throw new UnsupportedOperationException("Fake provider does not accept external webhooks");
     }

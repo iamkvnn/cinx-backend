@@ -43,6 +43,11 @@ public interface PlanCatalogRepository {
 
     Optional<PlanPrice> findPrice(String id, String planId);
 
+    /** The price the billing provider knows under this id. */
+    Optional<PlanPrice> findPriceByProviderRef(String providerPriceRef);
+
+    List<PlanOffer> findOffersByPrice(String priceId, String status);
+
     /** The version's entitlements in feature-key order. */
     List<PlanEntitlement> findEntitlements(String planVersionId);
 

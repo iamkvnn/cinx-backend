@@ -1,10 +1,15 @@
 package com.cinx.commerce.subscription.application;
 
 import com.cinx.commerce.catalog.application.PlanCatalogLookup;
+import com.cinx.commerce.catalog.application.query.ProviderOffer;
 import com.cinx.commerce.subscription.domain.BillingWebhookInbox;
 import com.cinx.commerce.subscription.domain.BillingWebhookInboxRepository;
 import com.cinx.commerce.subscription.domain.CommerceSubscription;
 import com.cinx.commerce.subscription.domain.CommerceSubscriptionRepository;
+import com.cinx.commerce.subscription.domain.CurrentSubscriptionPointer;
+import com.cinx.commerce.subscription.domain.CurrentSubscriptionPointerRepository;
+import com.cinx.commerce.subscription.domain.SubscriptionCommand;
+import com.cinx.commerce.subscription.domain.SubscriptionCommandRepository;
 import com.cinx.commerce.subscription.domain.SubscriptionBillingStatus;
 import com.cinx.commerce.subscription.domain.SubscriptionSubject;
 import com.cinx.commerce.subscription.domain.SubscriptionSubjectRepository;
@@ -18,11 +23,15 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
 public class BillingWebhookService {
     private final BillingWebhookInboxRepository inbox;
+    private final SubscriptionCommandRepository commands;
+    private final CurrentSubscriptionPointerRepository pointers;
     private final CommerceSubscriptionRepository subscriptions;
     private final SubscriptionSubjectRepository subjects;
     private final AuthEligibility eligibility;
@@ -47,7 +56,8 @@ public class BillingWebhookService {
         if (!inbox.insertIfAbsent(record)) {
             return;
         }
-        subscriptions.findByProviderRef(normalizedProvider, account, event.objectReference()).ifPresent(subscription -> {
+        Optional<CommerceSubscription> known = subscriptions.findByProviderRef(normalizedProvider, account, event.objectReference());
+        known.ifPresent(subscription -> {
             long incomingVersion = event.objectVersion();
             if (incomingVersion > 0 && incomingVersion <= subscription.getProviderObjectVersion()) {
                 record.setProcessingStatus("STALE");
@@ -80,11 +90,79 @@ public class BillingWebhookService {
             subscriptions.save(subscription);
             snapshotPublisher.publish(subscription.getSubjectId(), snapshot(subscription));
         });
-        if (!"INVALID_TRANSITION".equals(record.getProcessingStatus())) {
+        if (known.isEmpty()) {
+            activateFirstPayment(normalizedProvider, account, event, record);
+        }
+        if (!"INVALID_TRANSITION".equals(record.getProcessingStatus()) && !"UNMATCHED".equals(record.getProcessingStatus())) {
             record.setProcessingStatus("PROCESSED");
             record.setProcessedAt(now());
         }
         inbox.save(record);
+    }
+
+    /**
+     * The first confirmed payment of a checkout: the subscription Stripe created is matched to the checkout command
+     * through its metadata, and the subject's BASE slot moves from the free plan to the plan that was bought.
+     */
+    private void activateFirstPayment(String provider, String account, BillingProvider.NormalizedWebhook event, BillingWebhookInbox record) {
+        if (event.commandId() == null || event.eventType() == null || !event.eventType().startsWith("customer.subscription.")) {
+            return;
+        }
+        String status = event.status() == null ? "" : event.status().toLowerCase(java.util.Locale.ROOT);
+        if (!status.equals("active") && !status.equals("trialing")) {
+            return;
+        }
+        SubscriptionCommand command = commands.findById(event.commandId()).orElse(null);
+        ProviderOffer offer = plans.offerForProviderPrice(event.priceReference()).orElse(null);
+        SubscriptionSubject subject = command == null ? null : subjects.findById(command.getSubjectId()).orElse(null);
+        CurrentSubscriptionPointer pointer = subject == null ? null : pointers.lock(subject.getId(), command.getSubscriptionSlotCode()).orElse(null);
+        if (command == null || !"CREATE_CHECKOUT".equals(command.getCommandType()) || offer == null || subject == null || pointer == null) {
+            unmatched(record, "ACTIVATION_UNMATCHED");
+            return;
+        }
+        // an event of the same subscription may have activated it while this one waited for the slot
+        if (subscriptions.findByProviderRef(provider, account, event.objectReference()).isPresent()) {
+            return;
+        }
+        CommerceSubscription current = subscriptions.findById(pointer.getSubscriptionId()).orElse(null);
+        if (current == null || current.getProviderSubscriptionRef() != null) {
+            unmatched(record, "ACTIVATION_SLOT_TAKEN");
+            return;
+        }
+        LocalDateTime now = now();
+        CommerceSubscription paid = subscriptions.save(CommerceSubscription.builder()
+                .id(UUID.randomUUID().toString()).subjectId(subject.getId()).planVersionId(offer.planVersionId()).priceId(offer.priceId())
+                .origin("PROVIDER").provider(provider).providerAccountKey(account)
+                .providerCustomerRef(event.customerReference()).providerSubscriptionRef(event.objectReference())
+                .billingStatus(status.equals("trialing") ? "TRIALING" : "ACTIVE")
+                .accessStatus(eligibility.isActive(subject.getSubjectReference()) ? "ACTIVE" : "INELIGIBLE")
+                .currentPeriodStart(utc(event.periodStart())).currentPeriodEnd(utc(event.periodEnd()))
+                .cancelAtPeriodEnd(event.cancelAtPeriodEnd()).providerObjectVersion(event.objectVersion())
+                .aggregateVersion(Math.max(1L, current.getAggregateVersion()) + 1).optimisticVersion(0L)
+                .createdAt(now).updatedAt(now).build());
+        current.setBillingStatus("ENDED");
+        current.setAccessStatus("ENDED");
+        current.setEndedAt(now);
+        current.advanceVersion();
+        current.setUpdatedAt(now);
+        subscriptions.save(current);
+        pointer.setSubscriptionId(paid.getId());
+        pointer.setActiveCommandId(null);
+        pointer.setActiveCommandStartedAt(now);
+        pointers.save(pointer);
+        command.setStatus("COMPLETED");
+        commands.save(command);
+        snapshotPublisher.publish(subject.getId(), snapshot(paid));
+    }
+
+    private void unmatched(BillingWebhookInbox record, String code) {
+        record.setProcessingStatus("UNMATCHED");
+        record.setFailureCode(code);
+        record.setProcessedAt(now());
+    }
+
+    private LocalDateTime utc(java.time.Instant instant) {
+        return instant == null ? null : LocalDateTime.ofInstant(instant, ZoneOffset.UTC);
     }
 
     private boolean eligible(CommerceSubscription subscription) {

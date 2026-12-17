@@ -27,6 +27,14 @@ public interface BillingProvider {
 
     NormalizedWebhook verifyAndParseWebhook(byte[] rawBody, ProviderHeaders headers);
 
+    /** The name stored with a customer id, so an id is reused only with the provider that issued it. */
+    default String providerName() {
+        return "STRIPE";
+    }
+
+    /** Creates the provider's customer of one user; the same key returns the same customer. */
+    String createCustomer(String subjectReference, String idempotencyKey);
+
     record CheckoutCommand(String commandId, String customerReference, String providerPriceReference,
                            String successPath, String cancelPath) {}
 
@@ -41,6 +49,17 @@ public interface BillingProvider {
 
     record ProviderHeaders(String signature, String timestamp, String accountKey) {}
 
+    /**
+     * A verified provider event. The last six fields are read from a subscription object and are null or false for
+     * any other: the command that started the checkout, the provider's customer and price, the period and the cancel flag.
+     */
     record NormalizedWebhook(String providerEventId, String objectReference, long objectVersion,
-                             String eventType, String status, Instant occurredAt) {}
+                             String eventType, String status, Instant occurredAt,
+                             String commandId, String customerReference, String priceReference,
+                             Instant periodStart, Instant periodEnd, boolean cancelAtPeriodEnd) {
+        public NormalizedWebhook(String providerEventId, String objectReference, long objectVersion,
+                                 String eventType, String status, Instant occurredAt) {
+            this(providerEventId, objectReference, objectVersion, eventType, status, occurredAt, null, null, null, null, null, false);
+        }
+    }
 }

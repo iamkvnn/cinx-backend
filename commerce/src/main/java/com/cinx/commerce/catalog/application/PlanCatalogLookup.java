@@ -2,6 +2,7 @@ package com.cinx.commerce.catalog.application;
 
 import com.cinx.commerce.catalog.application.query.PlanFeatureGrant;
 import com.cinx.commerce.catalog.application.query.PlanVersionRef;
+import com.cinx.commerce.catalog.application.query.ProviderOffer;
 import com.cinx.commerce.catalog.application.query.SaleableOffer;
 
 import java.time.LocalDateTime;
@@ -17,6 +18,9 @@ public interface PlanCatalogLookup {
      * @throws com.cinx.common.exception.ForbiddenException with PLAN_OR_PRICE_UNAVAILABLE and the reason otherwise
      */
     SaleableOffer resolveSaleableOffer(String offerId, LocalDateTime now);
+
+    /** The active offer of a price the billing provider knows; no sales window is applied, since the payment is already made. */
+    Optional<ProviderOffer> offerForProviderPrice(String providerPriceRef);
 
     /** The code of the plan a plan version belongs to. */
     Optional<String> planCodeOfVersion(String planVersionId);

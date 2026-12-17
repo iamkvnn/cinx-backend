@@ -18,4 +18,7 @@ public class SubscriptionSubject {
     private String subjectType;
     private String subjectReference;
     private LocalDateTime createdAt;
+    /** The billing provider that holds this subject's customer, and the customer's id there; null before a first purchase. */
+    private String providerCustomerProvider;
+    private String providerCustomerRef;
 }
