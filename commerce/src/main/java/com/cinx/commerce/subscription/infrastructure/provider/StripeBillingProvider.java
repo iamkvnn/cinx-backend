@@ -80,17 +80,27 @@ public class StripeBillingProvider implements BillingProvider {
     }
 
     @Override
-    public String createCustomer(String subjectReference, String idempotencyKey) {
+    public String createCustomer(String subjectReference, String email, String idempotencyKey) {
         JsonNode body = client.post().uri("/v1/customers")
                 .headers(headers -> { headers.setBearerAuth(secretKey); headers.set("Stripe-Version", apiVersion);
                     headers.set("Idempotency-Key", idempotencyKey); })
                 .contentType(MediaType.APPLICATION_FORM_URLENCODED)
-                .body(form("metadata[cinx_subject_ref]", subjectReference))
+                .body(email == null || email.isBlank() ? form("metadata[cinx_subject_ref]", subjectReference)
+                        : form("metadata[cinx_subject_ref]", subjectReference, "email", email))
                 .retrieve().body(JsonNode.class);
         if (body == null || body.path("id").asText().isBlank()) {
             throw new IllegalStateException("Stripe returned an invalid customer");
         }
         return body.path("id").asText();
+    }
+
+    @Override
+    public void updateCustomerEmail(String customerRef, String email) {
+        client.post().uri("/v1/customers/{id}", customerRef)
+                .headers(headers -> { headers.setBearerAuth(secretKey); headers.set("Stripe-Version", apiVersion); })
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                .body(form("email", email))
+                .retrieve().toBodilessEntity();
     }
 
     @Override

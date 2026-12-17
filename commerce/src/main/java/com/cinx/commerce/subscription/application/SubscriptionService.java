@@ -107,12 +107,17 @@ public class SubscriptionService {
      * the same command id, which the provider treats as the same request.
      */
     public CheckoutSessionView createCheckout(String userId, String idempotencyKey, String offerId, String returnPath) {
+        return createCheckout(userId, idempotencyKey, offerId, returnPath, null);
+    }
+
+    /** {@code email} is the signed-in account's, so the provider's checkout does not ask for one; null when the token has none. */
+    public CheckoutSessionView createCheckout(String userId, String idempotencyKey, String offerId, String returnPath, String email) {
         requireKey(idempotencyKey);
         CheckoutStart start = transactions.execute(status -> startCheckout(userId, idempotencyKey, offerId, returnPath));
         if (start.answer() != null) return start.answer();
         SubscriptionCommand command = start.command();
         BillingProvider.CheckoutSession session = start.provider().createSubscriptionCheckout(
-                new BillingProvider.CheckoutCommand(command.getCommandId(), customerOf(command.getSubjectId(), userId, start.provider()),
+                new BillingProvider.CheckoutCommand(command.getCommandId(), customerOf(command.getSubjectId(), userId, email, start.provider()),
                         start.providerPriceRef(), start.returnPath(), start.returnPath()));
         return transactions.execute(status -> {
             command.setResponseReference(session.checkoutUrl());
@@ -123,14 +128,15 @@ public class SubscriptionService {
     }
 
     /** The subject's customer at the billing provider: created at the first purchase, then reused for every later one. */
-    private String customerOf(String subjectId, String userId, BillingProvider provider) {
+    private String customerOf(String subjectId, String userId, String email, BillingProvider provider) {
         String providerName = provider.providerName();
         SubscriptionSubject stored = subjects.findById(subjectId).orElseThrow(() -> new ConflictException(
                 ErrorCode.SUBSCRIPTION_TRANSITION_INVALID, "Subscription subject is unavailable"));
         if (stored.getProviderCustomerRef() != null && providerName.equals(stored.getProviderCustomerProvider())) {
+            keepEmail(provider, stored.getProviderCustomerRef(), email);
             return stored.getProviderCustomerRef();
         }
-        String created = provider.createCustomer(userId, "cinx_customer_" + subjectId);
+        String created = provider.createCustomer(userId, email, "cinx_customer_" + subjectId);
         return transactions.execute(status -> {
             SubscriptionSubject current = subjects.findById(subjectId).orElse(stored);
             if (current.getProviderCustomerRef() != null && providerName.equals(current.getProviderCustomerProvider())) {
@@ -141,6 +147,16 @@ public class SubscriptionService {
             subjects.save(current);
             return created;
         });
+    }
+
+    /** A failed email update must not stop a purchase: the checkout then simply asks for the email. */
+    private void keepEmail(BillingProvider provider, String customerRef, String email) {
+        if (email == null || email.isBlank()) return;
+        try {
+            provider.updateCustomerEmail(customerRef, email);
+        } catch (RuntimeException failure) {
+            org.slf4j.LoggerFactory.getLogger(SubscriptionService.class).warn("Could not set the customer email at the billing provider", failure);
+        }
     }
 
     private CheckoutStart startCheckout(String userId, String idempotencyKey, String offerId, String returnPath) {

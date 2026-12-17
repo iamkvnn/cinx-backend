@@ -32,8 +32,11 @@ public interface BillingProvider {
         return "STRIPE";
     }
 
-    /** Creates the provider's customer of one user; the same key returns the same customer. */
-    String createCustomer(String subjectReference, String idempotencyKey);
+    /** Creates the provider's customer of one user, with the account's email when known; the same key returns the same customer. */
+    String createCustomer(String subjectReference, String email, String idempotencyKey);
+
+    /** Gives an existing customer the account's email, so the hosted checkout does not ask for one. */
+    void updateCustomerEmail(String customerRef, String email);
 
     record CheckoutCommand(String commandId, String customerReference, String providerPriceReference,
                            String successPath, String cancelPath) {}
