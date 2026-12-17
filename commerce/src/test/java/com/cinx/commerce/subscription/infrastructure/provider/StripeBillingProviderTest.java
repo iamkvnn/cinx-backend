@@ -173,6 +173,8 @@ class StripeBillingProviderTest {
 
     @Test
     void cancelAndResume_deriveStableIdempotencyKeysFromTheSubscription() {
+        server.expect(requestTo(BASE + "/v1/subscriptions/sub_1")).andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("{\"id\":\"sub_1\",\"schedule\":null}", MediaType.APPLICATION_JSON));
         server.expect(requestTo(BASE + "/v1/subscriptions/sub_1")).andExpect(header("Idempotency-Key", "cinx_cancel_sub_1"))
                 .andExpect(content().formDataContains(Map.of("cancel_at_period_end", "true")))
                 .andRespond(withSuccess("{\"id\":\"sub_1\",\"status\":\"active\",\"cancel_at_period_end\":true,\"updated\":9}", MediaType.APPLICATION_JSON));
@@ -191,7 +193,38 @@ class StripeBillingProviderTest {
     }
 
     @Test
+    void cancel_releasesThePendingScheduleFirst() {
+        server.expect(requestTo(BASE + "/v1/subscriptions/sub_1")).andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("{\"id\":\"sub_1\",\"schedule\":\"sub_sched_1\"}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE + "/v1/subscription_schedules/sub_sched_1/release")).andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess("{\"id\":\"sub_sched_1\",\"status\":\"released\"}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE + "/v1/subscriptions/sub_1")).andExpect(method(HttpMethod.POST))
+                .andExpect(content().formDataContains(Map.of("cancel_at_period_end", "true")))
+                .andRespond(withSuccess("{\"id\":\"sub_1\",\"status\":\"active\",\"cancel_at_period_end\":true}", MediaType.APPLICATION_JSON));
+
+        assertThat(provider.cancelAtPeriodEnd("sub_1", "c1").cancelAtPeriodEnd()).isTrue();
+        server.verify();
+    }
+
+    @Test
+    void changeSubscription_releasesThePendingScheduleBeforeTheItemIsReplaced() {
+        server.expect(requestTo(BASE + "/v1/subscriptions/sub_1")).andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("{\"id\":\"sub_1\",\"schedule\":\"sub_sched_1\",\"items\":{\"data\":[{\"id\":\"si_1\"}]}}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE + "/v1/subscription_schedules/sub_sched_1/release")).andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess("{\"id\":\"sub_sched_1\",\"status\":\"released\"}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE + "/v1/subscriptions/sub_1")).andExpect(method(HttpMethod.POST))
+                .andExpect(content().formDataContains(Map.of("items[0][id]", "si_1", "items[0][price]", "price_2")))
+                .andRespond(withSuccess("{\"id\":\"sub_1\",\"status\":\"active\",\"created\":5}", MediaType.APPLICATION_JSON));
+
+        provider.changeSubscription(new ChangeCommand("cmd6", "sub_1", "price_2"));
+
+        server.verify();
+    }
+
+    @Test
     void cancelAndResume_withAnExplicitCommandIdUseIt() {
+        server.expect(requestTo(BASE + "/v1/subscriptions/sub_1")).andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("{\"id\":\"sub_1\",\"schedule\":null}", MediaType.APPLICATION_JSON));
         server.expect(requestTo(BASE + "/v1/subscriptions/sub_1")).andExpect(header("Idempotency-Key", "cinx_c9"))
                 .andRespond(withSuccess("{\"id\":\"sub_1\",\"status\":\"active\"}", MediaType.APPLICATION_JSON));
         server.expect(requestTo(BASE + "/v1/subscriptions/sub_1")).andExpect(header("Idempotency-Key", "cinx_r9"))

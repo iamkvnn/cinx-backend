@@ -219,10 +219,21 @@ public class SubscriptionService {
     }
 
     public SubscriptionView change(String userId, String idempotencyKey, String offerId) {
+        return change(userId, idempotencyKey, offerId, false);
+    }
+
+    /**
+     * A plan that is set to end is not changed behind the user's back: without {@code resumeIfCancelling} the call is
+     * refused, and with it the plan is kept (the provider cancellation is lifted) and then changed by the usual rule.
+     */
+    public SubscriptionView change(String userId, String idempotencyKey, String offerId, boolean resumeIfCancelling) {
         requireKey(idempotencyKey);
-        ChangeStart start = transactions.execute(status -> startChange(userId, idempotencyKey, offerId));
+        ChangeStart start = transactions.execute(status -> startChange(userId, idempotencyKey, offerId, resumeIfCancelling));
         if (start.command() == null) return start.current();
         SubscriptionCommand command = start.command();
+        if (start.resume()) {
+            start.provider().resume(start.providerRef(), command.getCommandId() + "_resume");
+        }
         BillingProvider.ChangeCommand change = new BillingProvider.ChangeCommand(
                 command.getCommandId(), start.providerRef(), start.providerPriceRef());
         BillingProvider.ProviderSubscription remote = start.immediate()
@@ -231,6 +242,7 @@ public class SubscriptionService {
         return transactions.execute(status -> {
             subscriptions.findById(start.current().subscriptionId()).ifPresent(value -> {
                 value.setProviderObjectVersion(Math.max(value.getProviderObjectVersion(), remote.providerVersion()));
+                if (start.resume()) value.setCancelAtPeriodEnd(false);
                 value.setUpdatedAt(now());
                 subscriptions.save(value);
             });
@@ -241,7 +253,7 @@ public class SubscriptionService {
         });
     }
 
-    private ChangeStart startChange(String userId, String idempotencyKey, String offerId) {
+    private ChangeStart startChange(String userId, String idempotencyKey, String offerId, boolean resumeIfCancelling) {
         SaleableOffer offer = plans.resolveSaleableOffer(offerId, now());
         requireEligible(offer);
         SubscriptionSubject subject = subject(userId);
@@ -251,10 +263,14 @@ public class SubscriptionService {
             throw new ConflictException(ErrorCode.SUBSCRIPTION_TRANSITION_INVALID,
                     "Subscription cannot be changed from its current state");
         }
+        if (current.cancelAtPeriodEnd() && !resumeIfCancelling) {
+            throw new ConflictException(ErrorCode.SUBSCRIPTION_CANCEL_PENDING,
+                    "The subscription ends at the end of the period; resume it to change the plan");
+        }
         String fingerprint = IdempotencyFingerprint.sha256(userId, SubscriptionCommandType.CHANGE.name(),
                 "current=" + current.subscriptionId() + "&offer=" + offer.offerId());
         SubscriptionCommand command = reserve(subject, idempotencyKey, fingerprint, SubscriptionCommandType.CHANGE);
-        if ("COMPLETED".equals(command.getStatus())) return new ChangeStart(current, null, null, null, null, false);
+        if ("COMPLETED".equals(command.getStatus())) return new ChangeStart(current, null, null, null, null, false, false);
         if (!billingEnabled || offer.priceId() == null) {
             throw new ForbiddenException(ErrorCode.PLAN_OR_PRICE_UNAVAILABLE,
                     "Subscription changes require an enabled billing provider");
@@ -268,11 +284,12 @@ public class SubscriptionService {
                     "Subscription provider state is unavailable");
         }
         boolean immediate = upgradesNow(currentSubscription.getPriceId(), offer.priceId());
-        return new ChangeStart(current, command, provider, currentSubscription.getProviderSubscriptionRef(), offer.providerPriceRef(), immediate);
+        return new ChangeStart(current, command, provider, currentSubscription.getProviderSubscriptionRef(), offer.providerPriceRef(), immediate,
+                current.cancelAtPeriodEnd());
     }
 
     private record ChangeStart(SubscriptionView current, SubscriptionCommand command, BillingProvider provider,
-                               String providerRef, String providerPriceRef, boolean immediate) {}
+                               String providerRef, String providerPriceRef, boolean immediate, boolean resume) {}
 
     /**
      * Buying more, on the same billing cycle, takes effect at once and Stripe prorates it. A cheaper plan or another
