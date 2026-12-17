@@ -49,14 +49,6 @@ class ProductEventJdbcRepository implements ProductEventRepository {
     }
 
     @Override
-    public boolean recordFirstExposure(String experimentKey, String userId, String variant, LocalDateTime exposedAt) {
-        return jdbc.update("""
-                        INSERT IGNORE INTO experiment_exposure (experiment_key, user_id, variant, exposed_at)
-                        VALUES (?, ?, ?, ?)""",
-                experimentKey, userId, variant, Timestamp.valueOf(exposedAt)) == 1;
-    }
-
-    @Override
     public void rollUpDay(LocalDate day, LocalDateTime from, LocalDateTime to) {
         jdbc.update("""
                         INSERT INTO product_event_daily (day, name, events, users)
