@@ -20,7 +20,7 @@ public class SubscriptionCommandJpaEntity {
     @Column(nullable = false) private String requestFingerprint;
     @Column(nullable = false) private String commandType;
     @Column(nullable = false) private String providerIdempotencyKey;
-    private String responseReference;
+    @Column(length = 2048) private String responseReference;
     @Column(nullable = false) private String status;
     @Column(nullable = false) private LocalDateTime createdAt;
     private LocalDateTime expiresAt;
