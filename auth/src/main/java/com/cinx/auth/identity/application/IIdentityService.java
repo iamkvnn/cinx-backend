@@ -1,7 +1,6 @@
 package com.cinx.auth.identity.application;
 
 import com.cinx.auth.identity.application.command.BanUserCommand;
-import com.cinx.auth.identity.application.command.UpdateStaffRolesCommand;
 import com.cinx.auth.identity.application.query.IdentityAccountView;
 
 import java.util.List;
@@ -17,5 +16,4 @@ public interface IIdentityService {
     IdentityAccountView promoteInstructor(String userId);
     IdentityAccountView terminateInstructor(String userId);
     List<String> findUserIdsByPermission(String permission);
-    IdentityAccountView updateStaffRoles(String actorId, String userId, UpdateStaffRolesCommand command);
 }

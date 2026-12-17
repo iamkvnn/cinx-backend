@@ -20,12 +20,7 @@ import java.util.regex.Pattern;
  * {@code entitlements} become {@code PERM_*}, and OAuth scopes remain {@code SCOPE_*}.</p>
  */
 public class CinxJwtAuthenticationConverter implements Converter<Jwt, AbstractAuthenticationToken> {
-    private static final Set<String> DEFAULT_CINX_ROLES = Set.of(
-            "LEARNER", "INSTRUCTOR", "INSTRUCTOR_OPERATIONS", "CONTENT_REVIEWER",
-            "CATALOG_MANAGER", "COMMUNITY_MODERATOR", "POLICY_MANAGER",
-            "PROMOTION_MANAGER", "SUPPORT_AGENT", "IDENTITY_ADMIN",
-            "FINANCE_OPERATOR", "REPORT_ANALYST", "NOTIFICATION_OPERATOR",
-            "AI_OPERATOR", "PLATFORM_ADMIN", "BREAK_GLASS_ADMIN");
+    private static final Set<String> DEFAULT_CINX_ROLES = Set.of("LEARNER", "INSTRUCTOR", "PLATFORM_ADMIN");
     private static final Pattern PERMISSION = Pattern.compile(
             "^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)+$");
 

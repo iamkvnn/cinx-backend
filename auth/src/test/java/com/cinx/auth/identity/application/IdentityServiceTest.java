@@ -2,7 +2,6 @@ package com.cinx.auth.identity.application;
 
 import com.cinx.auth.account.application.IAccountRoles;
 import com.cinx.auth.identity.application.command.BanUserCommand;
-import com.cinx.auth.identity.application.command.UpdateStaffRolesCommand;
 import com.cinx.auth.identity.application.event.AuthorizationChanged;
 import com.cinx.auth.identity.domain.AuthorizationRole;
 import com.cinx.auth.identity.domain.BanReasonType;
@@ -248,46 +247,6 @@ class IdentityServiceTest {
     }
 
     @Test
-    void staffRolesAreAddedAndTheUnlistedOnesRemovedLeavingWorkflowRolesAlone() {
-        when(accounts.lockById("user-1")).thenReturn(Optional.of(account(IdentityStatus.ACTIVE, null)));
-        when(roles.directRoles("user-1")).thenReturn(Set.of("INSTRUCTOR", "REPORT_ANALYST"));
-
-        service.updateStaffRoles("admin", "user-1", new UpdateStaffRolesCommand(Set.of(AuthorizationRole.SUPPORT_AGENT)));
-
-        verify(roles).addRoles("user-1", Set.of("SUPPORT_AGENT"));
-        verify(roles).removeRoles("user-1", Set.of("REPORT_ANALYST"));
-        verify(accounts).save(any());
-    }
-
-    @Test
-    void staffRolesThatAreAlreadyAsRequestedChangeNothing() {
-        when(accounts.lockById("user-1")).thenReturn(Optional.of(account(IdentityStatus.ACTIVE, null)));
-        when(roles.directRoles("user-1")).thenReturn(Set.of("SUPPORT_AGENT"));
-
-        service.updateStaffRoles("admin", "user-1", new UpdateStaffRolesCommand(Set.of(AuthorizationRole.SUPPORT_AGENT)));
-
-        verify(roles, never()).addRoles(anyString(), any());
-        verify(roles, never()).removeRoles(anyString(), any());
-        verify(accounts, never()).save(any());
-    }
-
-    @Test
-    void anAdminCannotChangeTheirOwnRoles() {
-        assertThatThrownBy(() -> service.updateStaffRoles("user-1", "user-1",
-                new UpdateStaffRolesCommand(Set.of(AuthorizationRole.SUPPORT_AGENT))))
-                .isInstanceOf(BadRequestException.class);
-        verifyNoInteractions(roles);
-    }
-
-    @Test
-    void rolesThatNeedADedicatedWorkflowCannotBeSetThisWay() {
-        assertThatThrownBy(() -> service.updateStaffRoles("admin", "user-1",
-                new UpdateStaffRolesCommand(Set.of(AuthorizationRole.PLATFORM_ADMIN))))
-                .isInstanceOf(BadRequestException.class);
-        verifyNoInteractions(roles);
-    }
-
-    @Test
     void findAccountShowsStatusEmailAndEffectiveRoles() {
         when(accounts.findById("user-1")).thenReturn(Optional.of(account(IdentityStatus.ACTIVE, null)));
 
@@ -308,13 +267,13 @@ class IdentityServiceTest {
 
     @Test
     void permissionMembersAreTheActiveHoldersOfEveryRoleThatGrantsIt() {
-        when(catalog.roles()).thenReturn(Set.of(AuthorizationRole.CONTENT_REVIEWER, AuthorizationRole.PLATFORM_ADMIN,
+        when(catalog.roles()).thenReturn(Set.of(AuthorizationRole.INSTRUCTOR, AuthorizationRole.PLATFORM_ADMIN,
                 AuthorizationRole.LEARNER));
         when(catalog.effectivePermissions(any())).thenAnswer(call -> {
             Set<AuthorizationRole> held = call.getArgument(0);
             return held.contains(AuthorizationRole.LEARNER) ? Set.of() : Set.of("learning.course.review.any");
         });
-        when(roles.findActiveAccountIdsWithRole("CONTENT_REVIEWER")).thenReturn(List.of("r1", "both"));
+        when(roles.findActiveAccountIdsWithRole("INSTRUCTOR")).thenReturn(List.of("r1", "both"));
         when(roles.findActiveAccountIdsWithRole("PLATFORM_ADMIN")).thenReturn(List.of("both", "a1"));
 
         assertThat(service.findUserIdsByPermission("learning.course.review.any"))

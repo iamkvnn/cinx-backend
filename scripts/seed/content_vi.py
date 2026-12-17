@@ -299,12 +299,6 @@ DAILY_QUIZ = [
 
 STAFF = [
     ("PLATFORM_ADMIN", "Quản trị hệ thống", "admin"),
-    ("CONTENT_REVIEWER", "Kiểm duyệt nội dung", "reviewer"),
-    ("CATALOG_MANAGER", "Quản lý danh mục", "catalog"),
-    ("SUPPORT_AGENT", "Hỗ trợ khách hàng", "support"),
-    ("FINANCE_OPERATOR", "Vận hành tài chính", "finance"),
-    ("REPORT_ANALYST", "Phân tích báo cáo", "analyst"),
-    ("COMMUNITY_MODERATOR", "Điều phối cộng đồng", "moderator"),
 ]
 
 VOUCHERS = [
