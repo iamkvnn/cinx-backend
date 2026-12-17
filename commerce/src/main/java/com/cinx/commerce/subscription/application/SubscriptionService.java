@@ -263,6 +263,14 @@ public class SubscriptionService {
             throw new ConflictException(ErrorCode.SUBSCRIPTION_TRANSITION_INVALID,
                     "Subscription cannot be changed from its current state");
         }
+        CommerceSubscription currentSubscription = subscriptions.findById(current.subscriptionId())
+                .orElseThrow(() -> new ConflictException(ErrorCode.SUBSCRIPTION_TRANSITION_INVALID,
+                        "Current subscription is unavailable"));
+        // A retry under the key of a change already made is answered by the command, not refused as a change to nothing.
+        boolean retry = commands.findBySubjectIdAndIdempotencyKey(subject.getId(), idempotencyKey).isPresent();
+        if (!retry && offer.priceId() != null && offer.priceId().equals(currentSubscription.getPriceId())) {
+            throw new ConflictException(ErrorCode.SUBSCRIPTION_TRANSITION_INVALID, "The subscription is already on this plan and cycle");
+        }
         if (current.cancelAtPeriodEnd() && !resumeIfCancelling) {
             throw new ConflictException(ErrorCode.SUBSCRIPTION_CANCEL_PENDING,
                     "The subscription ends at the end of the period; resume it to change the plan");
@@ -275,9 +283,6 @@ public class SubscriptionService {
             throw new ForbiddenException(ErrorCode.PLAN_OR_PRICE_UNAVAILABLE,
                     "Subscription changes require an enabled billing provider");
         }
-        CommerceSubscription currentSubscription = subscriptions.findById(current.subscriptionId())
-                .orElseThrow(() -> new ConflictException(ErrorCode.SUBSCRIPTION_TRANSITION_INVALID,
-                        "Current subscription is unavailable"));
         BillingProvider provider = billingProvider.getIfAvailable();
         if (provider == null || currentSubscription.getProviderSubscriptionRef() == null) {
             throw new ForbiddenException(ErrorCode.PLAN_OR_PRICE_UNAVAILABLE,
