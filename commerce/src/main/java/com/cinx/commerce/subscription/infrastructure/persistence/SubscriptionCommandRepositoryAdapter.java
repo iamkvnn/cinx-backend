@@ -7,6 +7,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.Optional;
 
 @Component
@@ -25,6 +26,13 @@ class SubscriptionCommandRepositoryAdapter implements SubscriptionCommandReposit
     @Transactional(readOnly = true)
     public Optional<SubscriptionCommand> findBySubjectIdAndIdempotencyKey(String subjectId, String idempotencyKey) {
         return jpa.findBySubjectIdAndIdempotencyKey(subjectId, idempotencyKey).map(mapper::toDomain);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SubscriptionCommand> findPendingChanges(String subjectId) {
+        return jpa.findBySubjectIdAndCommandTypeAndStatusOrderByCreatedAtDesc(subjectId, "CHANGE", "PROVIDER_PENDING")
+                .stream().map(mapper::toDomain).toList();
     }
 
     @Override

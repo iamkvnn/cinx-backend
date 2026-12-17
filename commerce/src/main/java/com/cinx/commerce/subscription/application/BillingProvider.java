@@ -14,6 +14,9 @@ public interface BillingProvider {
     /** Moves the subscription to the price when its current period ends; nothing changes before then and nothing is prorated. */
     ProviderSubscription changeSubscriptionAtPeriodEnd(ChangeCommand command);
 
+    /** Drops the change waiting for the period end, so the subscription stays on its current price; a no-op when none waits. */
+    ProviderSubscription releaseScheduledChange(String providerSubscriptionRef, String commandId);
+
     ProviderSubscription cancelAtPeriodEnd(String providerSubscriptionRef);
 
     default ProviderSubscription cancelAtPeriodEnd(String providerSubscriptionRef, String commandId) {

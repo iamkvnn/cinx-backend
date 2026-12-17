@@ -25,4 +25,7 @@ public class SubscriptionCommand {
     private String status;
     private LocalDateTime createdAt;
     private LocalDateTime expiresAt;
+    /** Set on a change that waits for the period end: the offer it moves to and when. */
+    private String targetOfferId;
+    private LocalDateTime effectiveAt;
 }

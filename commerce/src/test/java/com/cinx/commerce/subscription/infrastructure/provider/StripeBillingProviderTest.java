@@ -172,6 +172,32 @@ class StripeBillingProviderTest {
     }
 
     @Test
+    void releaseScheduledChange_releasesTheScheduleAndNeverCancelsIt() {
+        String subscription = "{\"id\":\"sub_1\",\"status\":\"active\",\"created\":5,\"schedule\":\"sub_sched_9\"}";
+        server.expect(requestTo(BASE + "/v1/subscriptions/sub_1")).andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess(subscription, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE + "/v1/subscription_schedules/sub_sched_9/release")).andExpect(method(HttpMethod.POST))
+                .andExpect(header("Idempotency-Key", "cinx_release_sub_sched_9"))
+                .andRespond(withSuccess("{\"id\":\"sub_sched_9\",\"status\":\"released\"}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE + "/v1/subscriptions/sub_1")).andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("{\"id\":\"sub_1\",\"status\":\"active\",\"created\":5,\"schedule\":null}", MediaType.APPLICATION_JSON));
+
+        assertThat(provider.releaseScheduledChange("sub_1", "cmd7").reference()).isEqualTo("sub_1");
+
+        server.verify();
+    }
+
+    @Test
+    void releaseScheduledChange_doesNothingWhenNoScheduleIsAttached() {
+        server.expect(requestTo(BASE + "/v1/subscriptions/sub_1")).andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("{\"id\":\"sub_1\",\"status\":\"active\",\"created\":5,\"schedule\":null}", MediaType.APPLICATION_JSON));
+
+        assertThat(provider.releaseScheduledChange("sub_1", "cmd7").reference()).isEqualTo("sub_1");
+
+        server.verify();
+    }
+
+    @Test
     void cancelAndResume_deriveStableIdempotencyKeysFromTheSubscription() {
         server.expect(requestTo(BASE + "/v1/subscriptions/sub_1")).andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess("{\"id\":\"sub_1\",\"schedule\":null}", MediaType.APPLICATION_JSON));
