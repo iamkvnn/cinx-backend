@@ -39,14 +39,14 @@ public class PlanCatalogController {
     }
 
     @PostMapping("/api/v1/admin/plans")
-    @PreAuthorize("hasAuthority('PERM_commerce.plan.manage.any') and @cinxMfaVerifier.requireSatisfied(authentication)")
+    @PreAuthorize("hasAuthority('PERM_commerce.plan.manage.any')")
     public ResponseEntity<ApiResponse<PublishedPlanResponse>> createDraft(@Valid @RequestBody PlanDraftRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Plan draft created successfully", mapper.toResponse(service.createDraft(mapper.toCommand(request)))));
     }
 
     @PostMapping("/api/v1/admin/plans/{planCode}/versions/{version}/publish")
-    @PreAuthorize("hasAuthority('PERM_commerce.plan.manage.any') and @cinxMfaVerifier.requireSatisfied(authentication)")
+    @PreAuthorize("hasAuthority('PERM_commerce.plan.manage.any')")
     public ResponseEntity<ApiResponse<PublishedPlanResponse>> publish(
             @PathVariable String planCode,
             @PathVariable long version) {
@@ -55,7 +55,7 @@ public class PlanCatalogController {
     }
 
     @PostMapping("/api/v1/admin/plans/{planCode}/versions/{version}/validate")
-    @PreAuthorize("hasAuthority('PERM_commerce.plan.manage.any') and @cinxMfaVerifier.requireSatisfied(authentication)")
+    @PreAuthorize("hasAuthority('PERM_commerce.plan.manage.any')")
     public ResponseEntity<ApiResponse<PublishedPlanResponse>> validate(
             @PathVariable String planCode, @PathVariable long version) {
         return ResponseEntity.ok(ApiResponse.success("Plan version validated successfully",
@@ -63,7 +63,7 @@ public class PlanCatalogController {
     }
 
     @PostMapping("/api/v1/admin/plans/{planCode}/versions/{version}/retire")
-    @PreAuthorize("hasAuthority('PERM_commerce.plan.manage.any') and @cinxMfaVerifier.requireSatisfied(authentication)")
+    @PreAuthorize("hasAuthority('PERM_commerce.plan.manage.any')")
     public ResponseEntity<ApiResponse<Void>> retire(@PathVariable String planCode, @PathVariable long version) {
         service.retire(planCode, version, com.cinx.common.utils.AuthenticationUtil.extractUserId());
         return ResponseEntity.ok(ApiResponse.success("Plan version retired successfully", null));

@@ -56,7 +56,7 @@ public class UserController {
 
     @Operation(summary = "Approve instructor (admin)", security = @SecurityRequirement(name = "bearer-jwt"))
     @PostMapping("/instructor-applications/{applicationId}/approve")
-    @PreAuthorize("hasAuthority('PERM_user.instructor.review.any') and @cinxMfaVerifier.requireSatisfied(authentication)")
+    @PreAuthorize("hasAuthority('PERM_user.instructor.review.any')")
     public ResponseEntity<ApiResponse<?>> verifyInstructor(@PathVariable String applicationId) {
         userService.verifyInstructor(applicationId);
         return ResponseEntity.ok(new ApiResponse<>(true, "Instructor verified successfully", null));
@@ -64,7 +64,7 @@ public class UserController {
 
     @Operation(summary = "Reject instructor (admin)", security = @SecurityRequirement(name = "bearer-jwt"))
     @PostMapping("/instructor-applications/{applicationId}/reject")
-    @PreAuthorize("hasAuthority('PERM_user.instructor.review.any') and @cinxMfaVerifier.requireSatisfied(authentication)")
+    @PreAuthorize("hasAuthority('PERM_user.instructor.review.any')")
     public ResponseEntity<ApiResponse<?>> rejectInstructor(
             @PathVariable String applicationId,
             @RequestParam String reason
@@ -75,7 +75,7 @@ public class UserController {
 
     @Operation(summary = "Terminate partnership with instructor (admin)", security = @SecurityRequirement(name = "bearer-jwt"))
     @PostMapping("/instructor-partnerships/{userId}/terminate")
-    @PreAuthorize("hasAuthority('PERM_user.instructor.review.any') and @cinxMfaVerifier.requireSatisfied(authentication)")
+    @PreAuthorize("hasAuthority('PERM_user.instructor.review.any')")
     public ResponseEntity<ApiResponse<?>> terminatePartnership(
             @PathVariable String userId,
             @Valid @RequestBody TerminatePartnershipRequest request

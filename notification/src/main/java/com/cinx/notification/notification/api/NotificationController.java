@@ -105,7 +105,7 @@ public class NotificationController {
 
     @Operation(summary = "Test Push Notification", security = @SecurityRequirement(name = "bearer-jwt"))
     @PostMapping("/test-push")
-    @PreAuthorize("hasAuthority('PERM_notification.test.send.any') and @cinxMfaVerifier.requireSatisfied(authentication)")
+    @PreAuthorize("hasAuthority('PERM_notification.test.send.any')")
     public ResponseEntity<ApiResponse<Void>> testPushNotification(@RequestParam String title, @RequestParam String body) {
         ensureTestEndpointsEnabled();
         String userId = AuthenticationUtil.extractUserId();
@@ -114,7 +114,7 @@ public class NotificationController {
     }
 
     @PostMapping("/test-in-app")
-    @PreAuthorize("hasAuthority('PERM_notification.test.send.any') and @cinxMfaVerifier.requireSatisfied(authentication)")
+    @PreAuthorize("hasAuthority('PERM_notification.test.send.any')")
     public ResponseEntity<ApiResponse<Void>> testInAppNotification(@RequestParam String userId, @RequestParam String title, @RequestParam String body) {
         ensureTestEndpointsEnabled();
         notificationService.sendInApp(userNotificationMapper.toCommand(new CreateNotificationRequest(title, body, List.of(userId))));
@@ -122,7 +122,7 @@ public class NotificationController {
     }
 
     @PostMapping("/broadcast")
-    @PreAuthorize("hasAuthority('PERM_notification.broadcast.send.any') and @cinxMfaVerifier.requireSatisfied(authentication)")
+    @PreAuthorize("hasAuthority('PERM_notification.broadcast.send.any')")
     public ResponseEntity<ApiResponse<Void>> broadcast(@Valid @RequestBody CreateNotificationRequest request) {
         notificationService.sendInApp(userNotificationMapper.toCommand(request));
         return ResponseEntity.ok(new ApiResponse<>(true, "Broadcast sent", null));

@@ -39,7 +39,7 @@ async def _run_approved(payload: OpsQuery, idempotency_key: str, token: str, cli
 
 action_types.register(ActionType(
     id="ops.run_query", target_service="assistant", payload_model=OpsQuery, approver_rule=ApproverRule.PERMISSION,
-    approver_permission=OPS_PERMISSION, requires_mfa=True,
+    approver_permission=OPS_PERMISSION,
     preview=lambda p: {"language": p.language, "query": p.query, "rangeMinutes": p.rangeMinutes, "purpose": p.purpose},
     execute=_run_approved,
 ))

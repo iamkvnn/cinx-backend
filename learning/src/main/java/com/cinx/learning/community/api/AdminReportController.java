@@ -23,7 +23,7 @@ public class AdminReportController {
     private final CommunityApiMapper communityApiMapper;
 
     @GetMapping
-    @PreAuthorize("hasAuthority('PERM_learning.community.moderate.any') and @cinxMfaVerifier.requireSatisfied(authentication)")
+    @PreAuthorize("hasAuthority('PERM_learning.community.moderate.any')")
     @Operation(security = @SecurityRequirement(name = "bearer-jwt"))
     public ResponseEntity<PaginatedApiResponse<AdminReportResponse>> getReports(
             @RequestParam(required = false) ReportType type,
@@ -35,7 +35,7 @@ public class AdminReportController {
     }
 
     @DeleteMapping("/{reportId}/dismiss")
-    @PreAuthorize("hasAuthority('PERM_learning.community.moderate.any') and @cinxMfaVerifier.requireSatisfied(authentication)")
+    @PreAuthorize("hasAuthority('PERM_learning.community.moderate.any')")
     @Operation(security = @SecurityRequirement(name = "bearer-jwt"))
     public ResponseEntity<ApiResponse<Void>> dismissReport(@PathVariable String reportId) {
         adminReportService.dismissReport(reportId);
@@ -43,7 +43,7 @@ public class AdminReportController {
     }
 
     @DeleteMapping("/{reportId}/content")
-    @PreAuthorize("hasAuthority('PERM_learning.community.moderate.any') and @cinxMfaVerifier.requireSatisfied(authentication)")
+    @PreAuthorize("hasAuthority('PERM_learning.community.moderate.any')")
     @Operation(security = @SecurityRequirement(name = "bearer-jwt"))
     public ResponseEntity<ApiResponse<Void>> deleteReportedContent(@PathVariable String reportId) {
         adminReportService.deleteReportedContent(reportId);

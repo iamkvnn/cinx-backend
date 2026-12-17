@@ -17,9 +17,7 @@ change to `account.changed_at`, failing open while Redis is down); and role
 changes through auth with an audit row and the `auth.authorization.changed`
 outbox event.
 
-**Not implemented:** two-person approval for granting `PLATFORM_ADMIN` and
-`BREAK_GLASS_ADMIN` (auth rejects both in `PUT .../roles`, so there is no grant
-path yet); detection of role assignments edited by hand in auth's database; a
+**Not implemented:** two-person approval for granting `PLATFORM_ADMIN` (no API grants it); detection of role assignments edited by hand in auth's database; a
 working gateway freshness filter (it admits every token, see section 18 of the
 design); and live Stripe billing (`cinx.subscription.billing-enabled=false`).
 Operations the matrix does not cover yet are named in its `coverage` field.

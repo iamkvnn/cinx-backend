@@ -680,7 +680,7 @@ services:
     owns:
       - account, order, and enrollment reporting projections
       - reporting consumer inbox
-      - product events (180 days raw, daily counts kept), experiments and their exposures, and the analytics consent projection (P0-07)
+      - product events (180 days raw, daily counts kept) and the analytics consent projection (P0-07)
     database:
       engine: mysql
       name: reportingdb

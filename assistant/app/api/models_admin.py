@@ -67,12 +67,6 @@ def admin(user: RequestUser = Depends(current_user)) -> RequestUser:
     return user
 
 
-def writer(user: RequestUser = Depends(admin)) -> RequestUser:
-    if not user.mfa:
-        raise ProblemDetailException(403, "MFA_STEP_UP_REQUIRED", "Confirm with multi-factor authentication first")
-    return user
-
-
 def provider_view(row: ModelProvider) -> dict:
     return {"id": row.id, "kind": row.kind, "label": row.label, "baseUrl": row.base_url, "hasKey": bool(row.key_cipher),
             "keyLast4": row.key_last4, "enabled": row.enabled, "updatedAt": row.updated_at.isoformat()}
@@ -92,7 +86,7 @@ async def providers(db: AsyncSession = Depends(get_db), _: RequestUser = Depends
 
 
 @router.post("/model-providers", status_code=201)
-async def create_provider(body: ProviderCreate, db: AsyncSession = Depends(get_db), user: RequestUser = Depends(writer)):
+async def create_provider(body: ProviderCreate, db: AsyncSession = Depends(get_db), user: RequestUser = Depends(admin)):
     if body.kind == OPENAI_COMPATIBLE:
         refuse_private(body.baseUrl or "")
     row = await ModelCatalog(db).save_provider(user.user_id, None, kind=body.kind, label=body.label,
@@ -102,7 +96,7 @@ async def create_provider(body: ProviderCreate, db: AsyncSession = Depends(get_d
 
 @router.put("/model-providers/{provider_id}")
 async def update_provider(provider_id: str, body: ProviderUpdate, db: AsyncSession = Depends(get_db),
-                          user: RequestUser = Depends(writer)):
+                          user: RequestUser = Depends(admin)):
     if body.baseUrl:
         refuse_private(body.baseUrl)
     row = await ModelCatalog(db).save_provider(user.user_id, provider_id, label=body.label, base_url=body.baseUrl,
@@ -111,7 +105,7 @@ async def update_provider(provider_id: str, body: ProviderUpdate, db: AsyncSessi
 
 
 @router.delete("/model-providers/{provider_id}", status_code=204)
-async def delete_provider(provider_id: str, db: AsyncSession = Depends(get_db), _: RequestUser = Depends(writer)):
+async def delete_provider(provider_id: str, db: AsyncSession = Depends(get_db), _: RequestUser = Depends(admin)):
     await ModelCatalog(db).delete_provider(provider_id)
     return Response(status_code=204)
 
@@ -122,23 +116,23 @@ async def entries(db: AsyncSession = Depends(get_db), _: RequestUser = Depends(a
 
 
 @router.post("/models", status_code=201)
-async def create_entry(body: EntryCreate, db: AsyncSession = Depends(get_db), user: RequestUser = Depends(writer)):
+async def create_entry(body: EntryCreate, db: AsyncSession = Depends(get_db), user: RequestUser = Depends(admin)):
     fields = {**body.fields(), "provider_id": body.providerId, "model_name": body.modelName}
     return entry_view(await ModelCatalog(db).save_entry(user.user_id, None, fields))
 
 
 @router.put("/models/{entry_id}")
-async def update_entry(entry_id: str, body: EntryFields, db: AsyncSession = Depends(get_db), user: RequestUser = Depends(writer)):
+async def update_entry(entry_id: str, body: EntryFields, db: AsyncSession = Depends(get_db), user: RequestUser = Depends(admin)):
     return entry_view(await ModelCatalog(db).save_entry(user.user_id, entry_id, body.fields()))
 
 
 @router.delete("/models/{entry_id}", status_code=204)
-async def delete_entry(entry_id: str, db: AsyncSession = Depends(get_db), _: RequestUser = Depends(writer)):
+async def delete_entry(entry_id: str, db: AsyncSession = Depends(get_db), _: RequestUser = Depends(admin)):
     await ModelCatalog(db).delete_entry(entry_id)
     return Response(status_code=204)
 
 
 @router.post("/models/{entry_id}/probe")
-async def probe(entry_id: str, db: AsyncSession = Depends(get_db), _: RequestUser = Depends(writer)):
+async def probe(entry_id: str, db: AsyncSession = Depends(get_db), _: RequestUser = Depends(admin)):
     """One short tool-calling run on the platform's key: says whether the model can serve the assistant."""
     return await probe_model(await ModelCatalog(db).for_probe(entry_id))

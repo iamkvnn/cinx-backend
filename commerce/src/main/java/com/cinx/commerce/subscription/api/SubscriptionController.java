@@ -81,7 +81,7 @@ public class SubscriptionController {
     }
 
     @PostMapping("/admin/subscriptions/{subscriptionId}/adjust")
-    @PreAuthorize("hasAuthority('PERM_commerce.subscription.adjust.any') and @cinxMfaVerifier.requireSatisfied(authentication)")
+    @PreAuthorize("hasAuthority('PERM_commerce.subscription.adjust.any')")
     ResponseEntity<ApiResponse<SubscriptionResponse>> adjust(
             @PathVariable String subscriptionId,
             @RequestHeader("Idempotency-Key") String idempotencyKey,

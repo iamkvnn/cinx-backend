@@ -75,8 +75,6 @@ async def switch_capability(
 ):
     """Kill switch: takes effect on the next turn, without a deploy."""
     require_permission(user, MANAGE_CAPABILITIES)
-    if not user.mfa:
-        raise ProblemDetailException(403, "MFA_STEP_UP_REQUIRED", "Confirm with multi-factor authentication first")
     try:
         state = await GovernanceService(db).set_enabled(capability_id, request.enabled, user.user_id, request.reason)
     except ValueError as exc:

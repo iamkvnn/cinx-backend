@@ -27,7 +27,7 @@ import java.util.List;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/v1/admin/courses/{id}/review-notes")
-@PreAuthorize("hasAuthority('PERM_learning.course.review.any') and @cinxMfaVerifier.requireSatisfied(authentication)")
+@PreAuthorize("hasAuthority('PERM_learning.course.review.any')")
 public class AdminCourseReviewNoteController {
     private final ICourseReviewNoteService reviewNoteService;
     private final CatalogApiMapper catalogApiMapper;
