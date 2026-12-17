@@ -95,14 +95,14 @@ public class AdminCourseController {
 
     @Operation(security = @SecurityRequirement(name = "bearer-jwt"))
     @PostMapping("/{id}/approve")
-    @PreAuthorize("hasAuthority('PERM_learning.course.review.any') and hasAuthority('PERM_learning.course.publish.any') and @cinxMfaVerifier.requireSatisfied(authentication)")
+    @PreAuthorize("hasAuthority('PERM_learning.course.review.any') and hasAuthority('PERM_learning.course.publish.any')")
     public ResponseEntity<ApiResponse<CourseResponse>> approveCourse(@PathVariable("id") String courseId) {
         return ResponseEntity.ok(new ApiResponse<>(true, "Course approved successfully", catalogApiMapper.toResponse(courseService.approveCourse(courseId))));
     }
 
     @Operation(security = @SecurityRequirement(name = "bearer-jwt"))
     @PostMapping("/{id}/reject")
-    @PreAuthorize("hasAuthority('PERM_learning.course.review.any') and @cinxMfaVerifier.requireSatisfied(authentication)")
+    @PreAuthorize("hasAuthority('PERM_learning.course.review.any')")
     public ResponseEntity<ApiResponse<CourseResponse>> rejectCourse(
             @PathVariable("id") String courseId,
             @jakarta.validation.Valid @RequestBody RejectCourseRequest request
@@ -120,7 +120,7 @@ public class AdminCourseController {
 
     @Operation(summary = "Update course access policy", security = @SecurityRequirement(name = "bearer-jwt"))
     @PutMapping("/{id}/access-policy")
-    @PreAuthorize("hasAuthority('PERM_learning.course.subscription-policy.manage.any') and @cinxMfaVerifier.requireSatisfied(authentication)")
+    @PreAuthorize("hasAuthority('PERM_learning.course.subscription-policy.manage.any')")
     public ResponseEntity<ApiResponse<CourseAccessPolicyResponse>> updateAccessPolicy(
             @PathVariable("id") String courseId,
             @Valid @RequestBody UpdateCourseAccessPolicyRequest request) {

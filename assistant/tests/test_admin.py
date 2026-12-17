@@ -91,17 +91,8 @@ class ModerationViewTest(unittest.TestCase):
         self.assertEqual(view["reason"].count("</untrusted>"), 1)
 
 
-class AdminMfaTest(unittest.IsolatedAsyncioTestCase):
-    async def test_reports_need_fresh_mfa_and_never_call_learning_without_it(self):
-        from app.capabilities.admin.moderation import moderation_list_reports
-
-        called = []
-        with mock.patch("app.capabilities.admin.moderation.internal_get", side_effect=lambda *a, **k: called.append(a)):
-            ctx = SimpleNamespace(deps=SimpleNamespace(user=support.user("a1", permissions={"learning.community.moderate.any"})))
-            result = await moderation_list_reports(ctx)
-        self.assertEqual((result["error"], called), ("MFA_STEP_UP_REQUIRED", []))
-
-    async def test_finance_needs_its_own_permission_even_with_mfa(self):
+class AdminMetricsTest(unittest.IsolatedAsyncioTestCase):
+    async def test_finance_needs_its_own_permission(self):
         from app.capabilities.admin.metrics import metrics_finance_overview
 
         ctx = SimpleNamespace(deps=SimpleNamespace(user=support.user("a1", permissions={"reporting.dashboard.read"}, mfa=True)))

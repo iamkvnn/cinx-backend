@@ -109,7 +109,7 @@ public class PolicyController {
 
     @Operation(summary = "Publish policy draft", security = @SecurityRequirement(name = "bearer-jwt"))
     @PostMapping("/{id}/publish")
-    @PreAuthorize("hasAuthority('PERM_user.policy.publish.any') and @cinxMfaVerifier.requireSatisfied(authentication)")
+    @PreAuthorize("hasAuthority('PERM_user.policy.publish.any')")
     public ResponseEntity<ApiResponse<PolicyDetailResponse>> publishPolicy(@PathVariable String id) {
         return ResponseEntity.ok(new ApiResponse<>(
                 true,

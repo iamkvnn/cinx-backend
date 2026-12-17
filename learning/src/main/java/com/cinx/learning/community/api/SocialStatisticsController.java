@@ -58,7 +58,7 @@ public class SocialStatisticsController {
     }
 
     @GetMapping("/api/v1/community/reports/statistics/overview")
-    @PreAuthorize("hasAuthority('PERM_learning.community.moderate.any') and @cinxMfaVerifier.requireSatisfied(authentication)")
+    @PreAuthorize("hasAuthority('PERM_learning.community.moderate.any')")
     @Operation(summary = "Get report statistics overview", security = @SecurityRequirement(name = "bearer-jwt"))
     public ResponseEntity<ApiResponse<ReportStatisticsOverviewResponse>> getReportOverview(
             @RequestParam(required = false) StatisticsGroupBy groupBy,

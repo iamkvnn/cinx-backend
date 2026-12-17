@@ -26,7 +26,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class AdminOwlSkinController {
     private static final String READ = "hasAuthority('PERM_learning.featured.manage.any')";
-    private static final String WRITE = "hasAuthority('PERM_learning.featured.manage.any') and @cinxMfaVerifier.requireSatisfied(authentication)";
+    private static final String WRITE = "hasAuthority('PERM_learning.featured.manage.any')";
 
     private final IOwlWardrobeService service;
     private final WardrobeApiMapper mapper;

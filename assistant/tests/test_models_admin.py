@@ -156,16 +156,12 @@ class ProbeTest(unittest.IsolatedAsyncioTestCase):
         with mock.patch.object(settings, "MODEL_ALLOW_PRIVATE_ENDPOINTS", True):
             refuse_private("http://127.0.0.1:11434/v1")
 
-    async def test_writes_need_the_permission_and_mfa(self):
-        from app.api.models_admin import MANAGE, admin, writer
+    async def test_admin_needs_the_permission(self):
+        from app.api.models_admin import MANAGE, admin
         from app.core.problem import ProblemDetailException
 
         with self.assertRaises(ProblemDetailException) as raised:
             admin(support.user("u1"))
         self.assertEqual(raised.exception.status, 403)
-        reader = support.user("a1", permissions=frozenset({MANAGE}))
-        self.assertEqual(admin(reader).user_id, "a1")
-        with self.assertRaises(ProblemDetailException) as raised:
-            writer(reader)
-        self.assertEqual(raised.exception.code, "MFA_STEP_UP_REQUIRED")
-        self.assertEqual(writer(support.user("a1", permissions=frozenset({MANAGE}), mfa=True)).user_id, "a1")
+        self.assertEqual(admin(support.user("a1", permissions=frozenset({MANAGE}))).user_id, "a1")
+

@@ -4,8 +4,6 @@ import com.cinx.common.exception.BadRequestException;
 import com.cinx.reporting.analytics.application.command.IncomingEvent;
 import com.cinx.reporting.analytics.application.query.IngestResult;
 import com.cinx.reporting.analytics.domain.AnalyticsConsentRepository;
-import com.cinx.reporting.analytics.domain.Experiment;
-import com.cinx.reporting.analytics.domain.ExperimentRepository;
 import com.cinx.reporting.analytics.domain.ProductEvent;
 import com.cinx.reporting.analytics.domain.ProductEventRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,8 +47,6 @@ class ProductEventServiceTest {
     @Mock
     private ProductEventRepository events;
     @Mock
-    private ExperimentRepository experiments;
-    @Mock
     private AnalyticsConsentRepository consents;
     private EventRateLimiter limiter;
     private ProductEventService service;
@@ -58,7 +54,7 @@ class ProductEventServiceTest {
     @BeforeEach
     void setUp() {
         limiter = new EventRateLimiter(CLOCK);
-        service = new ProductEventService(events, experiments, consents, limiter, CLOCK);
+        service = new ProductEventService(events, consents, limiter, CLOCK);
         when(consents.allows("u1")).thenReturn(true);
         when(events.insertNew(anyList())).thenAnswer(call -> ((List<?>) call.getArgument(0)).size());
     }
@@ -126,40 +122,8 @@ class ProductEventServiceTest {
         assertThat(stored.getValue().get(0).occurredAt()).isEqualTo(NOW_UTC);
     }
 
-    @Test
-    void anExposureCountsOnlyForTheVariantARunningExperimentGives() {
-        Experiment running = Experiment.draft("week_review_card", "Card", List.of(new Experiment.Variant("control", 50),
-                        new Experiment.Variant("hidden", 50)), "learning_action_completed", Map.of("action", "review_answered"),
-                7, "salt", "admin", NOW_UTC).start("admin", NOW_UTC);
-        when(experiments.findByKey("week_review_card")).thenReturn(Optional.of(running));
-        String mine = running.assign("u1");
-        String other = mine.equals("control") ? "hidden" : "control";
-
-        IngestResult result = service.ingest("u1", List.of(exposure("week_review_card", mine), exposure("week_review_card", other)));
-
-        assertThat(result).isEqualTo(new IngestResult(1, 0, 1));
-        verify(events).recordFirstExposure(eq("week_review_card"), eq("u1"), eq(mine), any());
-        verify(events, never()).recordFirstExposure(any(), any(), eq(other), any());
-    }
-
-    @Test
-    void anExposureToADraftOrUnknownExperimentIsDropped() {
-        Experiment draft = Experiment.draft("week_review_card", "Card", List.of(new Experiment.Variant("control", 50),
-                        new Experiment.Variant("hidden", 50)), "learning_action_completed", Map.of(), 7, "salt", "admin", NOW_UTC);
-        when(experiments.findByKey("week_review_card")).thenReturn(Optional.of(draft));
-        when(experiments.findByKey("gone")).thenReturn(Optional.empty());
-
-        assertThat(service.ingest("u1", List.of(exposure("week_review_card", "control"), exposure("gone", "control"))))
-                .isEqualTo(new IngestResult(0, 0, 2));
-        verify(events, never()).recordFirstExposure(any(), any(), any(), any());
-    }
-
     private static IncomingEvent click(String suffix) {
         return event("recommendation_clicked", Map.of("recommendationId", "r-" + suffix, "courseId", "c1", "position", 0));
-    }
-
-    private static IncomingEvent exposure(String key, String variant) {
-        return event("experiment_exposed", Map.of("experimentKey", key, "variant", variant));
     }
 
     private static IncomingEvent event(String name, Map<String, Object> props) {

@@ -70,13 +70,10 @@ class EventCatalogTest {
     }
 
     @Test
-    void booleansAndKeysAreTyped() {
+    void booleansAreTyped() {
         assertThat(EventCatalog.clean("learning_action_completed", Map.of("action", "review_answered", "correct", "yes")))
                 .doesNotContainKey("correct");
         assertThat(EventCatalog.clean("learning_action_completed", Map.of("action", "review_answered", "correct", true)))
                 .containsEntry("correct", true);
-        assertThatThrownBy(() -> EventCatalog.clean("experiment_exposed", Map.of("experimentKey", "Week Card", "variant", "control")))
-                .isInstanceOf(InvalidProductEventException.class);
-        assertThat(List.copyOf(EventCatalog.names())).contains(EventCatalog.EXPERIMENT_EXPOSED);
     }
 }

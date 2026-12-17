@@ -1,6 +1,5 @@
 package com.cinx.auth.identity.api.mapper;
 
-import com.cinx.auth.identity.api.dto.UpdateRolesRequest;
 import com.cinx.auth.identity.api.dto.request.BanUserRequest;
 import com.cinx.auth.identity.application.query.IdentityAccountView;
 import com.cinx.auth.identity.domain.AuthorizationRole;
@@ -42,7 +41,5 @@ class IdentityAccountMapperTest {
                     assertThat(command.details()).isEqualTo("links");
                     assertThat(command.durationDays()).isEqualTo(30);
                 });
-        assertThat(mapper.toCommand(new UpdateRolesRequest(Set.of(AuthorizationRole.SUPPORT_AGENT), "audit")))
-                .satisfies(command -> assertThat(command.roles()).containsExactly(AuthorizationRole.SUPPORT_AGENT));
     }
 }

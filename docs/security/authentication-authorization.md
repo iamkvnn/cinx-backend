@@ -1,7 +1,7 @@
 # CINX authentication and authorization specification
 
 Status: **implemented and run on a live stack (2026-11-24)**, except two-person
-approval for granting `PLATFORM_ADMIN` and `BREAK_GLASS_ADMIN` (section 16).
+approval for granting `PLATFORM_ADMIN` (section 16).
 
 Applies to: gateway, auth, common, common-security, all Java resource servers,
 the Python and Node services, recommendation HTTP/SSE and notification WebSocket.
@@ -80,14 +80,9 @@ runtime authority:       PERM_learning.course.update.own
 | Quota usage/reservations | Feature-consuming service DB | Reporting metrics only |
 
 `LEARNER` is the role auth gives every new account at registration, so the
-first token already has it. Production administrators change ordinary CINX role
-assignments through auth (`PUT /api/v1/identity/accounts/{userId}/roles`), which
-writes `account_role` and records the audit row and the event in one
-transaction. `INSTRUCTOR` is added and removed by auth from the user-domain
-`user.instructor.verified` / `user.instructor.terminated` events.
-`BREAK_GLASS_ADMIN` needs MFA, alerting and post-use review, and has no expiry:
-time-limited role grants do not exist, so the role is removed by an explicit
-revoke. Editing `account_role` by hand bypasses the audit row and the
+first token already has it. `PLATFORM_ADMIN` is set in auth's database (`account_role`); no API grants it.
+`INSTRUCTOR` is added and removed by auth from the user-domain
+`user.instructor.verified` / `user.instructor.terminated` events. Editing `account_role` by hand bypasses the audit row and the
 `changed_at` bump; nothing detects it, and it takes effect on the user's next token.
 
 There is no `account_permission` table. Effective permissions are derived from
@@ -245,69 +240,40 @@ internal audience.
 
 ### Roles and permissions
 
-Human-facing application roles are additive composite roles:
+Human-facing application roles are additive:
 
 | Role | Purpose |
 |---|---|
 | `LEARNER` | Default user persona |
 | `INSTRUCTOR` | Manage own courses and learner submissions |
-| `INSTRUCTOR_OPERATIONS` | Review instructor applications and partnerships |
-| `CONTENT_REVIEWER` | Review and publish course content |
-| `CATALOG_MANAGER` | Manage commercial plans and course subscription policy |
-| `COMMUNITY_MODERATOR` | Moderate reports and community content |
-| `POLICY_MANAGER` | Manage policy content |
-| `PROMOTION_MANAGER` | Manage vouchers and promotions |
-| `SUPPORT_AGENT` | Limited cross-user support reads/actions |
-| `IDENTITY_ADMIN` | Account status and role administration |
-| `FINANCE_OPERATOR` | Reconciliation/refund/finance operations |
-| `REPORT_ANALYST` | Reporting reads |
-| `NOTIFICATION_OPERATOR` | Send audited platform broadcasts |
-| `AI_OPERATOR` | Restricted recommendation support/debug operations |
-| `PLATFORM_ADMIN` | Exact composite defined in the authorization catalog |
-| `BREAK_GLASS_ADMIN` | Emergency-only, MFA, removed by an explicit revoke |
+| `PLATFORM_ADMIN` | Every staff permission in the authorization catalog: one admin role for the whole console |
 
-Human roles are additive composites. User-facing permissions go on user tokens
+Human roles are additive. User-facing permissions go on user tokens
 through the roles; internal permissions go on service tokens through
 `service_client_permission`, and a human role never includes one.
 
-The matrix is data in auth's database, seeded by `V8__role_permissions.sql`:
-`role_composite` says which role includes which, `role_permission` lists the
-permissions of each role. Auth loads it at startup (`RoleCatalog`,
+The matrix is data in auth's database, seeded by `V8__role_permissions.sql` and
+reduced to one admin role by `V10__single_admin_role.sql`: `role_permission`
+lists the permissions of each role. Auth loads it at startup (`RoleCatalog`,
 `JdbcRoleCatalogLoader`) to validate grants, calculate permission membership and
 fill the `entitlements` claim. Do not keep a second role-to-permission map in
 Java, and do not copy the matrix into docs: read the migration, and change it
-with a new migration, never by editing an applied one. Two things to know about
-it:
-
-- `PLATFORM_ADMIN` includes the staff roles below, and `BREAK_GLASS_ADMIN`
-  includes `PLATFORM_ADMIN` (`role_composite`).
-- `BREAK_GLASS_ADMIN` adds `user.profile.update.any` and `learning.course.update.any`.
-
-To list one role's permissions:
-`grep "'<ROLE>'" auth/src/main/resources/db/migration/V8__role_permissions.sql`.
+with a new migration, never by editing an applied one. To list one role's permissions:
+`grep "'<ROLE>'" auth/src/main/resources/db/migration/V10__single_admin_role.sql`.
 
 Role-assignment delegation is policy:
 
 - `LEARNER` is given at registration; no command grants it.
 - `INSTRUCTOR` is granted/revoked only from a verified user-domain
   partnership workflow.
-- `IDENTITY_ADMIN` may grant ordinary staff bundles to another user with MFA,
-  reason and audit, but cannot grant to self.
-- `PLATFORM_ADMIN` requires two distinct approved actors, at least one current
-  platform administrator, and last-admin protection.
-- `BREAK_GLASS_ADMIN` requires two-person approval, incident reference,
-  immediate alert and post-use review. The role has no automatic expiry.
+- `PLATFORM_ADMIN` is seeded or set in the database; no API grants it.
 - No human grant flow can grant a service/internal permission.
-
-`auth.role.assign.any` authorizes entry into this policy; it does not mean the
-caller may grant every role.
 
 `LEARNER` and `INSTRUCTOR` remain additive; granting `INSTRUCTOR` does not
 implicitly remove or replace `LEARNER`. `notification.test.send.any` has no
 production human bundle because test endpoints are disabled in production.
 Internal permissions have service-client grants in `V9` and can
-never be included by a human role, `PLATFORM_ADMIN` or
-`BREAK_GLASS_ADMIN`.
+never be included by a human role or `PLATFORM_ADMIN`.
 
 ### MFA
 
@@ -318,10 +284,9 @@ never be included by a human role, `PLATFORM_ADMIN` or
   (`AccountService` › `completeSignIn`).
 - TOTP (RFC 6238) secrets are encrypted at rest with `AUTH_TOTP_KEY`; ten
   one-time recovery codes are issued at enrolment (`TotpService`, `RecoveryCodes`).
-- `FINANCE_OPERATOR`, `IDENTITY_ADMIN`, `PLATFORM_ADMIN` and
-  `BREAK_GLASS_ADMIN` SHOULD use phishing-resistant WebAuthn when operationally
+- TOTP is asked at sign-in only; no action asks for a fresh code.
+- `PLATFORM_ADMIN` SHOULD use phishing-resistant WebAuthn when operationally
   possible; auth has no WebAuthn yet.
-- Break-glass access MUST have alerting and post-use review.
 
 `mfaRequired: true` in the authorization matrix is a runtime step-up rule, not
 documentation only:
@@ -670,10 +635,7 @@ that the ban is still in force and has ended, then reactivates the user like
 
 `INSTRUCTOR` is added and removed from `user.instructor.verified` and
 `user.instructor.terminated`. Auth does not consume `user.profile.onboarded`
-and has no link endpoint. `PUT /api/v1/identity/accounts/{userId}/roles` takes
-`{roles, reason}` with no expiry, and rejects `LEARNER`, `INSTRUCTOR`,
-`PLATFORM_ADMIN` and `BREAK_GLASS_ADMIN`: those need a dedicated workflow. The
-two-person approval described in section 8 for the last two is not built yet.
+and has no link endpoint.
 
 `GET /api/v1/identity/accounts/{userId}` returns
 `{userId, email, status, roles, banExpiresAt, changedAt}`.

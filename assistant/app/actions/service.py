@@ -293,8 +293,6 @@ class ActionService:
             raise ProblemDetailException(409, "CONFLICT", "The action changed since it was shown; review it again")
         if not self._may_decide(action, approver):
             raise ProblemDetailException(403, "APPROVER_NOT_ALLOWED", "This account may not decide this action")
-        if action.requires_mfa and not approver.mfa:
-            raise ProblemDetailException(403, "MFA_STEP_UP_REQUIRED", "Confirm with multi-factor authentication first")
         return action
 
     async def _supersede(self, group: str, session_id: str, actor_user_id: str) -> None:

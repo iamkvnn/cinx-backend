@@ -32,7 +32,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class AdminDailyQuizController {
     private static final String READ = "hasAuthority('PERM_learning.featured.manage.any')";
-    private static final String WRITE = "hasAuthority('PERM_learning.featured.manage.any') and @cinxMfaVerifier.requireSatisfied(authentication)";
+    private static final String WRITE = "hasAuthority('PERM_learning.featured.manage.any')";
 
     private final IDailyQuizService service;
     private final DailyquizApiMapper dailyquizApiMapper;
