@@ -134,7 +134,7 @@ class SubscriptionServiceTest {
 
         ArgumentCaptor<BillingProvider.CheckoutCommand> sent = ArgumentCaptor.forClass(BillingProvider.CheckoutCommand.class);
         verify(provider).createSubscriptionCheckout(sent.capture());
-        assertThat(sent.getValue().providerPriceReference()).isEqualTo("price-1");
+        assertThat(sent.getValue().providerPriceReference()).isEqualTo("stripe_price-1");
         assertThat(sent.getValue().customerReference()).isEqualTo("user-1");
         assertThat(sent.getValue().commandId()).isEqualTo(created.get().getCommandId());
         assertThat(view.checkoutUrl()).isEqualTo("https://pay.example/session");
@@ -363,7 +363,7 @@ class SubscriptionServiceTest {
     // ---- fixtures
 
     private void givenOffer(String offerId, String priceId) {
-        when(plans.resolveSaleableOffer(offerId, NOW)).thenReturn(new SaleableOffer(offerId, priceId));
+        when(plans.resolveSaleableOffer(offerId, NOW)).thenReturn(new SaleableOffer(offerId, priceId, priceId == null ? null : "stripe_" + priceId));
     }
 
     /** A command the store accepts: the lookup finds none and the insert keeps the one the service built. */

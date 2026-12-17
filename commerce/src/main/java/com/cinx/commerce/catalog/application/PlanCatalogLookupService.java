@@ -46,6 +46,7 @@ public class PlanCatalogLookupService implements PlanCatalogLookup {
         if (!plan.getId().equals(offer.getPlanId())) {
             throw new ForbiddenException(ErrorCode.PLAN_OR_PRICE_UNAVAILABLE, "Offer relation is invalid");
         }
+        String providerPriceRef = null;
         if (offer.getPriceId() != null) {
             PlanPrice price = catalog.findPrice(offer.getPriceId(), plan.getId())
                     .orElseThrow(() -> new ForbiddenException(ErrorCode.PLAN_OR_PRICE_UNAVAILABLE, "Offer price is unavailable"));
@@ -55,8 +56,9 @@ public class PlanCatalogLookupService implements PlanCatalogLookup {
                 throw new ForbiddenException(ErrorCode.PLAN_OR_PRICE_UNAVAILABLE,
                         "Offer price has not been reconciled with the billing provider");
             }
+            providerPriceRef = price.getProviderPriceRef();
         }
-        return new SaleableOffer(offer.getId(), offer.getPriceId());
+        return new SaleableOffer(offer.getId(), offer.getPriceId(), providerPriceRef);
     }
 
     @Override

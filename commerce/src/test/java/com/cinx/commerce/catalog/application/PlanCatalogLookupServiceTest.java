@@ -48,14 +48,14 @@ class PlanCatalogLookupServiceTest {
     void aPaidOfferOfAPublishedActivePlanWithAReconciledPriceIsSaleable() {
         when(catalog.findOfferById("o1")).thenReturn(Optional.of(offer("o1", "price-1", NOW.minusDays(1), NOW.plusDays(1))));
 
-        assertThat(service.resolveSaleableOffer("o1", NOW)).isEqualTo(new SaleableOffer("o1", "price-1"));
+        assertThat(service.resolveSaleableOffer("o1", NOW)).isEqualTo(new SaleableOffer("o1", "price-1", "price_stripe_1"));
     }
 
     @Test
     void aFreeOfferNeedsNoPrice() {
         when(catalog.findOfferById("o1")).thenReturn(Optional.of(offer("o1", null, null, null)));
 
-        assertThat(service.resolveSaleableOffer("o1", NOW)).isEqualTo(new SaleableOffer("o1", null));
+        assertThat(service.resolveSaleableOffer("o1", NOW)).isEqualTo(new SaleableOffer("o1", null, null));
     }
 
     @Test

@@ -112,7 +112,7 @@ public class SubscriptionService {
         if (start.answer() != null) return start.answer();
         SubscriptionCommand command = start.command();
         BillingProvider.CheckoutSession session = start.provider().createSubscriptionCheckout(
-                new BillingProvider.CheckoutCommand(command.getCommandId(), userId, start.priceId(), start.returnPath(), start.returnPath()));
+                new BillingProvider.CheckoutCommand(command.getCommandId(), userId, start.providerPriceRef(), start.returnPath(), start.returnPath()));
         return transactions.execute(status -> {
             command.setResponseReference(session.checkoutUrl());
             command.setStatus("PROVIDER_PENDING");
@@ -144,11 +144,11 @@ public class SubscriptionService {
         if (provider == null) {
             throw new ForbiddenException(ErrorCode.PLAN_OR_PRICE_UNAVAILABLE, "Billing provider is not enabled");
         }
-        return new CheckoutStart(null, command, provider, offer.priceId(), normalizedPath);
+        return new CheckoutStart(null, command, provider, offer.providerPriceRef(), normalizedPath);
     }
 
     private record CheckoutStart(CheckoutSessionView answer, SubscriptionCommand command, BillingProvider provider,
-                                 String priceId, String returnPath) {
+                                 String providerPriceRef, String returnPath) {
         static CheckoutStart answered(CheckoutSessionView answer) {
             return new CheckoutStart(answer, null, null, null, null);
         }
@@ -183,7 +183,7 @@ public class SubscriptionService {
         if (start.command() == null) return start.current();
         SubscriptionCommand command = start.command();
         BillingProvider.ProviderSubscription remote = start.provider().changeSubscription(new BillingProvider.ChangeCommand(
-                command.getCommandId(), start.providerRef(), start.priceId()));
+                command.getCommandId(), start.providerRef(), start.providerPriceRef()));
         return transactions.execute(status -> {
             subscriptions.findById(start.current().subscriptionId()).ifPresent(value -> {
                 value.setProviderObjectVersion(Math.max(value.getProviderObjectVersion(), remote.providerVersion()));
@@ -222,11 +222,11 @@ public class SubscriptionService {
             throw new ForbiddenException(ErrorCode.PLAN_OR_PRICE_UNAVAILABLE,
                     "Subscription provider state is unavailable");
         }
-        return new ChangeStart(current, command, provider, currentSubscription.getProviderSubscriptionRef(), offer.priceId());
+        return new ChangeStart(current, command, provider, currentSubscription.getProviderSubscriptionRef(), offer.providerPriceRef());
     }
 
     private record ChangeStart(SubscriptionView current, SubscriptionCommand command, BillingProvider provider,
-                               String providerRef, String priceId) {}
+                               String providerRef, String providerPriceRef) {}
 
     public void resume(String userId, String idempotencyKey) {
         requireKey(idempotencyKey);
