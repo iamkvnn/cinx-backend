@@ -189,10 +189,30 @@ class StripeBillingProviderTest {
     void createCustomer_keepsTheUserOnTheCustomerAndUsesTheKeyForRetries() {
         server.expect(requestTo(BASE + "/v1/customers")).andExpect(method(HttpMethod.POST))
                 .andExpect(header("Idempotency-Key", "cinx_customer_s1"))
-                .andExpect(content().formDataContains(Map.of("metadata[cinx_subject_ref]", "user-1")))
+                .andExpect(content().formDataContains(Map.of("metadata[cinx_subject_ref]", "user-1", "email", "u@example.com")))
                 .andRespond(withSuccess("{\"id\":\"cus_9\"}", MediaType.APPLICATION_JSON));
 
-        assertThat(provider.createCustomer("user-1", "cinx_customer_s1")).isEqualTo("cus_9");
+        assertThat(provider.createCustomer("user-1", "u@example.com", "cinx_customer_s1")).isEqualTo("cus_9");
+        server.verify();
+    }
+
+    @Test
+    void createCustomer_withoutAnEmailSendsNoEmailField() {
+        server.expect(requestTo(BASE + "/v1/customers")).andExpect(method(HttpMethod.POST))
+                .andExpect(content().string("metadata%5Bcinx_subject_ref%5D=user-1"))
+                .andRespond(withSuccess("{\"id\":\"cus_8\"}", MediaType.APPLICATION_JSON));
+
+        assertThat(provider.createCustomer("user-1", null, "cinx_customer_s1")).isEqualTo("cus_8");
+        server.verify();
+    }
+
+    @Test
+    void updateCustomerEmail_setsTheEmailOfTheExistingCustomer() {
+        server.expect(requestTo(BASE + "/v1/customers/cus_9")).andExpect(method(HttpMethod.POST))
+                .andExpect(content().formDataContains(Map.of("email", "u@example.com")))
+                .andRespond(withSuccess("{\"id\":\"cus_9\"}", MediaType.APPLICATION_JSON));
+
+        provider.updateCustomerEmail("cus_9", "u@example.com");
         server.verify();
     }
 

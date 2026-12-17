@@ -47,7 +47,7 @@ public class SubscriptionController {
             @RequestHeader("Idempotency-Key") String key,
             @Valid @RequestBody CheckoutSessionRequest request) {
         return ResponseEntity.ok(ApiResponse.success("Checkout session created successfully",
-                mapper.toResponse(service.createCheckout(AuthenticationUtil.extractUserId(), key, request.offerId(), request.returnPath()))));
+                mapper.toResponse(service.createCheckout(AuthenticationUtil.extractUserId(), key, request.offerId(), request.returnPath(), AuthenticationUtil.extractEmail()))));
     }
 
     @PostMapping("/subscriptions/me/cancel")

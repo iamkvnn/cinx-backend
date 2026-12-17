@@ -130,7 +130,7 @@ class SubscriptionServiceTest {
         when(provider.createSubscriptionCheckout(any())).thenReturn(
                 new BillingProvider.CheckoutSession("sess-1", "https://pay.example/session", expires));
         when(provider.providerName()).thenReturn("STRIPE");
-        when(provider.createCustomer("user-1", "cinx_customer_s1")).thenReturn("cus_1");
+        when(provider.createCustomer("user-1", null, "cinx_customer_s1")).thenReturn("cus_1");
         when(subjects.findById("s1")).thenReturn(Optional.of(subject()));
 
         CheckoutSessionView view = service.createCheckout("user-1", "key-1", "o1", "/plans");
@@ -168,8 +168,47 @@ class SubscriptionServiceTest {
         ArgumentCaptor<BillingProvider.CheckoutCommand> sent = ArgumentCaptor.forClass(BillingProvider.CheckoutCommand.class);
         verify(provider).createSubscriptionCheckout(sent.capture());
         assertThat(sent.getValue().customerReference()).isEqualTo("cus_old");
-        verify(provider, never()).createCustomer(any(), any());
+        verify(provider, never()).createCustomer(any(), any(), any());
+        verify(provider, never()).updateCustomerEmail(any(), any());
         verify(subjects, never()).save(any());
+    }
+
+    @Test
+    void theAccountEmailGoesToANewCustomer() {
+        ReflectionTestUtils.setField(service, "billingEnabled", true);
+        givenOffer("o1", "price-1");
+        givenNewCommand();
+        when(subjects.findById("s1")).thenReturn(Optional.of(subject()));
+        when(provider.providerName()).thenReturn("STRIPE");
+        when(provider.createCustomer("user-1", "u@example.com", "cinx_customer_s1")).thenReturn("cus_new");
+        when(provider.createSubscriptionCheckout(any())).thenReturn(
+                new BillingProvider.CheckoutSession("sess-3", "https://pay.example/third", NOW_INSTANT.plusSeconds(1800)));
+
+        service.createCheckout("user-1", "key-1", "o1", "/plans", "u@example.com");
+
+        ArgumentCaptor<BillingProvider.CheckoutCommand> sent = ArgumentCaptor.forClass(BillingProvider.CheckoutCommand.class);
+        verify(provider).createSubscriptionCheckout(sent.capture());
+        assertThat(sent.getValue().customerReference()).isEqualTo("cus_new");
+    }
+
+    @Test
+    void anExistingCustomerGetsTheAccountEmailAndAFailedUpdateDoesNotStopThePurchase() {
+        ReflectionTestUtils.setField(service, "billingEnabled", true);
+        givenOffer("o1", "price-1");
+        givenNewCommand();
+        SubscriptionSubject known = subject();
+        known.setProviderCustomerProvider("STRIPE");
+        known.setProviderCustomerRef("cus_old");
+        when(subjects.findById("s1")).thenReturn(Optional.of(known));
+        when(provider.providerName()).thenReturn("STRIPE");
+        org.mockito.Mockito.doThrow(new IllegalStateException("stripe down")).when(provider).updateCustomerEmail("cus_old", "u@example.com");
+        when(provider.createSubscriptionCheckout(any())).thenReturn(
+                new BillingProvider.CheckoutSession("sess-4", "https://pay.example/fourth", NOW_INSTANT.plusSeconds(1800)));
+
+        CheckoutSessionView view = service.createCheckout("user-1", "key-1", "o1", "/plans", "u@example.com");
+
+        verify(provider).updateCustomerEmail("cus_old", "u@example.com");
+        assertThat(view.checkoutUrl()).isEqualTo("https://pay.example/fourth");
     }
 
     @Test

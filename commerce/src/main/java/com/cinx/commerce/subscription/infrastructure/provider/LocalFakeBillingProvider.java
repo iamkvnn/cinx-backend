@@ -54,8 +54,12 @@ public class LocalFakeBillingProvider implements BillingProvider {
     }
 
     @Override
-    public String createCustomer(String subjectReference, String idempotencyKey) {
+    public String createCustomer(String subjectReference, String email, String idempotencyKey) {
         return "cus_local_" + subjectReference;
+    }
+
+    @Override
+    public void updateCustomerEmail(String customerRef, String email) {
     }
 
     @Override
