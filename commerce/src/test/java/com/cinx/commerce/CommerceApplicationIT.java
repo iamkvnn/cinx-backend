@@ -23,8 +23,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
-@SpringBootTest
-@ActiveProfiles("test")
+
+
 class CommerceApplicationIT extends AbstractMySqlContainerTest {
     @Autowired OrderRepository orders;
     @Autowired JdbcTemplate jdbc;
@@ -38,7 +38,7 @@ class CommerceApplicationIT extends AbstractMySqlContainerTest {
 
     @Test
     void concurrentRepeatedCallbackCreatesOnePaymentAndOnePaidEvent() throws Exception {
-        orders.save(CommerceOrder.builder().id("concurrent-order").userId("user-1")
+        orders.save(CommerceOrder.builder().id("concurrent-order").userId("user-1").idempotencyKey("it-key").requestFingerprint("it-fingerprint")
                 .originalAmount(new BigDecimal("100.00")).discountAmount(BigDecimal.ZERO)
                 .totalAmount(new BigDecimal("100.00")).status(OrderStatus.PENDING).build());
         var now = LocalDateTime.now();
