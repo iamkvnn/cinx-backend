@@ -31,7 +31,7 @@ class AuthorizationCatalogContractTest {
         Map<String, Set<String>> seeded = new HashMap<>();
         Pattern insert = Pattern.compile("INSERT INTO role_permission \\(role_code, permission\\) VALUES \\('([^']+)', '([^']+)'\\)");
         Pattern delete = Pattern.compile("DELETE FROM role_permission WHERE role_code IN \\(([^)]*)\\)");
-        for (String file : new String[] {"V8__role_permissions.sql", "V10__single_admin_role.sql"}) {
+        for (String file : new String[] {"V8__role_permissions.sql", "V13__single_admin_role.sql"}) {
             String sql = Files.readString(Path.of("src", "main", "resources", "db", "migration", file));
             Matcher step = Pattern.compile(insert.pattern() + "|" + delete.pattern()).matcher(sql);
             while (step.find()) {
