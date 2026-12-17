@@ -74,7 +74,8 @@ public class SecurityConfig {
                         "/api/v1/recommendations/search").permitAll()
                 // campus checks the bearer token itself when a seat is reserved; the room socket that follows carries none
                 // a lab machine's socket carries a ticket in its URL, which the runner verifies before it upgrades
-                .pathMatchers("/api/v1/payments/webhooks/**",
+                // Stripe signs these calls and carries no bearer token; commerce verifies the signature
+                .pathMatchers("/api/v1/payments/webhooks/**", "/api/v1/billing/webhooks/**",
                         "/ws/**", "/sockjs/**", "/campus/**", "/lab-sessions/**").permitAll()
                 .anyExchange().authenticated()
             )
