@@ -65,7 +65,7 @@ stripe:
   secret-key: ${STRIPE_SECRET_KEY:}
   webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
   webhook-tolerance-seconds: ${STRIPE_WEBHOOK_TOLERANCE_SECONDS:300}
-  api-version: ${STRIPE_API_VERSION:2024-06-20}
+  api-version: ${STRIPE_API_VERSION:2025-12-15.clover}
   api-base-url: ${STRIPE_API_BASE_URL:https://api.stripe.com}
   # signing secret of the course-order webhook endpoint, which Stripe issues separately from the billing one
   order-webhook-secret: ${STRIPE_ORDER_WEBHOOK_SECRET:}
