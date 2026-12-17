@@ -113,11 +113,13 @@ public class StripeBillingProvider implements BillingProvider {
 
     @Override
     public ProviderSubscription changeSubscription(ChangeCommand command) {
+        // Without the id of the item to replace, Stripe adds the price as a second item and the customer pays for both.
+        String itemId = get("/v1/subscriptions/" + command.providerSubscriptionRef()).path("items").path("data").path(0).path("id").asText();
         JsonNode body = client.post().uri("/v1/subscriptions/{id}", command.providerSubscriptionRef())
                 .headers(headers -> { headers.setBearerAuth(secretKey); headers.set("Stripe-Version", apiVersion);
                     headers.set("Idempotency-Key", "cinx_" + command.commandId()); })
                 .contentType(MediaType.APPLICATION_FORM_URLENCODED)
-                .body(form("items[0][price]", command.providerPriceReference(),
+                .body(form("items[0][id]", itemId, "items[0][price]", command.providerPriceReference(),
                         "proration_behavior", "create_prorations"))
                 .retrieve().body(JsonNode.class);
         return toProviderSubscription(body);
