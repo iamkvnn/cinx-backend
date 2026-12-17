@@ -379,6 +379,34 @@ class SubscriptionServiceTest {
     }
 
     @Test
+    void changingToThePlanAndCycleTheSubscriptionAlreadyHasIsRefused() {
+        ReflectionTestUtils.setField(service, "billingEnabled", true);
+        givenOffer("o-same", "price-plus");
+        givenCurrent("ACTIVE", "ACTIVE").setPriceId("price-plus");
+
+        assertThatThrownBy(() -> service.change("user-1", "key-1", "o-same"))
+                .isInstanceOf(ConflictException.class).hasMessageContaining("already on this plan");
+        verify(commands, never()).insertIfAbsent(any(SubscriptionCommand.class));
+        verify(provider, never()).changeSubscription(any());
+        verify(provider, never()).changeSubscriptionAtPeriodEnd(any());
+    }
+
+    @Test
+    void aRetryOfAChangeAlreadyMadeIsNotRefusedAsAChangeToTheSamePlan() {
+        ReflectionTestUtils.setField(service, "billingEnabled", true);
+        givenOffer("o-new", "price-max");
+        givenCurrent("ACTIVE", "ACTIVE").setPriceId("price-max");
+        String fingerprint = IdempotencyFingerprint.sha256("user-1", "CHANGE", "current=sub-1&offer=o-new");
+        when(commands.findBySubjectIdAndIdempotencyKey("s1", "key-1")).thenReturn(Optional.of(SubscriptionCommand.builder()
+                .commandId("cmd-1").requestFingerprint(fingerprint).status("COMPLETED").build()));
+
+        service.change("user-1", "key-1", "o-new");
+
+        verify(provider, never()).changeSubscription(any());
+        verify(provider, never()).changeSubscriptionAtPeriodEnd(any());
+    }
+
+    @Test
     void aPlanSetToEndIsNotChangedUntilTheUserAgreesToKeepIt() {
         ReflectionTestUtils.setField(service, "billingEnabled", true);
         givenOffer("o-new", "price-max");
