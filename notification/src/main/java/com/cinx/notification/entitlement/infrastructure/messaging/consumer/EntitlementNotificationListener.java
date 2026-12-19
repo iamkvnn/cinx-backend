@@ -1,5 +1,6 @@
 package com.cinx.notification.entitlement.infrastructure.messaging.consumer;
 
+import com.cinx.common.messaging.FeatureQuota;
 import com.cinx.notification.entitlement.infrastructure.persistence.EntitlementFeatureProjection;
 import com.cinx.notification.entitlement.infrastructure.persistence.EntitlementProjection;
 import com.cinx.notification.shared.infrastructure.messaging.InboxMessage;
@@ -18,6 +19,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 
 @Component
 @RequiredArgsConstructor
@@ -41,13 +43,13 @@ public class EntitlementNotificationListener {
             long version = payload.path("entitlementVersion").asLong(payload.path("version").asLong(0));
             EntitlementProjection current = projectionRepository.findById(userId).orElse(null);
             if (current != null && version <= current.getEntitlementVersion()) {
-                inboxRepository.save(new InboxMessage(eventId, "STALE", LocalDateTime.now()));
+                inboxRepository.save(new InboxMessage(eventId, "STALE", LocalDateTime.now(ZoneOffset.UTC)));
                 return;
             }
             if (current == null) current = EntitlementProjection.builder().userId(userId).build();
             current.setEntitlementVersion(version);
             current.setAccessStatus(payload.path("accessStatus").asText("UNKNOWN"));
-            current.setUpdatedAt(LocalDateTime.now());
+            current.setUpdatedAt(LocalDateTime.now(ZoneOffset.UTC));
             projectionRepository.save(current);
             featureRepository.deleteAllByUserId(userId);
             JsonNode features = payload.path("features");
@@ -57,13 +59,12 @@ public class EntitlementNotificationListener {
                             .userId(userId)
                             .featureKey(feature.path("featureKey").asText(feature.path("key").asText()))
                             .enabled(feature.path("enabled").asBoolean(true))
-                            .quotaLimit(feature.hasNonNull("quotaLimit") ? feature.get("quotaLimit").asLong()
-                                    : (feature.hasNonNull("limit") ? feature.get("limit").asLong() : null))
+                            .quotaLimit(FeatureQuota.limitOf(feature))
                             .entitlementVersion(version)
                             .build());
                 }
             }
-            inboxRepository.save(new InboxMessage(eventId, "SUCCESS", LocalDateTime.now()));
+            inboxRepository.save(new InboxMessage(eventId, "SUCCESS", LocalDateTime.now(ZoneOffset.UTC)));
         } catch (DataIntegrityViolationException duplicate) {
             log.debug("Duplicate entitlement notification event {}", eventId);
         }

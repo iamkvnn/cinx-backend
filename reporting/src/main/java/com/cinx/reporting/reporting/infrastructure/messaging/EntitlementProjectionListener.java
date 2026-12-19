@@ -1,5 +1,6 @@
 package com.cinx.reporting.reporting.infrastructure.messaging;
 
+import com.cinx.common.messaging.FeatureQuota;
 import com.cinx.reporting.reporting.infrastructure.persistence.EntitlementFeatureProjection;
 import com.cinx.reporting.reporting.infrastructure.persistence.EntitlementProjection;
 import com.cinx.reporting.shared.infrastructure.messaging.InboxMessage;
@@ -16,6 +17,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 
 @Component
 @RequiredArgsConstructor
@@ -37,13 +39,13 @@ public class EntitlementProjectionListener {
             long version = payload.path("entitlementVersion").asLong(payload.path("version").asLong(0));
             EntitlementProjection current = projectionRepository.findById(userId).orElse(null);
             if (current != null && version <= current.getEntitlementVersion()) {
-                inboxRepository.save(InboxMessage.builder().messageId(eventId).processedAt(LocalDateTime.now()).build());
+                inboxRepository.save(InboxMessage.builder().messageId(eventId).processedAt(LocalDateTime.now(ZoneOffset.UTC)).build());
                 return;
             }
             if (current == null) current = EntitlementProjection.builder().userId(userId).build();
             current.setEntitlementVersion(version);
             current.setAccessStatus(payload.path("accessStatus").asText("UNKNOWN"));
-            current.setUpdatedAt(LocalDateTime.now());
+            current.setUpdatedAt(LocalDateTime.now(ZoneOffset.UTC));
             projectionRepository.save(current);
             featureRepository.deleteAllByUserId(userId);
             JsonNode features = payload.path("features");
@@ -53,13 +55,12 @@ public class EntitlementProjectionListener {
                             .userId(userId)
                             .featureKey(feature.path("featureKey").asText(feature.path("key").asText()))
                             .enabled(feature.path("enabled").asBoolean(true))
-                            .quotaLimit(feature.hasNonNull("quotaLimit") ? feature.get("quotaLimit").asLong()
-                                    : (feature.hasNonNull("limit") ? feature.get("limit").asLong() : null))
+                            .quotaLimit(FeatureQuota.limitOf(feature))
                             .entitlementVersion(version)
                             .build());
                 }
             }
-            inboxRepository.save(InboxMessage.builder().messageId(eventId).processedAt(LocalDateTime.now()).build());
+            inboxRepository.save(InboxMessage.builder().messageId(eventId).processedAt(LocalDateTime.now(ZoneOffset.UTC)).build());
         } catch (DataIntegrityViolationException duplicate) {
             // Redelivery is a successful no-op; the broker can acknowledge it.
         }
