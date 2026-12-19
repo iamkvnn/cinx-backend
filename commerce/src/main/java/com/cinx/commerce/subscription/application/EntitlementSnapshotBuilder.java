@@ -55,7 +55,7 @@ final class EntitlementSnapshotBuilder {
         Map<String, CommerceSubscription> bySlot = new LinkedHashMap<>();
         for (String slot : SLOTS) {
             var pointer = pointers.find(primary.getSubjectId(), slot);
-            if (pointer == null || pointer.isEmpty()) continue;
+            if (pointer.isEmpty()) continue;
             if (Objects.equals(pointer.get().getSubscriptionId(), primary.getId())) {
                 primarySlot = slot;
                 bySlot.put(slot, primary);
