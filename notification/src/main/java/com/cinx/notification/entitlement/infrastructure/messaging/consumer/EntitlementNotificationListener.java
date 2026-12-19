@@ -57,8 +57,7 @@ public class EntitlementNotificationListener {
                             .userId(userId)
                             .featureKey(feature.path("featureKey").asText(feature.path("key").asText()))
                             .enabled(feature.path("enabled").asBoolean(true))
-                            .quotaLimit(feature.hasNonNull("quotaLimit") ? feature.get("quotaLimit").asLong()
-                                    : (feature.hasNonNull("limit") ? feature.get("limit").asLong() : null))
+                            .quotaLimit(quotaLimitOf(feature))
                             .entitlementVersion(version)
                             .build());
                 }
@@ -67,5 +66,12 @@ public class EntitlementNotificationListener {
         } catch (DataIntegrityViolationException duplicate) {
             log.debug("Duplicate entitlement notification event {}", eventId);
         }
+    }
+
+    /** Null when the feature has no numeric limit; a ternary of long and null would unbox the null and throw. */
+    private static Long quotaLimitOf(JsonNode feature) {
+        if (feature.hasNonNull("quotaLimit")) return feature.get("quotaLimit").asLong();
+        if (feature.hasNonNull("limit")) return feature.get("limit").asLong();
+        return null;
     }
 }
