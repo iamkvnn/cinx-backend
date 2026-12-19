@@ -41,7 +41,7 @@ import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
-public class SubscriptionService {
+public class SubscriptionService implements BillingCustomers {
     private static final String PROVIDER_PENDING = "PROVIDER_PENDING";
     private static final String COMPLETED = "COMPLETED";
     private static final String CANCELED = "CANCELED";
@@ -145,6 +145,13 @@ public class SubscriptionService {
             commands.save(command);
             return new CheckoutSessionView(command.getCommandId(), session.checkoutUrl(), session.expiresAt(), command.getStatus());
         });
+    }
+
+    @Override
+    public Optional<String> customerFor(String userId, String email) {
+        BillingProvider provider = billingProvider.getIfAvailable();
+        if (provider == null || !billingEnabled) return Optional.empty();
+        return Optional.of(customerOf(subject(userId).getId(), userId, email, provider));
     }
 
     /** The subject's customer at the billing provider: created at the first purchase, then reused for every later one. */

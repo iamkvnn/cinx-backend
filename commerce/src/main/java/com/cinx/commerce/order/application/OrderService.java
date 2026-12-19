@@ -1,6 +1,7 @@
 package com.cinx.commerce.order.application;
 
 import com.cinx.commerce.cart.application.CartContents;
+import com.cinx.commerce.cart.application.CartSelection;
 import com.cinx.commerce.catalog.application.SellableCourses;
 import com.cinx.commerce.catalog.application.query.SellableCourseView;
 import com.cinx.commerce.order.application.command.CheckoutCommand;
@@ -59,15 +60,16 @@ public class OrderService implements IOrderService {
             throw new BadRequestException("A valid Idempotency-Key header is required");
         String voucherCode = command == null || command.voucherCode() == null || command.voucherCode().isBlank()
                 ? null : command.voucherCode().trim().toUpperCase(Locale.ROOT);
-        String fingerprint = fingerprint(voucherCode == null ? "NO_VOUCHER" : voucherCode);
+        Set<String> selected = CartSelection.distinct(command == null ? null : command.courseIds());
+        String fingerprint = fingerprint((voucherCode == null ? "NO_VOUCHER" : voucherCode)
+                + (selected.isEmpty() ? "" : "|" + String.join(",", new java.util.TreeSet<>(selected))));
         Optional<CommerceOrder> previous = orderRepository.findByUserIdAndIdempotencyKey(userId, idempotencyKey);
         if (previous.isPresent()) {
             if (!previous.get().getRequestFingerprint().equals(fingerprint))
                 throw new BadRequestException("Idempotency-Key was already used with another request");
             return OrderView.of(previous.get());
         }
-        List<String> cartCourseIds = cart.courseIdsOf(userId);
-        if (cartCourseIds.isEmpty()) throw new BadRequestException("Cart is empty");
+        List<String> cartCourseIds = CartSelection.within(cart.courseIdsOf(userId), selected);
         LocalDateTime now = LocalDateTime.now(clock);
         Set<String> owned = new HashSet<>(orderRepository.findPaidCourseIds(userId));
         if (cartCourseIds.stream().anyMatch(owned::contains))
@@ -106,7 +108,8 @@ public class OrderService implements IOrderService {
         orderRepository.save(order);
         if (applied != null) vouchers.consume(applied, userId, order.getId(), now);
         if (free) paidEvents.publish(order);
-        cart.clear(userId);
+        if (selected.isEmpty()) cart.clear(userId);
+        else cart.remove(userId, cartCourseIds);
         return OrderView.of(order);
     }
 

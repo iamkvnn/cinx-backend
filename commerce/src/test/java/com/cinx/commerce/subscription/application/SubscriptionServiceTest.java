@@ -153,6 +153,33 @@ class SubscriptionServiceTest {
     }
 
     @Test
+    void customerForGivesTheCustomerStoredForTheAccount() {
+        ReflectionTestUtils.setField(service, "billingEnabled", true);
+        SubscriptionSubject known = subject();
+        known.setProviderCustomerProvider("STRIPE");
+        known.setProviderCustomerRef("cus_old");
+        when(subjects.findById("s1")).thenReturn(Optional.of(known));
+        when(provider.providerName()).thenReturn("STRIPE");
+
+        assertThat(service.customerFor("user-1", "u@example.com")).contains("cus_old");
+    }
+
+    @Test
+    void customerForIsEmptyWhileBillingIsOff() {
+        assertThat(service.customerFor("user-1", "u@example.com")).isEmpty();
+
+        verify(provider, never()).createCustomer(any(), any(), any());
+    }
+
+    @Test
+    void customerForIsEmptyWithoutABillingProvider() {
+        ReflectionTestUtils.setField(service, "billingEnabled", true);
+        when(billingProvider.getIfAvailable()).thenReturn(null);
+
+        assertThat(service.customerFor("user-1", "u@example.com")).isEmpty();
+    }
+
+    @Test
     void aSubjectWithACustomerAtTheProviderKeepsItForTheNextPurchase() {
         ReflectionTestUtils.setField(service, "billingEnabled", true);
         givenOffer("o1", "price-1");

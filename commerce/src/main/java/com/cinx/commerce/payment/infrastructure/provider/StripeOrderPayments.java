@@ -88,6 +88,8 @@ public class StripeOrderPayments implements OrderPaymentProvider {
         form.add("success_url", request.client().returnUrl(frontendBaseUrl, request.orderId(), "/orders/" + request.orderId()));
         form.add("cancel_url", request.client().returnUrl(frontendBaseUrl, request.orderId(), "/payment/cancel?orderId=" + request.orderId()));
         form.add("client_reference_id", request.reference());
+        // the account's own customer, so the hosted page already knows the email
+        if (request.customerRef() != null && !request.customerRef().isBlank()) form.add("customer", request.customerRef());
         form.add("metadata[order_id]", request.orderId());
         form.add("expires_at", String.valueOf(request.expiresAt().atZone(clock.getZone()).toEpochSecond()));
         JsonNode body = client.post().uri("/v1/checkout/sessions")

@@ -557,6 +557,7 @@ operations:
         - sellability and price are loaded from trusted local projections
         - totals are calculated server-side
         - a course in one of the caller's paid orders is refused (COURSE_ALREADY_OWNED)
+        - courseIds, when given, must all be in the caller's own cart; only those are ordered and leave the cart
         - a zero total is paid at creation and writes CommerceOrderPaid in the same transaction
       entitlement: null
       quota: null
@@ -672,7 +673,7 @@ operations:
       permissionsAll: []
       relationship: self
       attributes:
-        - eligibility is calculated for the authenticated user and current cart
+        - eligibility is calculated for the authenticated user and the cart courses named in courseIds (the whole cart when none)
         - inactive or non-applicable vouchers do not expose another user context
       entitlement: null
       quota: null

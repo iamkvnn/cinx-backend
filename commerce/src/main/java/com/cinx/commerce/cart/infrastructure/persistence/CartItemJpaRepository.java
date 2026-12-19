@@ -12,4 +12,6 @@ interface CartItemJpaRepository extends JpaRepository<CartItemJpaEntity, String>
     long deleteByUserIdAndCourseId(String userId, String courseId);
 
     long deleteAllByUserId(String userId);
+
+    long deleteByUserIdAndCourseIdIn(String userId, java.util.Collection<String> courseIds);
 }

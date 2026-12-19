@@ -8,4 +8,7 @@ public interface CartContents {
     List<String> courseIdsOf(String userId);
 
     void clear(String userId);
+
+    /** Takes only these courses out of the cart; the rest stays. */
+    void remove(String userId, java.util.Collection<String> courseIds);
 }
