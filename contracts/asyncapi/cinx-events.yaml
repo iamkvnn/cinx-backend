@@ -139,6 +139,31 @@ channels:
         queue: reporting.commerce.queue
         bindingKey: commerce.order.paid
 
+  commerceOrderStatusChanged:
+    address: commerce.order.status-changed
+    servers:
+      - $ref: "#/servers/rabbitmq"
+    messages:
+      CommerceOrderStatusChanged:
+        $ref: "#/components/messages/CommerceOrderStatusChanged"
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: cinx.domain.events
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: "0.3.0"
+    x-producer:
+      service: commerce
+      implementation: com.cinx.commerce.order.application.OrderPaidPublisher
+    x-consumers:
+      - service: reporting
+        queue: reporting.commerce.queue
+        bindingKey: commerce.order.status-changed
+
   campusActivityCompleted:
     address: campus.activity.completed
     servers:
@@ -368,6 +393,9 @@ channels:
     x-consumers:
       - service: commerce
         queue: commerce.course-sellability
+        bindingKey: learning.course.sellability.changed
+      - service: reporting
+        queue: reporting.course.queue
         bindingKey: learning.course.sellability.changed
 
   courseTranscriptsChanged:
@@ -1929,6 +1957,16 @@ operations:
     x-producer: commerce
     x-consumers: [learning, notification, reporting]
 
+  publishCommerceOrderStatusChanged:
+    action: send
+    description: Written when an order is placed and waits for payment, and when its buyer cancels it. A paid order sends CommerceOrderPaid instead.
+    channel:
+      $ref: "#/channels/commerceOrderStatusChanged"
+    bindings:
+      amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
+    x-producer: commerce
+    x-consumers: [reporting]
+
   publishCampusActivityCompleted:
     action: send
     description: >-
@@ -2026,7 +2064,7 @@ operations:
     bindings:
       amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
     x-producer: learning
-    x-consumers: [commerce]
+    x-consumers: [commerce, reporting]
 
   publishCourseTranscriptsChanged:
     action: send
@@ -2553,6 +2591,15 @@ components:
       payload:
         $ref: "#/components/schemas/CommerceOrderPaidPayload"
       x-event-type: CommerceOrderPaid
+      x-event-version: 1
+
+    CommerceOrderStatusChanged:
+      name: CommerceOrderStatusChanged
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/CommerceOrderStatusChangedPayload"
+      x-event-type: CommerceOrderStatusChanged
       x-event-version: 1
 
     CampusActivityCompleted:
@@ -3320,6 +3367,18 @@ components:
           items:
             $ref: "#/components/schemas/CommerceOrderItem"
 
+    CommerceOrderStatusChangedPayload:
+      type: object
+      additionalProperties: false
+      required: [eventId, orderId, userId, totalAmount, status]
+      properties:
+        eventId: { type: string, minLength: 1 }
+        orderId: { type: string, minLength: 1 }
+        userId: { type: string, minLength: 1 }
+        totalAmount:
+          $ref: "#/components/schemas/MonetaryAmount"
+        status: { type: string, enum: [PENDING, CANCELLED] }
+
     CommerceOrderItem:
       type: object
       additionalProperties: false
@@ -3329,6 +3388,14 @@ components:
         title: { type: string, minLength: 1 }
         price:
           $ref: "#/components/schemas/MonetaryAmount"
+        allocatedAmount:
+          $ref: "#/components/schemas/MonetaryAmount"
+          description: The line's price after its share of the voucher discount.
+        platformFeePercent:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: The platform's share of the line, in percent, as stored when it was sold.
 
     CampusActivityCompletedPayload:
       type: object

@@ -157,6 +157,11 @@ public class CatalogLookupService implements CatalogLookup {
     }
 
     @Override
+    public Optional<com.cinx.learning.catalog.domain.LessonPlace> lessonPlace(String stableId) {
+        return lessonRepository.findPlaceByStableId(stableId);
+    }
+
+    @Override
     public List<LessonInfo> publishedLessons(String courseId) {
         return lessonRepository.findPublishedByCourse(courseId).stream().map(LessonInfo::of).toList();
     }

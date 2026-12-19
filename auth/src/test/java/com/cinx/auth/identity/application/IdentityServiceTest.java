@@ -282,6 +282,18 @@ class IdentityServiceTest {
     }
 
     @Test
+    void reviewersOfInstructorApplicationsCanBeLookedUp() {
+        when(catalog.roles()).thenReturn(Set.of(AuthorizationRole.PLATFORM_ADMIN, AuthorizationRole.LEARNER));
+        when(catalog.effectivePermissions(any())).thenAnswer(call -> {
+            Set<AuthorizationRole> held = call.getArgument(0);
+            return held.contains(AuthorizationRole.PLATFORM_ADMIN) ? Set.of("user.instructor.review.any") : Set.of();
+        });
+        when(roles.findActiveAccountIdsWithRole("PLATFORM_ADMIN")).thenReturn(List.of("a1"));
+
+        assertThat(service.findUserIdsByPermission("user.instructor.review.any")).containsExactly("a1");
+    }
+
+    @Test
     void permissionMembersAreOnlyAnsweredForAllowlistedPermissions() {
         assertThatThrownBy(() -> service.findUserIdsByPermission("finance.payout.approve"))
                 .isInstanceOf(IllegalArgumentException.class);

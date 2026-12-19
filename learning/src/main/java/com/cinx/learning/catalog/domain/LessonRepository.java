@@ -9,6 +9,9 @@ public interface LessonRepository {
     /** The readable (published or archived) lessons with these stable ids, with section and course fetched. */
     List<Lesson> findReadableByStableIdIn(java.util.Collection<String> stableIds);
 
+    /** The lesson with this stable id whatever the state of its course: published, archived, a draft, or never published. */
+    Optional<LessonPlace> findPlaceByStableId(String stableId);
+
     Optional<Lesson> findBySectionAndStableId(String sectionId, String stableId);
 
     List<Lesson> findByCourseAndStableId(String courseId, String stableId);

@@ -28,7 +28,7 @@ public class CourseImageController {
     @Operation(summary = "", security = @SecurityRequirement(name = "bearer-jwt"))
     @PostMapping("/{courseId}/images")
     @PreAuthorize("hasAuthority('PERM_learning.curriculum.update.own') or hasAuthority('PERM_learning.course.update.any')")
-    public ResponseEntity<ApiResponse<?>> uploadCourseImages(@PathVariable String courseId, @RequestBody CreateCourseImageRequest request) {
+    public ResponseEntity<ApiResponse<?>> uploadCourseImages(@PathVariable String courseId, @Valid @RequestBody CreateCourseImageRequest request) {
         courseImageService.saveCourseImages(com.cinx.common.utils.AuthenticationUtil.extractUserId(), courseId, catalogApiMapper.toCommand(request));
         return ResponseEntity.ok(new ApiResponse<>(true, "Course images added successfully", null));
     }

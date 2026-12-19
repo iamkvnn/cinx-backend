@@ -26,6 +26,12 @@ class LessonRepositoryAdapter implements LessonRepository {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<com.cinx.learning.catalog.domain.LessonPlace> findPlaceByStableId(String stableId) {
+        return jpa.findPlacesByStableId(stableId).stream().findFirst();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<Lesson> findBySectionAndStableId(String sectionId, String stableId) {
         return jpa.findBySectionAndStableId(sectionId, stableId).map(mapper::toDomain);
     }

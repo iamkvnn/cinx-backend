@@ -37,6 +37,8 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
@@ -90,7 +92,8 @@ class OrderServiceTest {
                 .containsExactly(new BigDecimal("100000.00"), new BigDecimal("50000.00"));
         assertThat(view.totalAmount()).isEqualByComparingTo("150000");
         verify(cart).clear("user-1");
-        verifyNoInteractions(vouchers, events);
+        verifyNoInteractions(vouchers);
+        verify(events).publish(eq("CommerceOrderStatusChanged"), anyString(), anyMap());
     }
 
     @Test
@@ -195,7 +198,7 @@ class OrderServiceTest {
         assertThat(saved.getValue().getItems().get(0).getAllocatedAmount()).isEqualByComparingTo("70000");
         assertThat(saved.getValue().getItems().get(1).getAllocatedAmount()).isEqualByComparingTo("50000");
         assertThat(view.voucher()).isEqualTo(new OrderView.VoucherSnapshot("SAVE10", DiscountType.FIXED, new BigDecimal("30000.00")));
-        verifyNoInteractions(events);
+        verify(events).publish(eq("CommerceOrderStatusChanged"), anyString(), anyMap());
     }
 
     @Test
@@ -239,6 +242,7 @@ class OrderServiceTest {
         assertThat(view.status()).isEqualTo(OrderStatus.CANCELLED);
         assertThat(view.cancelledAt()).isEqualTo(NOW);
         verifyNoInteractions(vouchers);
+        verify(events).publish(eq("CommerceOrderStatusChanged"), eq("o1"), anyMap());
     }
 
     @Test

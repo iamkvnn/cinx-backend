@@ -17,6 +17,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
@@ -64,6 +65,13 @@ public class InstructorCourseLookup {
         }
         return refs(catalogLookup.readableLessonsByStableIds(stableIds)).stream()
                 .collect(Collectors.toMap(LessonRef::stableId, ref -> ref, (a, b) -> a));
+    }
+
+    /** A lesson an instructor is editing, found even when its course or its draft is not published yet. */
+    @Transactional(readOnly = true)
+    public Optional<LessonRef> unpublishedLesson(String stableId) {
+        return catalogLookup.lessonPlace(stableId)
+                .map(place -> new LessonRef(place.stableId(), place.id(), place.title(), place.sectionTitle(), place.courseId(), place.type()));
     }
 
     /** The readable lessons of these courses, keyed by stable id. */

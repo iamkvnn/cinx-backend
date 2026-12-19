@@ -52,6 +52,9 @@ public interface CatalogLookup {
 
     List<LessonInfo> readableLessonsByStableId(String courseId, String stableId);
 
+    /** Where a lesson sits whatever the state of its course, for an instructor who may edit it before it is published. */
+    Optional<com.cinx.learning.catalog.domain.LessonPlace> lessonPlace(String stableId);
+
     List<LessonInfo> publishedLessons(String courseId);
 
     List<LessonInfo> draftLessons(String draftId);

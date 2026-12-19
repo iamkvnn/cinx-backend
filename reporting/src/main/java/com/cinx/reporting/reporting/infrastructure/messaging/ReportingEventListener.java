@@ -1,7 +1,11 @@
 package com.cinx.reporting.reporting.infrastructure.messaging;
 
 import com.cinx.reporting.reporting.infrastructure.persistence.AccountProjection;
+import com.cinx.reporting.reporting.infrastructure.persistence.CourseTitleProjection;
+import com.cinx.reporting.reporting.infrastructure.persistence.CourseTitleProjectionRepository;
 import com.cinx.reporting.reporting.infrastructure.persistence.EnrollmentProjection;
+import com.cinx.reporting.reporting.infrastructure.persistence.OrderLineProjection;
+import com.cinx.reporting.reporting.infrastructure.persistence.OrderLineProjectionRepository;
 import com.cinx.reporting.reporting.infrastructure.persistence.OrderProjection;
 import com.cinx.reporting.reporting.infrastructure.persistence.AccountProjectionRepository;
 import com.cinx.reporting.reporting.infrastructure.persistence.EnrollmentProjectionRepository;
@@ -20,6 +24,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
 
 @Component
@@ -28,6 +33,8 @@ public class ReportingEventListener {
     private final AccountProjectionRepository accounts;
     private final OrderProjectionRepository orders;
     private final EnrollmentProjectionRepository enrollments;
+    private final OrderLineProjectionRepository orderLines;
+    private final CourseTitleProjectionRepository courseTitles;
     private final InboxMessageRepository inbox;
 
     @RabbitListener(queues = "reporting.auth.queue")
@@ -55,6 +62,7 @@ public class ReportingEventListener {
     public void commerce(Map<String, Object> event, @Header(AmqpHeaders.MESSAGE_ID) String eventId) {
         processOnce(eventId, () -> {
             String orderId = value(event, "orderId");
+            LocalDateTime now = LocalDateTime.now(java.time.ZoneOffset.UTC);
             OrderProjection order = orders.findById(orderId)
                     .orElseGet(() -> OrderProjection.builder().orderId(orderId).build());
             order.setUserId(value(event, "userId"));
@@ -62,10 +70,63 @@ public class ReportingEventListener {
             order.setTotalPrice(event.get("originalAmount") == null ? totalAmount : number(event.get("originalAmount")));
             order.setDiscounted(event.get("discountAmount") == null ? BigDecimal.ZERO : number(event.get("discountAmount")));
             order.setStatus("PAID");
-            order.setOrderDate(LocalDateTime.now());
-            order.setUpdatedAt(LocalDateTime.now());
+            order.setOrderDate(now);
+            if (order.getPlacedAt() == null) order.setPlacedAt(now);
+            order.setPaidAt(now);
+            order.setPlatformFee(storeLines(orderId, event.get("items")));
+            order.setUpdatedAt(now);
             orders.save(order);
         });
+    }
+
+    /** An order placed and waiting, or cancelled; a paid order is never taken back to either. */
+    @RabbitListener(queues = "reporting.order-status.queue")
+    @Transactional
+    public void orderStatus(Map<String, Object> event, @Header(AmqpHeaders.MESSAGE_ID) String eventId) {
+        processOnce(eventId, () -> {
+            String orderId = value(event, "orderId");
+            LocalDateTime now = LocalDateTime.now(java.time.ZoneOffset.UTC);
+            OrderProjection order = orders.findById(orderId)
+                    .orElseGet(() -> OrderProjection.builder().orderId(orderId).build());
+            if ("PAID".equals(order.getStatus())) return;
+            order.setUserId(value(event, "userId"));
+            order.setStatus(value(event, "status"));
+            if (order.getTotalPrice() == null) order.setTotalPrice(number(event.get("totalAmount")));
+            if (order.getDiscounted() == null) order.setDiscounted(BigDecimal.ZERO);
+            if (order.getPlacedAt() == null) order.setPlacedAt(now);
+            if (order.getOrderDate() == null) order.setOrderDate(now);
+            order.setUpdatedAt(now);
+            orders.save(order);
+        });
+    }
+
+    /** The latest title of each course that is on sale, for the rankings. */
+    @RabbitListener(queues = "reporting.course.queue")
+    @Transactional
+    public void courseTitle(Map<String, Object> event, @Header(AmqpHeaders.MESSAGE_ID) String eventId) {
+        processOnce(eventId, () -> courseTitles.save(CourseTitleProjection.builder()
+                .courseId(value(event, "courseId")).title(value(event, "title")).updatedAt(LocalDateTime.now()).build()));
+    }
+
+    /** Replaces the order's lines; returns the platform's share of the order, or null when a line has no fee recorded. */
+    @SuppressWarnings("unchecked")
+    private BigDecimal storeLines(String orderId, Object items) {
+        orderLines.deleteByOrderId(orderId);
+        if (!(items instanceof List<?> list)) return null;
+        BigDecimal fee = BigDecimal.ZERO;
+        boolean complete = true;
+        for (Object raw : list) {
+            Map<String, Object> item = (Map<String, Object>) raw;
+            String courseId = value(item, "courseId");
+            BigDecimal price = number(item.get("price"));
+            BigDecimal allocated = item.get("allocatedAmount") == null ? price : number(item.get("allocatedAmount"));
+            BigDecimal percent = item.get("platformFeePercent") == null ? BigDecimal.ZERO : number(item.get("platformFeePercent"));
+            if (item.get("platformFeePercent") == null) complete = false;
+            fee = fee.add(allocated.multiply(percent).divide(BigDecimal.valueOf(100), 2, java.math.RoundingMode.HALF_UP));
+            orderLines.save(OrderLineProjection.builder().id(orderId + ":" + courseId).orderId(orderId).courseId(courseId)
+                    .title(String.valueOf(item.get("title"))).allocatedAmount(allocated).platformFeePercent(percent).build());
+        }
+        return complete ? fee : null;
     }
 
     @RabbitListener(queues = "reporting.user.queue")

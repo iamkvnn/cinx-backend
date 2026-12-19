@@ -49,10 +49,12 @@ lab:
     - path: tests/Counter.test.tsx
       role: VISIBLE_TEST
       solution: |
-        import { render, screen } from "@testing-library/react";
+        import { cleanup, render, screen } from "@testing-library/react";
         import userEvent from "@testing-library/user-event";
-        import { expect, it } from "vitest";
+        import { afterEach, expect, it } from "vitest";
         import { Counter } from "../src/Counter";
+
+        afterEach(cleanup);
 
         it("bắt đầu từ giá trị start", () => {
           render(<Counter start={5} />);
@@ -73,10 +75,12 @@ lab:
     - path: tests/Counter.hidden.test.tsx
       role: HIDDEN_TEST
       solution: |
-        import { render, screen } from "@testing-library/react";
+        import { cleanup, render, screen } from "@testing-library/react";
         import userEvent from "@testing-library/user-event";
-        import { expect, it } from "vitest";
+        import { afterEach, expect, it } from "vitest";
         import { Counter } from "../src/Counter";
+
+        afterEach(cleanup);
 
         it("bước tuỳ chọn", async () => {
           render(<Counter start={10} step={5} />);
