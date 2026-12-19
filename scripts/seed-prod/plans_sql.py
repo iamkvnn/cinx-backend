@@ -88,7 +88,7 @@ def build(catalog: dict, refs: dict, undo: bool) -> list:
     creator_id = uid("line", "CREATOR")
     lines = dict(LINES, CREATOR=creator_id)
     out.append(insert("plan_product_line", id=creator_id, code=CREATOR_LINE[0], customer_segment=CREATOR_LINE[1],
-                      eligibility_policy_key=CREATOR_LINE[2], subscription_slot_code="BASE", display_order=CREATOR_LINE[3],
+                      eligibility_policy_key=CREATOR_LINE[2], subscription_slot_code="CREATOR", display_order=CREATOR_LINE[3],
                       status="ACTIVE", created_at=NOW, updated_at=NOW))
     undo_sql.append(f"DELETE FROM plan_product_line WHERE id = {q(creator_id)};")
     for code, plan in catalog["plans"].items():
