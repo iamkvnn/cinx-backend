@@ -25,6 +25,17 @@ interface LessonJpaRepository extends JpaRepository<LessonJpaEntity, String> {
     List<LessonJpaEntity> findReadableByStableIdIn(@Param("stableIds") java.util.Collection<String> stableIds);
 
     @Query("""
+        SELECT new com.cinx.learning.catalog.domain.LessonPlace(l.stableId, l.id, l.title, s.title, COALESCE(c.id, dc.id), l.lessonType)
+        FROM Lesson l
+        JOIN l.section s
+        LEFT JOIN s.course c
+        LEFT JOIN s.draft d
+        LEFT JOIN d.course dc
+        WHERE l.stableId = :stableId
+    """)
+    List<com.cinx.learning.catalog.domain.LessonPlace> findPlacesByStableId(@Param("stableId") String stableId);
+
+    @Query("""
         SELECT l
         FROM Lesson l
         JOIN l.section s
