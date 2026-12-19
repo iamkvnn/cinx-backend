@@ -19,6 +19,8 @@ public class RabbitMQConfig {
 
     @Bean Queue reportingAuthQueue() { return queue("reporting.auth.queue", "reporting.auth.dead"); }
     @Bean Queue reportingCommerceQueue() { return queue("reporting.commerce.queue", "reporting.commerce.dead"); }
+    @Bean Queue reportingOrderStatusQueue() { return queue("reporting.order-status.queue", "reporting.order-status.dead"); }
+    @Bean Queue reportingCourseQueue() { return queue("reporting.course.queue", "reporting.course.dead"); }
     @Bean Queue reportingUserQueue() { return queue("reporting.user.queue", "reporting.user.dead"); }
     @Bean Queue reportingLearningQueue() { return queue("reporting.learning.queue", "reporting.learning.dead"); }
     @Bean Queue reportingEntitlementQueue() { return queue("reporting.subscription-entitlement.queue", "reporting.entitlement.dead"); }
@@ -30,6 +32,12 @@ public class RabbitMQConfig {
     }
     @Bean Binding reportingCommerceBinding() {
         return BindingBuilder.bind(reportingCommerceQueue()).to(domainEventsExchange()).with("commerce.order.paid");
+    }
+    @Bean Binding reportingOrderStatusBinding() {
+        return BindingBuilder.bind(reportingOrderStatusQueue()).to(domainEventsExchange()).with("commerce.order.status-changed");
+    }
+    @Bean Binding reportingCourseBinding() {
+        return BindingBuilder.bind(reportingCourseQueue()).to(domainEventsExchange()).with("learning.course.sellability.changed");
     }
     @Bean Binding reportingUserBinding() {
         return BindingBuilder.bind(reportingUserQueue()).to(userExchange()).with("user.instructor.#");
