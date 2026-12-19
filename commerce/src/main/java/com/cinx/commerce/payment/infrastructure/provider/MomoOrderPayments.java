@@ -17,7 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * MoMo e-wallet checkout (captureWallet). MoMo has no documented link expiry, so a link's lifetime is ours.
+ * MoMo domestic ATM card checkout (payWithATM). MoMo has no documented link expiry, so a link's lifetime is ours.
  * A payment counts only from an IPN whose signature verifies and whose result code is 0.
  */
 @Component
@@ -77,7 +77,7 @@ public class MomoOrderPayments implements OrderPaymentProvider {
         // a new orderId and requestId per attempt: MoMo refuses to reuse either (result codes 40 and 41)
         String signed = "accessKey=" + accessKey + "&amount=" + amount + "&extraData=&ipnUrl=" + ipnUrl
                 + "&orderId=" + request.reference() + "&orderInfo=" + orderInfo + "&partnerCode=" + partnerCode
-                + "&redirectUrl=" + redirectUrl + "&requestId=" + request.reference() + "&requestType=captureWallet";
+                + "&redirectUrl=" + redirectUrl + "&requestId=" + request.reference() + "&requestType=payWithATM";
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("partnerCode", partnerCode);
         body.put("requestId", request.reference());
@@ -87,7 +87,7 @@ public class MomoOrderPayments implements OrderPaymentProvider {
         body.put("redirectUrl", redirectUrl);
         body.put("ipnUrl", ipnUrl);
         body.put("lang", "vi");
-        body.put("requestType", "captureWallet");
+        body.put("requestType", "payWithATM");
         body.put("extraData", "");
         body.put("signature", WebhookSigning.hmacHex(HMAC, secretKey, signed));
         JsonNode response = client.post().uri("/v2/gateway/api/create")
