@@ -305,6 +305,58 @@ class SubscriptionServiceTest {
         }
     }
 
+    // ---- slots
+
+    @Test
+    void theCreatorSlotIsReadFromItsOwnPointer() {
+        when(subjects.findByTypeAndReference("USER", "user-1")).thenReturn(Optional.of(subject()));
+        when(pointers.find("s1", "CREATOR")).thenReturn(Optional.of(CurrentSubscriptionPointer.builder()
+                .subjectId("s1").subscriptionSlotCode("CREATOR").subscriptionId("sub-c").build()));
+        CommerceSubscription creator = subscription("ACTIVE", "ACTIVE");
+        creator.setId("sub-c");
+        creator.setPlanVersionId("pv-creator");
+        when(subscriptions.findById("sub-c")).thenReturn(Optional.of(creator));
+        when(plans.planCodeOfVersion("pv-creator")).thenReturn(Optional.of("INSTRUCTOR_PRO"));
+
+        SubscriptionView view = service.read("user-1", "CREATOR");
+
+        assertThat(view.subscriptionId()).isEqualTo("sub-c");
+        assertThat(view.planCode()).isEqualTo("INSTRUCTOR_PRO");
+    }
+
+    @Test
+    void anAccountWithoutACreatorSubscriptionHasNoneAndDoesNotFallBackToTheLearnerOne() {
+        when(subjects.findByTypeAndReference("USER", "user-1")).thenReturn(Optional.of(subject()));
+        when(pointers.find("s1", "CREATOR")).thenReturn(Optional.empty());
+
+        assertThat(service.read("user-1", "CREATOR")).isNull();
+        verify(subscriptions, never()).findAllBySubjectId(anyString());
+    }
+
+    @Test
+    void anUnknownSlotIsRefused() {
+        assertThatThrownBy(() -> service.read("user-1", "OTHER")).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> service.cancel("user-1", "key-1", "OTHER")).isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void cancellingTheCreatorSlotRecordsTheCommandInThatSlot() {
+        when(subjects.findByTypeAndReference("USER", "user-1")).thenReturn(Optional.of(subject()));
+        when(pointers.find("s1", "CREATOR")).thenReturn(Optional.of(CurrentSubscriptionPointer.builder()
+                .subjectId("s1").subscriptionSlotCode("CREATOR").subscriptionId("sub-c").build()));
+        CommerceSubscription creator = subscription("ACTIVE", "ACTIVE");
+        creator.setId("sub-c");
+        creator.setPlanVersionId("pv-creator");
+        when(subscriptions.findById("sub-c")).thenReturn(Optional.of(creator));
+        when(plans.planCodeOfVersion("pv-creator")).thenReturn(Optional.of("INSTRUCTOR_PRO"));
+        AtomicReference<SubscriptionCommand> created = givenNewCommand();
+
+        service.cancel("user-1", "key-1", "CREATOR");
+
+        assertThat(created.get().getSubscriptionSlotCode()).isEqualTo("CREATOR");
+        assertThat(creator.isCancelAtPeriodEnd()).isTrue();
+    }
+
     // ---- cancel, change, resume
 
     @Test
@@ -706,7 +758,7 @@ class SubscriptionServiceTest {
     }
 
     private static SubscriptionCommand waitingChange(String commandId, String targetOfferId) {
-        return SubscriptionCommand.builder().commandId(commandId).subjectId("s1").commandType("CHANGE").status("PROVIDER_PENDING")
+        return SubscriptionCommand.builder().commandId(commandId).subjectId("s1").subscriptionSlotCode("BASE").commandType("CHANGE").status("PROVIDER_PENDING")
                 .targetOfferId(targetOfferId).effectiveAt(targetOfferId == null ? null : NOW.plusDays(20)).createdAt(NOW.minusDays(1)).build();
     }
 

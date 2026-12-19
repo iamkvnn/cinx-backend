@@ -34,6 +34,14 @@ public class SubscriptionController {
                 mapper.toResponse(service.read(AuthenticationUtil.extractUserId()))));
     }
 
+    /** The instructor line's subscription; the data is null for an account that has none. */
+    @GetMapping("/subscriptions/me/creator")
+    @PreAuthorize("hasAuthority('PERM_commerce.subscription.read.self')")
+    ResponseEntity<ApiResponse<SubscriptionResponse>> readCreator() {
+        return ResponseEntity.ok(ApiResponse.success("Subscription fetched successfully",
+                mapper.toResponse(service.read(AuthenticationUtil.extractUserId(), "CREATOR"))));
+    }
+
     @GetMapping("/entitlements/me")
     @PreAuthorize("hasAuthority('PERM_commerce.subscription.read.self')")
     ResponseEntity<ApiResponse<Map<String, Object>>> entitlements() {
@@ -52,8 +60,9 @@ public class SubscriptionController {
 
     @PostMapping("/subscriptions/me/cancel")
     @PreAuthorize("hasAuthority('PERM_commerce.subscription.change.self')")
-    ResponseEntity<ApiResponse<Void>> cancel(@RequestHeader("Idempotency-Key") String key) {
-        service.cancel(AuthenticationUtil.extractUserId(), key);
+    ResponseEntity<ApiResponse<Void>> cancel(@RequestHeader("Idempotency-Key") String key,
+                                             @RequestParam(defaultValue = "BASE") String slot) {
+        service.cancel(AuthenticationUtil.extractUserId(), key, slot);
         return ResponseEntity.ok(ApiResponse.success("Subscription cancellation scheduled", null));
     }
 
@@ -68,15 +77,17 @@ public class SubscriptionController {
 
     @DeleteMapping("/subscriptions/me/scheduled-change")
     @PreAuthorize("hasAuthority('PERM_commerce.subscription.change.self')")
-    ResponseEntity<ApiResponse<Void>> cancelScheduledChange(@RequestHeader("Idempotency-Key") String key) {
-        service.cancelScheduledChange(AuthenticationUtil.extractUserId(), key);
+    ResponseEntity<ApiResponse<Void>> cancelScheduledChange(@RequestHeader("Idempotency-Key") String key,
+                                                            @RequestParam(defaultValue = "BASE") String slot) {
+        service.cancelScheduledChange(AuthenticationUtil.extractUserId(), key, slot);
         return ResponseEntity.ok(ApiResponse.success("Scheduled plan change canceled", null));
     }
 
     @PostMapping("/subscriptions/me/resume")
     @PreAuthorize("hasAuthority('PERM_commerce.subscription.change.self')")
-    ResponseEntity<ApiResponse<Void>> resume(@RequestHeader("Idempotency-Key") String key) {
-        service.resume(AuthenticationUtil.extractUserId(), key);
+    ResponseEntity<ApiResponse<Void>> resume(@RequestHeader("Idempotency-Key") String key,
+                                             @RequestParam(defaultValue = "BASE") String slot) {
+        service.resume(AuthenticationUtil.extractUserId(), key, slot);
         return ResponseEntity.ok(ApiResponse.success("Subscription resumed", null));
     }
 

@@ -38,6 +38,7 @@
           "uniqueItems": true,
           "items": { "enum": ["CALENDAR_DAY", "CALENDAR_MONTH", "SUBSCRIPTION_PERIOD"] }
         },
+        "composition": { "enum": ["ANY_TRUE", "MAX", "SUM"] },
         "public": { "type": "boolean" },
         "saleable": { "type": "boolean" },
         "operationBindings": {

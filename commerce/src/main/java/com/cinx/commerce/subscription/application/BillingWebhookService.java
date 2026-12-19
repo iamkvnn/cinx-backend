@@ -226,7 +226,8 @@ public class BillingWebhookService {
     private Map<String, Object> snapshot(CommerceSubscription subscription) {
         String userId = subjects.findById(subscription.getSubjectId())
                 .map(SubscriptionSubject::getSubjectReference).orElse(subscription.getSubjectId());
-        Map<String, Object> payload = EntitlementSnapshotBuilder.build(subscription, userId, plans, nowInstant());
+        Map<String, Object> payload = EntitlementSnapshotBuilder.build(
+                EntitlementSnapshotBuilder.currentOf(subscription, pointers, subscriptions), userId, plans, nowInstant());
         payload.put("validUntil", payload.get("currentPeriodEnd"));
         return payload;
     }

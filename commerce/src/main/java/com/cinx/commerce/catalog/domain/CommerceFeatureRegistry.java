@@ -17,6 +17,7 @@ public class CommerceFeatureRegistry {
     private String valueType;
     private String unit;
     private String resetPolicies;
+    private String composition;
     private boolean saleable;
     private boolean active;
 }

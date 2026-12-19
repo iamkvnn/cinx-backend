@@ -24,6 +24,7 @@ public class CommerceFeatureRegistryJpaEntity {
     private String valueType;
     private String unit;
     private String resetPolicies;
+    private String composition;
     @Column(nullable = false)
     private boolean saleable;
     @Column(nullable = false)
