@@ -46,3 +46,9 @@ test("fields the contract does not name never reach the page", () => {
   assert.deepEqual(parsed.scenes[0].columns, [{ title: "A", items: ["1"] }]);
   assert.equal("onclick" in parsed.scenes[0], false);
 });
+
+test("a scene without lines is read as having none, so the video composition can join them", () => {
+  const { lines: _omitted, ...bare } = scene();
+  const parsed = parseRequest(requestBody({ scenes: [bare as never] }));
+  assert.deepEqual(parsed.scenes[0].lines, []);
+});

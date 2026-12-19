@@ -101,7 +101,7 @@ function parseScene(raw: unknown, index: number, pageGrid: LayoutGrid, bad: (why
   if (raw.lines !== undefined) {
     if (!isStrings(raw.lines)) bad(`${at}.lines is not a list of strings`);
     scene.lines = raw.lines as string[];
-  }
+  } else scene.lines = []; // the contract allows no lines; the video composition reads them as a list
   if (raw.code !== undefined && raw.code !== null) {
     if (typeof raw.code !== "string") bad(`${at}.code is not a string`);
     scene.code = raw.code as string;
