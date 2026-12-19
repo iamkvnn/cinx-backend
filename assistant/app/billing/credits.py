@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.billing.entities import CreditCounter, CreditReservation, UserEntitlement, UserFeature
 from app.billing.projection import aware
 from app.billing.rehydration import EntitlementRehydrator, entitlement_rehydrator
+from app.core.business_time import BUSINESS_ZONE, business_now
 from app.core.config import settings
 from app.core.problem import ProblemDetailException
 
@@ -49,7 +50,7 @@ def period_key(feature: UserFeature, now: datetime) -> str:
     start, end = aware(feature.period_start), aware(feature.period_end)
     if (feature.reset_policy or "").upper() == "SUBSCRIPTION_PERIOD" and start and end and end > start:
         return f"SP:{start:%Y-%m-%dT%H:%M:%S}"
-    return f"CM:{now:%Y-%m}"
+    return f"CM:{business_now(now):%Y-%m}"
 
 
 def period_end(feature: UserFeature, now: datetime) -> datetime:
@@ -57,7 +58,8 @@ def period_end(feature: UserFeature, now: datetime) -> datetime:
     start, end = aware(feature.period_start), aware(feature.period_end)
     if (feature.reset_policy or "").upper() == "SUBSCRIPTION_PERIOD" and start and end and end > start:
         return end
-    return datetime(now.year + now.month // 12, now.month % 12 + 1, 1, tzinfo=timezone.utc)
+    local = business_now(now)
+    return datetime(local.year + local.month // 12, local.month % 12 + 1, 1, tzinfo=BUSINESS_ZONE).astimezone(timezone.utc)
 
 
 def _stale(entitlement: UserEntitlement | None, now: datetime) -> bool:

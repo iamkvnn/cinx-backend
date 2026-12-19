@@ -138,7 +138,7 @@ class RecommendationService:
         return picks[:top_k]
 
     def _fallback_popular(self, top_k: int, excluded: set[str]) -> list[Pick]:
-        popular = self.course_repo.top_popular(top_k, excluded, datetime.now())
+        popular = self.course_repo.top_popular(top_k, excluded, datetime.utcnow())
         return [Pick(course, score, "POPULAR_FALLBACK", "POPULAR") for course, score in popular]
 
     def _slate(self, user_id: str, picks: list[Pick], now: datetime) -> dict:
