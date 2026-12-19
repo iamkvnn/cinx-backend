@@ -20,6 +20,8 @@ interface AssignmentLessonPersistenceMapper {
 
     @AfterMapping
     default void linkAttachments(@MappingTarget AssignmentLessonJpaEntity entity) {
-        entity.getAttachments().forEach(child -> child.setAssignmentLesson(entity));
+        if (entity.getAttachments() != null) {
+            entity.getAttachments().forEach(child -> child.setAssignmentLesson(entity));
+        }
     }
 }

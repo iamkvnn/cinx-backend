@@ -98,13 +98,18 @@ public class AiLessonBuildService implements IAiLessonBuildService {
             throw new BadRequestException(ErrorCode.BAD_REQUEST, "kind and draftId are required");
         }
         // authoring rules of every lesson write: an editor, and a course that is not waiting for review
-        lessonService.ensureLessonInstructor(currentUserId, courseId, lessonId, switch (kind) {
+        lessonService.ensureLessonInstructor(currentUserId, courseId, lessonId, null);
+        Lesson lesson = lessons.findByCourseAndStableId(courseId, lessonId).stream().findFirst()
+                .orElseThrow(() -> new NotFoundException("Lesson not found with id: " + lessonId));
+        // a wrong lesson type is a 400, not a "not found"
+        LessonType required = switch (kind) {
             case READING_PDF -> LessonType.ARTICLE;
             case VIDEO -> LessonType.VIDEO;
             case SLIDES -> null;
-        });
-        Lesson lesson = lessons.findByCourseAndStableId(courseId, lessonId).stream().findFirst()
-                .orElseThrow(() -> new NotFoundException("Lesson not found with id: " + lessonId));
+        };
+        if (required != null && lesson.getLessonType() != required) {
+            throw new BadRequestException(ErrorCode.LESSON_TYPE_INVALID, kind + " needs a " + required.name().toLowerCase() + " lesson");
+        }
         if (kind == AiBuildKind.SLIDES) {
             if (lesson.getLessonType() != LessonType.ARTICLE && lesson.getLessonType() != LessonType.VIDEO) {
                 throw new BadRequestException(ErrorCode.LESSON_TYPE_INVALID, "Slides need an article or video lesson");

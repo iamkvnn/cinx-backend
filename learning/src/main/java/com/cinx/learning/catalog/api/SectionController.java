@@ -6,6 +6,7 @@ import com.cinx.common.dto.ApiResponse;
 import com.cinx.common.utils.AuthenticationUtil;
 import com.cinx.learning.catalog.api.dto.request.CreateSectionRequest;
 import com.cinx.learning.catalog.api.dto.request.UpdateSectionRequest;
+import jakarta.validation.Valid;
 import com.cinx.learning.catalog.api.dto.response.SectionResponse;
 import com.cinx.learning.catalog.application.ISectionService;
 import com.cinx.learning.catalog.application.IdempotentWrites;
@@ -31,7 +32,7 @@ public class SectionController {
     public ResponseEntity<ApiResponse<SectionResponse>> createSection(
             @PathVariable String courseId,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
-            @RequestBody CreateSectionRequest request
+            @Valid @RequestBody CreateSectionRequest request
     ) {
         String userId = AuthenticationUtil.extractUserId();
         var command = catalogApiMapper.toCommand(request);
