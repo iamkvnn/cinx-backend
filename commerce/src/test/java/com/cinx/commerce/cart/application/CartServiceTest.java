@@ -118,6 +118,20 @@ class CartServiceTest {
     }
 
     @Test
+    void removingSeveralCoursesDeletesOnlyThoseFromTheCart() {
+        service.remove("user-1", List.of("c1", "c2"));
+
+        verify(repository).deleteByUserIdAndCourseIdIn("user-1", List.of("c1", "c2"));
+    }
+
+    @Test
+    void removingNoCourseTouchesNothing() {
+        service.remove("user-1", List.of());
+
+        verify(repository, never()).deleteByUserIdAndCourseIdIn(any(), any());
+    }
+
+    @Test
     void checkoutReadsAndClearsTheCartThroughTheContentsPort() {
         when(repository.findAllByUserId("user-1")).thenReturn(List.of(
                 CartItem.builder().id("i1").courseId("c2").build(), CartItem.builder().id("i2").courseId("c1").build()));
