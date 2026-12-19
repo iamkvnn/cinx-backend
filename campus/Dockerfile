@@ -20,4 +20,5 @@ COPY campus/drizzle ./drizzle
 COPY campus/package.json ./
 USER node
 EXPOSE 2567
+ENV TZ=UTC
 CMD ["node", "--enable-source-maps", "dist/index.js"]

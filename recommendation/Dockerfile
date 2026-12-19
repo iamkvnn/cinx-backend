@@ -14,4 +14,5 @@ RUN mkdir -p /app/models_store
 
 EXPOSE 8090
 
+ENV TZ=UTC
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8090"]

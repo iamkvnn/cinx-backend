@@ -64,4 +64,5 @@ RUN node dist/browser-install.js && chmod -R a+rX /app/node_modules/.remotion
 ENV RENDER_CHROME_NO_SANDBOX=true
 USER node
 EXPOSE 8095
+ENV TZ=UTC
 CMD ["node", "--enable-source-maps", "dist/index.js"]
