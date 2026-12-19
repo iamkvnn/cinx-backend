@@ -2,12 +2,15 @@ import { and, eq, lt, sql } from "drizzle-orm";
 import { db } from "./db/client.js";
 import { quotaUsage } from "./db/schema.js";
 
-/** How often a quota resets: the UTC calendar month (`CALENDAR_MONTH`) or the UTC day (`CALENDAR_DAY`). */
+/** How often a quota resets: the Vietnam calendar month (`CALENDAR_MONTH`) or the Vietnam day (`CALENDAR_DAY`). */
 export type QuotaWindow = "month" | "day";
 
-/** The period a use counts in: `YYYY-MM` for a month, `YYYY-MM-DD` for a day, in UTC. */
+// Vietnam has no daylight saving, so a fixed +07:00 offset is exact.
+const VIETNAM_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+/** The period a use counts in: `YYYY-MM` for a month, `YYYY-MM-DD` for a day, in Vietnam time. */
 export function periodOf(now: Date, window: QuotaWindow = "month") {
-  return now.toISOString().slice(0, window === "day" ? 10 : 7);
+  return new Date(now.getTime() + VIETNAM_OFFSET_MS).toISOString().slice(0, window === "day" ? 10 : 7);
 }
 
 /**

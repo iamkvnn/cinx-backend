@@ -4,6 +4,7 @@ import com.cinx.learning.engagement.api.mapper.EngagementApiMapper;
 
 import com.cinx.common.dto.ApiResponse;
 import com.cinx.common.utils.AuthenticationUtil;
+import com.cinx.common.utils.BusinessTime;
 import com.cinx.learning.shared.domain.DailyGoalType;
 import com.cinx.learning.engagement.api.dto.request.SetDailyGoalRequest;
 import com.cinx.learning.engagement.api.dto.response.DailyGoalResponse;
@@ -31,7 +32,7 @@ public class DailyGoalController {
     @GetMapping
     public ApiResponse<List<DailyGoalResponse>> getDailyGoals(@RequestParam(required = false) LocalDate date) {
         String userId = AuthenticationUtil.extractUserId();
-        LocalDate goalDate = date != null ? date : LocalDate.now();
+        LocalDate goalDate = date != null ? date : BusinessTime.today();
         List<DailyGoalResponse> responses = dailyGoalService.getUserDailyGoals(userId, goalDate)
                 .stream()
                 .map(engagementApiMapper::toResponse)

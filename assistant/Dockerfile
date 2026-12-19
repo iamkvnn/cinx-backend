@@ -16,4 +16,5 @@ COPY contracts/lesson-style /contracts/lesson-style
 EXPOSE 8092
 
 # Run `alembic upgrade head` before starting a new version; the service never changes its own schema.
+ENV TZ=UTC
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8092"]

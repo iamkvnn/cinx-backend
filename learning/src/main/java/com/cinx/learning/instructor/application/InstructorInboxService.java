@@ -16,6 +16,7 @@ import com.cinx.learning.instructor.application.query.InboxView.Group;
 import com.cinx.learning.instructor.application.query.InboxView.SourceStatus;
 import com.cinx.learning.instructor.application.query.InboxView.Urgency;
 import com.cinx.learning.instructor.domain.InstructorActivityRepository;
+import com.cinx.common.utils.BusinessTime;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -47,7 +48,7 @@ public class InstructorInboxService implements IInstructorInboxService {
     private final CommunityLookup communityLookup;
     private final CertificateLookup certificateLookup;
     private final CatalogLookup catalogLookup;
-    static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    static final ZoneId BUSINESS_ZONE = BusinessTime.ZONE;
     static final Duration DUE_SOON = Duration.ofHours(24);
     static final Duration OVERDUE = Duration.ofHours(48);
 
@@ -257,9 +258,9 @@ public class InstructorInboxService implements IInstructorInboxService {
         return LocalDateTime.ofInstant(start, ZoneOffset.UTC);
     }
 
-    /** Columns written with LocalDateTime.now() or JPA auditing hold the JVM's wall time. */
+    /** Columns written with LocalDateTime.now() or JPA auditing hold the JVM's wall time, which main() pins to UTC. */
     private static Instant legacy(LocalDateTime value) {
-        return value == null ? null : value.atZone(ZoneId.systemDefault()).toInstant();
+        return value == null ? null : value.atZone(ZoneOffset.UTC).toInstant();
     }
 
     private static boolean contains(String value, String query) {

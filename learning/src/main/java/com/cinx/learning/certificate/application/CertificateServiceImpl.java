@@ -40,7 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionOperations;
 import java.time.LocalDateTime;
 import java.time.Instant;
-import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -379,6 +379,6 @@ public class CertificateServiceImpl implements ICertificateService {
                 c.getMinAssignmentScore(),
                 c.getMinLabScore() == null ? CourseCertificateConditions.DEFAULT_MIN_LAB_SCORE : c.getMinLabScore(),
                 Boolean.TRUE.equals(c.getAutoApprove()),
-                c.getUpdatedAt() == null ? null : c.getUpdatedAt().atZone(ZoneId.systemDefault()).toInstant());
+                c.getUpdatedAt() == null ? null : c.getUpdatedAt().atZone(ZoneOffset.UTC).toInstant());
     }
 }

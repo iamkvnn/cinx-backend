@@ -219,11 +219,12 @@ class AgentLoopTest(ChatTestBase):
     async def test_daily_quota_stops_loading_the_capability(self):
         from datetime import datetime, timezone
 
+        from app.core.business_time import business_today
         from app.governance.entities import CapabilityUsage
 
         async with self.sessions() as db:
             db.add(CapabilityUsage(user_id="u1", capability_id="learner.course_search",
-                                   usage_day=datetime.now(timezone.utc).date(), turns=100))
+                                   usage_day=business_today(), turns=100))
             await db.commit()
         service = self.service([
             ("select_capability", {"capability_id": "learner.course_search"}),

@@ -217,10 +217,10 @@ class CreditServiceTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(reservation.period_key, "SP:2026-09-20T00:00:00")
 
     async def test_remaining_says_when_the_period_resets(self):
-        # NOW is in October 2026, so a calendar-month plan resets on 1 November.
+        # NOW is in October 2026, so a calendar-month plan resets on 1 November, 00:00 in Vietnam (17:00 UTC the day before).
         await support.grant_credits(self.sessions, "u1", limit=350)
         async with self.sessions() as db:
-            self.assertEqual((await self.service(db).remaining("u1"))["resetsAt"], "2026-11-01T00:00:00+00:00")
+            self.assertEqual((await self.service(db).remaining("u1"))["resetsAt"], "2026-10-31T17:00:00+00:00")
 
     async def test_december_resets_in_january_and_subscription_period_at_its_end(self):
         await support.grant_credits(self.sessions, "u1", limit=350)
@@ -228,7 +228,7 @@ class CreditServiceTest(unittest.IsolatedAsyncioTestCase):
                                     periodStart="2026-09-20T00:00:00Z", periodEnd="2026-10-20T00:00:00Z")
         self.now = datetime(2026, 12, 15, tzinfo=timezone.utc)
         async with self.sessions() as db:
-            self.assertEqual((await self.service(db).remaining("u1"))["resetsAt"], "2027-01-01T00:00:00+00:00")
+            self.assertEqual((await self.service(db).remaining("u1"))["resetsAt"], "2026-12-31T17:00:00+00:00")
         self.now = NOW
         async with self.sessions() as db:
             self.assertEqual((await self.service(db).remaining("u2"))["resetsAt"], "2026-10-20T00:00:00+00:00")

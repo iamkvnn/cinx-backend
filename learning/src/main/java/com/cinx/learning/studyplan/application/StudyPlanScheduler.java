@@ -1,6 +1,7 @@
 package com.cinx.learning.studyplan.application;
 
 import com.cinx.learning.shared.domain.LessonType;
+import com.cinx.common.utils.BusinessTime;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -19,7 +20,7 @@ import java.util.Set;
  * day of its own. Past days show only what was completed on them.
  */
 public final class StudyPlanScheduler {
-    public static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    public static final ZoneId ZONE = BusinessTime.ZONE;
     /** Hard stop so a malformed plan can never loop forever (≈ 10 years of days). */
     private static final int MAX_DAYS = 3650;
 

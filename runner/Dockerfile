@@ -23,4 +23,5 @@ COPY contracts/labs/cinx-lab-stacks.yaml ./contracts/cinx-lab-stacks.yaml
 COPY contracts/labs/cinx-lab-environments.yaml ./contracts/cinx-lab-environments.yaml
 USER node
 EXPOSE 8094
+ENV TZ=UTC
 CMD ["node", "--enable-source-maps", "dist/index.js"]

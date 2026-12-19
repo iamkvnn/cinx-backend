@@ -4,6 +4,7 @@ import com.cinx.learning.shared.application.Text;
 import com.cinx.common.exception.BadRequestException;
 import com.cinx.common.exception.ErrorCode;
 import com.cinx.common.exception.NotFoundException;
+import com.cinx.common.utils.BusinessTime;
 import com.cinx.learning.dailyquiz.application.query.DailyQuizView;
 import com.cinx.learning.dailyquiz.application.command.UpsertDailyQuizCommand;
 import com.cinx.learning.dailyquiz.domain.DailyQuizOption;
@@ -28,7 +29,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class DailyQuizService implements IDailyQuizService {
     /** The home page is for Vietnamese learners, so "today" follows their calendar day. */
-    static final ZoneId QUIZ_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    static final ZoneId QUIZ_ZONE = BusinessTime.ZONE;
 
     private final DailyQuizQuestionRepository repository;
     private final Clock clock;

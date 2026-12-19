@@ -4,6 +4,7 @@ import com.cinx.learning.community.domain.StatisticsGroupBy;
 
 import com.cinx.common.exception.BadRequestException;
 import com.cinx.common.exception.ErrorCode;
+import com.cinx.common.utils.BusinessTime;
 
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -20,7 +21,7 @@ public class StatisticsRangeResolver {
         StatisticsGroupBy normalizedGroupBy = groupBy != null ? groupBy : StatisticsGroupBy.MONTH;
         if (startDate == null && endDate == null) {
             return normalizedGroupBy == StatisticsGroupBy.DAY
-                    ? dailyRange(LocalDate.now().minusDays(MAX_DAY_BUCKETS - 1L), LocalDate.now())
+                    ? dailyRange(BusinessTime.today().minusDays(MAX_DAY_BUCKETS - 1L), BusinessTime.today())
                     : monthlyRange(YearMonth.now().minusMonths(MAX_MONTH_BUCKETS - 1L), YearMonth.now());
         }
         if (startDate == null || endDate == null) {
@@ -74,7 +75,7 @@ public class StatisticsRangeResolver {
     }
 
     private void validateLookback(LocalDate startDate) {
-        LocalDate earliest = LocalDate.now().minusMonths(MAX_LOOKBACK_MONTHS);
+        LocalDate earliest = BusinessTime.today().minusMonths(MAX_LOOKBACK_MONTHS);
         if (startDate.isBefore(earliest)) {
             throw new BadRequestException(ErrorCode.STATISTICS_RANGE_TOO_LARGE, "Statistics cannot look back more than 12 months");
         }
