@@ -3,6 +3,7 @@ package com.cinx.commerce.subscription.application;
 import com.cinx.commerce.catalog.application.PlanCatalogLookup;
 import com.cinx.commerce.subscription.domain.CommerceSubscription;
 import com.cinx.commerce.subscription.domain.CommerceSubscriptionRepository;
+import com.cinx.commerce.subscription.domain.CurrentSubscriptionPointerRepository;
 import com.cinx.commerce.subscription.domain.SubscriptionSubject;
 import com.cinx.commerce.subscription.domain.SubscriptionSubjectRepository;
 import lombok.RequiredArgsConstructor;
@@ -35,6 +36,7 @@ public class SubscriptionReconciliationService {
     private final EntitlementSnapshots snapshotPublisher;
     private final Clock clock;
     private final TransactionOperations transactions;
+    private final CurrentSubscriptionPointerRepository pointers;
 
     /** Asks the provider outside any transaction, then saves each changed subscription in its own. */
     @Scheduled(fixedDelayString = "${cinx.subscription.reconciliation-interval-ms:60000}")
@@ -78,7 +80,8 @@ public class SubscriptionReconciliationService {
         String userId = subjects.findById(subscription.getSubjectId())
                 .map(SubscriptionSubject::getSubjectReference).orElse(subscription.getSubjectId());
         snapshotPublisher.publish(subscription.getSubjectId(),
-                EntitlementSnapshotBuilder.build(subscription, userId, plans, clock.instant()));
+                EntitlementSnapshotBuilder.build(EntitlementSnapshotBuilder.currentOf(subscription, pointers, subscriptions),
+                        userId, plans, clock.instant()));
     }
 
     private boolean isStale(BillingProvider.ProviderSubscription remote, CommerceSubscription subscription) {

@@ -62,36 +62,51 @@ public class SubscriptionService implements BillingCustomers {
 
     @Transactional(readOnly = true)
     public SubscriptionView read(String userId) {
+        return read(userId, EntitlementSnapshotBuilder.SLOT);
+    }
+
+    /** The current subscription in one slot ({@code BASE} for the learner line, {@code CREATOR} for the instructor line). */
+    @Transactional(readOnly = true)
+    public SubscriptionView read(String userId, String slot) {
+        requireSlot(slot);
         SubscriptionSubject subject = subjects.findByTypeAndReference("USER", userId).orElse(null);
-        return subject == null ? null : view(currentOf(subject));
+        return subject == null ? null : view(currentOf(subject, slot), slot);
     }
 
-    /** The base subscription the pointer names, else the subject's first one; null when there is none. */
-    private CommerceSubscription currentOf(SubscriptionSubject subject) {
-        return pointers.find(subject.getId(), "BASE")
-                .flatMap(pointer -> subscriptions.findById(pointer.getSubscriptionId()))
-                .orElseGet(() -> subscriptions.findAllBySubjectId(subject.getId()).stream()
-                        .findFirst().orElse(null));
+    private String requireSlot(String slot) {
+        if (slot == null || !EntitlementSnapshotBuilder.SLOTS.contains(slot)) {
+            throw new BadRequestException(ErrorCode.BAD_REQUEST, "Unknown subscription slot");
+        }
+        return slot;
     }
 
-    private SubscriptionView view(CommerceSubscription current) {
+    /** The subscription the slot's pointer names; for {@code BASE} else the subject's first one. Null when there is none. */
+    private CommerceSubscription currentOf(SubscriptionSubject subject, String slot) {
+        CommerceSubscription named = pointers.find(subject.getId(), slot)
+                .flatMap(pointer -> subscriptions.findById(pointer.getSubscriptionId())).orElse(null);
+        if (named != null || !EntitlementSnapshotBuilder.SLOT.equals(slot)) return named;
+        return subscriptions.findAllBySubjectId(subject.getId()).stream().findFirst().orElse(null);
+    }
+
+    private SubscriptionView view(CommerceSubscription current, String slot) {
         if (current == null) return null;
         String planCode = plans.planCodeOfVersion(current.getPlanVersionId()).orElse(current.getPlanVersionId());
         return new SubscriptionView(current.getId(), planCode, current.getBillingStatus(),
                 current.getAccessStatus(), current.getCurrentPeriodEnd(), current.isCancelAtPeriodEnd(), current.getAggregateVersion(),
-                scheduledChangeOf(current.getSubjectId()));
+                scheduledChangeOf(current.getSubjectId(), slot));
     }
 
     /** The change waiting for the period end, read from the command that recorded it, so no provider call is made. */
-    private SubscriptionView.ScheduledChange scheduledChangeOf(String subjectId) {
-        return scheduledChanges(subjectId).stream().findFirst()
+    private SubscriptionView.ScheduledChange scheduledChangeOf(String subjectId, String slot) {
+        return scheduledChanges(subjectId, slot).stream().findFirst()
                 .flatMap(command -> plans.planCodeOfOffer(command.getTargetOfferId())
                         .map(code -> new SubscriptionView.ScheduledChange(code, command.getTargetOfferId(), command.getEffectiveAt())))
                 .orElse(null);
     }
 
-    private List<SubscriptionCommand> scheduledChanges(String subjectId) {
+    private List<SubscriptionCommand> scheduledChanges(String subjectId, String slot) {
         return commands.findPendingChanges(subjectId).stream()
+                .filter(command -> slot.equals(command.getSubscriptionSlotCode()))
                 .filter(command -> command.getTargetOfferId() != null && command.getEffectiveAt() != null).toList();
     }
 
@@ -112,9 +127,10 @@ public class SubscriptionService implements BillingCustomers {
         snapshot.put("currentPeriodEnd", null);
         snapshot.put("sources", List.of());
         snapshot.put("features", List.of());
-        CommerceSubscription subscription = subject == null ? null : currentOf(subject);
+        CommerceSubscription subscription = subject == null ? null : currentOf(subject, EntitlementSnapshotBuilder.SLOT);
         if (subscription != null) {
-            snapshot.putAll(EntitlementSnapshotBuilder.build(subscription, userId, plans, emittedAt));
+            snapshot.putAll(EntitlementSnapshotBuilder.build(
+                    EntitlementSnapshotBuilder.currentOf(subscription, pointers, subscriptions), userId, plans, emittedAt));
             snapshot.put("subscriptionId", subscription.getId());
         }
         snapshot.put("occurredAt", emittedAt);
@@ -193,7 +209,7 @@ public class SubscriptionService implements BillingCustomers {
         String fingerprint = IdempotencyFingerprint.sha256(userId, SubscriptionCommandType.CREATE_CHECKOUT.name(),
                 "offer=" + offer.offerId() + "&returnPath=" + normalizedPath);
         SubscriptionSubject subject = subject(userId);
-        SubscriptionCommand command = reserve(subject, idempotencyKey, fingerprint, SubscriptionCommandType.CREATE_CHECKOUT);
+        SubscriptionCommand command = reserve(subject, idempotencyKey, fingerprint, SubscriptionCommandType.CREATE_CHECKOUT, offer.slotCode());
         if (command.getResponseReference() != null) {
             return CheckoutStart.answered(new CheckoutSessionView(command.getCommandId(), command.getResponseReference(), null, command.getStatus()));
         }
@@ -221,9 +237,13 @@ public class SubscriptionService implements BillingCustomers {
     }
 
     public void cancel(String userId, String idempotencyKey) {
+        cancel(userId, idempotencyKey, EntitlementSnapshotBuilder.SLOT);
+    }
+
+    public void cancel(String userId, String idempotencyKey, String slot) {
         requireKey(idempotencyKey);
         ProviderStep step = transactions.execute(status -> startOnCurrent(userId, idempotencyKey, "CANCEL",
-                SubscriptionCommandType.CANCEL, "Subscription cannot be canceled from its current state"));
+                SubscriptionCommandType.CANCEL, "Subscription cannot be canceled from its current state", requireSlot(slot)));
         if (step == null) return;
         BillingProvider.ProviderSubscription remote = step.providerRef() == null ? null
                 : step.provider().cancelAtPeriodEnd(step.providerRef(), step.command().getCommandId());
@@ -245,11 +265,16 @@ public class SubscriptionService implements BillingCustomers {
 
     /** Drops the plan change waiting for the period end: the provider releases its schedule and the waiting command is canceled. */
     public void cancelScheduledChange(String userId, String idempotencyKey) {
+        cancelScheduledChange(userId, idempotencyKey, EntitlementSnapshotBuilder.SLOT);
+    }
+
+    public void cancelScheduledChange(String userId, String idempotencyKey, String slot) {
         requireKey(idempotencyKey);
+        String slotCode = requireSlot(slot);
         ProviderStep step = transactions.execute(status -> {
             ProviderStep started = startOnCurrent(userId, idempotencyKey, "CANCEL_SCHEDULED_CHANGE",
-                    SubscriptionCommandType.CANCEL_SCHEDULED_CHANGE, "Subscription cannot be changed from its current state");
-            if (started != null && scheduledChanges(started.command().getSubjectId()).isEmpty()) {
+                    SubscriptionCommandType.CANCEL_SCHEDULED_CHANGE, "Subscription cannot be changed from its current state", slotCode);
+            if (started != null && scheduledChanges(started.command().getSubjectId(), slotCode).isEmpty()) {
                 throw new ConflictException(ErrorCode.SUBSCRIPTION_TRANSITION_INVALID, "No plan change is scheduled");
             }
             return started;
@@ -259,7 +284,7 @@ public class SubscriptionService implements BillingCustomers {
             step.provider().releaseScheduledChange(step.providerRef(), step.command().getCommandId());
         }
         transactions.executeWithoutResult(status -> {
-            scheduledChanges(step.command().getSubjectId()).forEach(waiting -> {
+            scheduledChanges(step.command().getSubjectId(), slotCode).forEach(waiting -> {
                 waiting.setStatus(CANCELED);
                 commands.save(waiting);
             });
@@ -298,7 +323,7 @@ public class SubscriptionService implements BillingCustomers {
             });
             if (!start.immediate()) {
                 // a newer waiting change replaces the older one at the provider, so the older one is no longer shown
-                scheduledChanges(command.getSubjectId()).forEach(older -> {
+                scheduledChanges(command.getSubjectId(), command.getSubscriptionSlotCode()).forEach(older -> {
                     older.setStatus(CANCELED);
                     commands.save(older);
                 });
@@ -317,7 +342,7 @@ public class SubscriptionService implements BillingCustomers {
         SaleableOffer offer = plans.resolveSaleableOffer(offerId, now());
         requireEligible(offer);
         SubscriptionSubject subject = subject(userId);
-        SubscriptionView current = read(userId);
+        SubscriptionView current = read(userId, offer.slotCode());
         if (current == null) throw new ConflictException(ErrorCode.SUBSCRIPTION_TRANSITION_INVALID, "No current subscription");
         if (!isChangeable(current.billingStatus())) {
             throw new ConflictException(ErrorCode.SUBSCRIPTION_TRANSITION_INVALID,
@@ -337,7 +362,7 @@ public class SubscriptionService implements BillingCustomers {
         }
         String fingerprint = IdempotencyFingerprint.sha256(userId, SubscriptionCommandType.CHANGE.name(),
                 "current=" + current.subscriptionId() + "&offer=" + offer.offerId());
-        SubscriptionCommand command = reserve(subject, idempotencyKey, fingerprint, SubscriptionCommandType.CHANGE);
+        SubscriptionCommand command = reserve(subject, idempotencyKey, fingerprint, SubscriptionCommandType.CHANGE, offer.slotCode());
         if (COMPLETED.equals(command.getStatus())) return new ChangeStart(current, null, null, null, null, false, false, null);
         if (!billingEnabled || offer.priceId() == null) {
             throw new ForbiddenException(ErrorCode.PLAN_OR_PRICE_UNAVAILABLE,
@@ -377,9 +402,13 @@ public class SubscriptionService implements BillingCustomers {
     }
 
     public void resume(String userId, String idempotencyKey) {
+        resume(userId, idempotencyKey, EntitlementSnapshotBuilder.SLOT);
+    }
+
+    public void resume(String userId, String idempotencyKey, String slot) {
         requireKey(idempotencyKey);
         ProviderStep step = transactions.execute(status -> startOnCurrent(userId, idempotencyKey, "RESUME",
-                SubscriptionCommandType.RESUME, "Subscription cannot be resumed from its current state"));
+                SubscriptionCommandType.RESUME, "Subscription cannot be resumed from its current state", requireSlot(slot)));
         if (step == null) return;
         BillingProvider.ProviderSubscription remote = step.providerRef() == null ? null
                 : step.provider().resume(step.providerRef(), step.command().getCommandId());
@@ -399,15 +428,15 @@ public class SubscriptionService implements BillingCustomers {
 
     /** Cancel and resume share their first part; null means the command already completed under this key. */
     private ProviderStep startOnCurrent(String userId, String idempotencyKey, String action, SubscriptionCommandType type,
-                                        String refusal) {
+                                        String refusal, String slot) {
         SubscriptionSubject subject = subject(userId);
-        SubscriptionView current = read(userId);
+        SubscriptionView current = read(userId, slot);
         if (current == null) throw new ConflictException(ErrorCode.SUBSCRIPTION_TRANSITION_INVALID, "No current subscription");
         if (!isCancelable(current.billingStatus())) {
             throw new ConflictException(ErrorCode.SUBSCRIPTION_TRANSITION_INVALID, refusal);
         }
         SubscriptionCommand command = reserve(subject, idempotencyKey,
-                IdempotencyFingerprint.sha256(userId, action, current.subscriptionId()), type);
+                IdempotencyFingerprint.sha256(userId, action, current.subscriptionId()), type, slot);
         if (COMPLETED.equals(command.getStatus())) return null;
         BillingProvider provider = billingProvider.getIfAvailable();
         // the provider is asked only when billing is on and the subscription exists there
@@ -483,13 +512,18 @@ public class SubscriptionService implements BillingCustomers {
 
     private SubscriptionCommand reserve(SubscriptionSubject subject, String key, String fingerprint,
                                         SubscriptionCommandType type) {
+        return reserve(subject, key, fingerprint, type, EntitlementSnapshotBuilder.SLOT);
+    }
+
+    private SubscriptionCommand reserve(SubscriptionSubject subject, String key, String fingerprint,
+                                        SubscriptionCommandType type, String slot) {
         Optional<SubscriptionCommand> existing = commands.findBySubjectIdAndIdempotencyKey(subject.getId(), key);
         if (existing.isPresent()) {
             return sameRequest(existing.get(), fingerprint);
         }
         String commandId = UUID.randomUUID().toString();
         SubscriptionCommand candidate = SubscriptionCommand.builder()
-                .commandId(commandId).subjectId(subject.getId()).subscriptionSlotCode("BASE")
+                .commandId(commandId).subjectId(subject.getId()).subscriptionSlotCode(slot)
                 .idempotencyKey(key).requestFingerprint(fingerprint).commandType(type.name())
                 .providerIdempotencyKey("cinx_" + commandId).status("PENDING")
                 .createdAt(now()).build();

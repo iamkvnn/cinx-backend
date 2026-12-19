@@ -3,6 +3,7 @@ package com.cinx.commerce.subscription.application;
 import com.cinx.commerce.catalog.application.PlanCatalogLookup;
 import com.cinx.commerce.subscription.domain.CommerceSubscription;
 import com.cinx.commerce.subscription.domain.CommerceSubscriptionRepository;
+import com.cinx.commerce.subscription.domain.CurrentSubscriptionPointerRepository;
 import com.cinx.commerce.subscription.domain.SubscriptionSubjectRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,12 +38,13 @@ class SubscriptionReconciliationServiceTest {
     @Mock ObjectProvider<BillingProvider> providers;
     @Mock BillingProvider provider;
     @Mock EntitlementSnapshots snapshots;
+    @Mock CurrentSubscriptionPointerRepository pointers;
     SubscriptionReconciliationService service;
 
     @BeforeEach
     void setUp() {
         service = new SubscriptionReconciliationService(subscriptions, subjects, eligibility, plans, providers, snapshots,
-                Clock.fixed(NOW, ZoneOffset.UTC), TransactionOperations.withoutTransaction());
+                Clock.fixed(NOW, ZoneOffset.UTC), TransactionOperations.withoutTransaction(), pointers);
         lenient().when(providers.getIfAvailable()).thenReturn(provider);
     }
 

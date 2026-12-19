@@ -27,7 +27,7 @@ class MomoOrderPaymentsTest {
     static final String SIGNED_SUCCESS = "71ea87c1b321d9b7581d434a835143b6aa42a1c961c3c3dde0c2c2691d71a9ee";
     static final String SIGNED_FAILURE = "c0505a642f9919a110bef6b2997cb5a6dc6426d38220fb28a45ebe4e0b73633f";
     static final String SIGNED_AUTHORIZED = "b26239292ec177b9d92d2f4c73aceb136466935aa6c050df73a2441a60689b1c";
-    static final String SIGNED_CREATE = "0432b5f5cb07d68dad9687bdf46a5760728f653818ff5164320243ca0a341da5";
+    static final String SIGNED_CREATE = "62985f008c23a118c9f1e7366d8322a112e43cf3711d4ccf64d0211e6afaf06c";
 
     MockRestServiceServer server;
     MomoOrderPayments momo;
@@ -48,7 +48,7 @@ class MomoOrderPaymentsTest {
                 .andExpect(jsonPath("$.orderId").value("ref1"))
                 .andExpect(jsonPath("$.requestId").value("ref1"))
                 .andExpect(jsonPath("$.amount").value(199000))
-                .andExpect(jsonPath("$.requestType").value("captureWallet"))
+                .andExpect(jsonPath("$.requestType").value("payWithATM"))
                 .andExpect(jsonPath("$.redirectUrl").value("https://app.example.test/orders/order-1"))
                 .andExpect(jsonPath("$.ipnUrl").value("https://api.example.test/api/v1/payments/webhooks/momo"))
                 .andRespond(withSuccess("{\"resultCode\":0,\"payUrl\":\"https://momo.example.test/pay?t=1\"}", MediaType.APPLICATION_JSON));

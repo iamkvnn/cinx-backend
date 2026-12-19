@@ -4,6 +4,7 @@ description: >-
   Canonical commercial feature registry. Plan data may reference only keys in
   this registry; a feature never grants an authentication permission or role.
 
+# Defaults when a subject holds two plans; a feature overrides with its own `composition`.
 composition:
   boolean: ANY_TRUE
   quota: MAX
@@ -148,6 +149,8 @@ features:
     # 1 credit = 1,000 tokens weighted per model; the assistant meters real model usage.
     unit: CREDIT
     resetPolicies: [CALENDAR_MONTH, SUBSCRIPTION_PERIOD]
+    # Both plan lines carry credits; a subject with two plans gets the sum, not the larger one.
+    composition: SUM
     public: true
     saleable: true
     operationBindings:
