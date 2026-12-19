@@ -2,14 +2,13 @@ import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { BuildDeps } from "../build.js";
 import { failed, invalidRequest, short } from "../outcome.js";
-import { withLines } from "../request.js";
 import { toWebVtt } from "../subtitles/vtt.js";
 import { prepareStyleAssets } from "../style/assets.js";
 import { VoiceError } from "../tts/index.js";
 import { splitSentences } from "../tts/sentences.js";
 import { concatWav, makeWav, parseWav, wavSeconds, type Wav } from "../tts/wav.js";
 import type { BuildResult, LessonBuildProgress, LessonBuildRequested } from "../types.js";
-import { buildTimeline, FPS, SENTENCE_GAP_SECONDS, type SceneSpeech } from "./timeline.js";
+import { buildTimeline, FPS, SENTENCE_GAP_SECONDS, type SceneSpeech, withLines } from "./timeline.js";
 
 const MP4 = "video/mp4";
 const VTT = "text/vtt";

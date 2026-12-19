@@ -90,9 +90,6 @@ export function parseRequest(content: Buffer): LessonBuildRequested {
   };
 }
 
-/** The video composition joins `lines`, which the contract allows to be absent. */
-export const withLines = (scene: LessonScene): LessonScene => ({ ...scene, lines: scene.lines ?? [] });
-
 function parseScene(raw: unknown, index: number, pageGrid: LayoutGrid, bad: (why: string) => never): LessonScene {
   const at = `scenes[${index}]`;
   if (!isObject(raw)) return bad(`${at} is not an object`);
@@ -104,7 +101,7 @@ function parseScene(raw: unknown, index: number, pageGrid: LayoutGrid, bad: (why
   if (raw.lines !== undefined) {
     if (!isStrings(raw.lines)) bad(`${at}.lines is not a list of strings`);
     scene.lines = raw.lines as string[];
-  } else scene.lines = []; // the contract allows no lines; the video composition reads them as a list
+  }
   if (raw.code !== undefined && raw.code !== null) {
     if (typeof raw.code !== "string") bad(`${at}.code is not a string`);
     scene.code = raw.code as string;
