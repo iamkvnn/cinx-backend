@@ -16,6 +16,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 
 @Component
 @RequiredArgsConstructor
@@ -37,13 +38,13 @@ public class EntitlementProjectionListener {
             long version = payload.path("entitlementVersion").asLong(payload.path("version").asLong(0));
             EntitlementProjection current = projectionRepository.findById(userId).orElse(null);
             if (current != null && version <= current.getEntitlementVersion()) {
-                inboxRepository.save(InboxMessage.builder().messageId(eventId).processedAt(LocalDateTime.now()).build());
+                inboxRepository.save(InboxMessage.builder().messageId(eventId).processedAt(LocalDateTime.now(ZoneOffset.UTC)).build());
                 return;
             }
             if (current == null) current = EntitlementProjection.builder().userId(userId).build();
             current.setEntitlementVersion(version);
             current.setAccessStatus(payload.path("accessStatus").asText("UNKNOWN"));
-            current.setUpdatedAt(LocalDateTime.now());
+            current.setUpdatedAt(LocalDateTime.now(ZoneOffset.UTC));
             projectionRepository.save(current);
             featureRepository.deleteAllByUserId(userId);
             JsonNode features = payload.path("features");
@@ -58,7 +59,7 @@ public class EntitlementProjectionListener {
                             .build());
                 }
             }
-            inboxRepository.save(InboxMessage.builder().messageId(eventId).processedAt(LocalDateTime.now()).build());
+            inboxRepository.save(InboxMessage.builder().messageId(eventId).processedAt(LocalDateTime.now(ZoneOffset.UTC)).build());
         } catch (DataIntegrityViolationException duplicate) {
             // Redelivery is a successful no-op; the broker can acknowledge it.
         }
