@@ -8,5 +8,7 @@ import java.util.List;
 public interface OrderLineProjectionRepository extends JpaRepository<OrderLineProjection, String> {
     List<OrderLineProjection> findByOrderIdIn(Collection<String> orderIds);
 
+    List<OrderLineProjection> findByCourseIdIn(Collection<String> courseIds);
+
     void deleteByOrderId(String orderId);
 }

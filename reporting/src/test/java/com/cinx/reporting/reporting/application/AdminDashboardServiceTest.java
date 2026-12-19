@@ -52,6 +52,8 @@ class AdminDashboardServiceTest {
                 EnrollmentProjection.builder().id("u1:c1").userId("u1").courseId("c1").grantedAt(LocalDateTime.of(2026, 12, 20, 1, 0)).build(),
                 EnrollmentProjection.builder().id("u2:c1").userId("u2").courseId("c1").grantedAt(LocalDateTime.of(2026, 12, 21, 1, 0)).build(),
                 EnrollmentProjection.builder().id("u1:c2").userId("u1").courseId("c2").grantedAt(LocalDateTime.of(2026, 12, 21, 2, 0)).build()));
+        when(lines.findByCourseIdIn(anyCollection())).thenReturn(List.of(
+                OrderLineProjection.builder().id("o2:c2").orderId("o2").courseId("c2").title("Two").allocatedAmount(BigDecimal.TEN).platformFeePercent(BigDecimal.ZERO).build()));
         when(titles.findAllById(anyCollection())).thenReturn(List.of(CourseTitleProjection.builder().courseId("c1").title("One").build()));
 
         AdminDashboard d = service.dashboard(LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 22), false);
@@ -70,6 +72,8 @@ class AdminDashboardServiceTest {
         assertThat(d.topCoursesByRevenue()).extracting("courseId").containsExactly("c2", "c1");
         assertThat(d.topCoursesByRevenue().get(1).title()).isEqualTo("One");
         assertThat(d.topCoursesByEnrollment()).extracting("courseId").containsExactly("c1", "c2");
+        // c2 has no title row but an order line that sold it
+        assertThat(d.topCoursesByEnrollment().get(1).title()).isEqualTo("Two");
         assertThat(d.topCoursesByEnrollment().get(0).enrollmentCount()).isEqualTo(2);
     }
 

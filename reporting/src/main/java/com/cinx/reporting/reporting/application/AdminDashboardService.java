@@ -123,10 +123,15 @@ public class AdminDashboardService {
                 .toList();
     }
 
+    /** The latest title of each course; a course reporting has not heard about yet is named by an order line that sold it. */
     private Map<String, String> titlesOf(Set<String> courseIds) {
         if (courseIds.isEmpty()) return Map.of();
-        return titles.findAllById(new HashSet<>(courseIds)).stream()
-                .collect(Collectors.toMap(CourseTitleProjection::getCourseId, CourseTitleProjection::getTitle));
+        Map<String, String> known = new HashMap<>();
+        lines.findByCourseIdIn(courseIds).forEach(line -> {
+            if (line.getTitle() != null) known.put(line.getCourseId(), line.getTitle());
+        });
+        titles.findAllById(new HashSet<>(courseIds)).forEach(t -> known.put(t.getCourseId(), t.getTitle()));
+        return known;
     }
 
     private static BigDecimal sum(List<OrderProjection> list, Function<OrderProjection, BigDecimal> amount) {
