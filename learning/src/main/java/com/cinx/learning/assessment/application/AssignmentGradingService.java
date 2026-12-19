@@ -279,7 +279,8 @@ public class AssignmentGradingService implements IAssignmentGradingService {
     private InstructorCourseLookup.LessonRef requireLesson(String lessonId) {
         InstructorCourseLookup.LessonRef lesson = courseLookup.lessonsByStableId(List.of(lessonId)).get(lessonId);
         if (lesson == null) {
-            throw new NotFoundException("Assignment not found");
+            // an assignment still being written has no readable copy yet; its criteria are still editable
+            lesson = courseLookup.unpublishedLesson(lessonId).orElseThrow(() -> new NotFoundException("Assignment not found"));
         }
         return lesson;
     }
