@@ -76,6 +76,18 @@ class StripeOrderPaymentsTest {
     }
 
     @Test
+    void createSendsTheAccountsCustomerWhenThereIsOne() {
+        server.expect(requestTo("https://stripe.example.test/v1/checkout/sessions"))
+                .andExpect(content().formDataContains(Map.of("customer", "cus_1", "client_reference_id", "ref1")))
+                .andRespond(withSuccess("{\"id\":\"cs_test_1\",\"url\":\"https://checkout.stripe.example.test/pay/cs_test_1\"}", MediaType.APPLICATION_JSON));
+
+        stripe.create(new OrderPaymentProvider.PaymentRequest("ref1", "order-1", new BigDecimal("199000.00"),
+                LocalDateTime.of(2026, 10, 7, 3, 31), "203.0.113.7").withCustomer("cus_1"));
+
+        server.verify();
+    }
+
+    @Test
     void aPaidSessionIsFetchedAgainAndBecomesAPaidPayment() {
         expectSession("{\"payment_status\":\"paid\",\"amount_total\":199000,\"currency\":\"vnd\",\"client_reference_id\":\"ref1\"}");
 

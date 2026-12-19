@@ -14,7 +14,12 @@ public interface IVoucherService {
 
     VoucherView findByCode(String code);
 
-    VoucherPreview preview(String userId, String code);
+    /** The voucher's effect on the whole cart, or on `courseIds` only when some are named. */
+    VoucherPreview preview(String userId, String code, java.util.List<String> courseIds);
+
+    default VoucherPreview preview(String userId, String code) {
+        return preview(userId, code, null);
+    }
 
     VoucherView update(String code, UpdateVoucherCommand command);
 

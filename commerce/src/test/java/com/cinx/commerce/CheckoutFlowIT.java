@@ -37,8 +37,8 @@ class CheckoutFlowIT extends AbstractMySqlContainerTest {
         cart.add(user, course);
         String key = id("key");
 
-        var first = orders.checkout(user, key, new CheckoutCommand(null));
-        var again = orders.checkout(user, key, new CheckoutCommand(null));
+        var first = orders.checkout(user, key, new CheckoutCommand(null, null));
+        var again = orders.checkout(user, key, new CheckoutCommand(null, null));
 
         assertThat(again.id()).isEqualTo(first.id());
         assertThat(first.status()).isEqualTo(OrderStatus.PENDING);
@@ -52,9 +52,9 @@ class CheckoutFlowIT extends AbstractMySqlContainerTest {
         String user = id("user");
         cart.add(user, sellable("500000"));
         String key = id("key");
-        orders.checkout(user, key, new CheckoutCommand(null));
+        orders.checkout(user, key, new CheckoutCommand(null, null));
 
-        assertThatThrownBy(() -> orders.checkout(user, key, new CheckoutCommand("OTHER")))
+        assertThatThrownBy(() -> orders.checkout(user, key, new CheckoutCommand("OTHER", null)))
                 .isInstanceOf(BadRequestException.class);
     }
 
@@ -67,7 +67,7 @@ class CheckoutFlowIT extends AbstractMySqlContainerTest {
         vouchers.create(new CreateVoucherCommand(code, DiscountType.PERCENT, new BigDecimal("25"), new BigDecimal("500000"), BigDecimal.ZERO, 0,
                 100, 1, false, now.minusDays(1), now.plusDays(30), Set.of()));
 
-        var order = orders.checkout(user, id("key"), new CheckoutCommand(code));
+        var order = orders.checkout(user, id("key"), new CheckoutCommand(code, null));
 
         assertThat(order.discountAmount()).isEqualByComparingTo("100000");
         assertThat(order.totalAmount()).isEqualByComparingTo("300000");
@@ -76,7 +76,7 @@ class CheckoutFlowIT extends AbstractMySqlContainerTest {
 
     @Test
     void emptyCartCannotCheckOut() {
-        assertThatThrownBy(() -> orders.checkout(id("user"), id("key"), new CheckoutCommand(null)))
+        assertThatThrownBy(() -> orders.checkout(id("user"), id("key"), new CheckoutCommand(null, null)))
                 .isInstanceOf(BadRequestException.class);
     }
 
@@ -84,7 +84,7 @@ class CheckoutFlowIT extends AbstractMySqlContainerTest {
     void pendingOrderCanBeCancelledOnlyByItsOwner() {
         String user = id("user");
         cart.add(user, sellable("100000"));
-        var order = orders.checkout(user, id("key"), new CheckoutCommand(null));
+        var order = orders.checkout(user, id("key"), new CheckoutCommand(null, null));
 
         assertThatThrownBy(() -> orders.findById(id("other"), order.id())).isInstanceOf(NotFoundException.class);
         assertThatThrownBy(() -> orders.cancel(id("other"), order.id())).isInstanceOf(NotFoundException.class);

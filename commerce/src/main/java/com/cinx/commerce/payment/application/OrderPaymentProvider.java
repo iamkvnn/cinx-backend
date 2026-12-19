@@ -26,9 +26,19 @@ public interface OrderPaymentProvider {
      * @param expiresAt when the link stops working, in business time
      * @param customerIp the payer's address, which VNPay asks for
      * @param client the app paying, which picks the return URL
+     * @param customerRef the payer's customer at the gateway when it keeps one (Stripe), else null
      */
     record PaymentRequest(String reference, String orderId, BigDecimal amount, LocalDateTime expiresAt, String customerIp,
-                          PaymentClient client) {
+                          PaymentClient client, String customerRef) {
+        public PaymentRequest(String reference, String orderId, BigDecimal amount, LocalDateTime expiresAt, String customerIp,
+                              PaymentClient client) {
+            this(reference, orderId, amount, expiresAt, customerIp, client, null);
+        }
+
+        public PaymentRequest withCustomer(String ref) {
+            return new PaymentRequest(reference, orderId, amount, expiresAt, customerIp, client, ref);
+        }
+
         /** A web payment. */
         public PaymentRequest(String reference, String orderId, BigDecimal amount, LocalDateTime expiresAt, String customerIp) {
             this(reference, orderId, amount, expiresAt, customerIp, PaymentClient.WEB);
