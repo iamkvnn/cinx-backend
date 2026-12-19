@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { InvalidRequest, parseRequest, Unreportable } from "../src/request.ts";
+import { InvalidRequest, parseRequest, Unreportable, withLines } from "../src/request.ts";
 import { baseRequest, contractValidators, requestBody, scene } from "./fixtures.ts";
 
 const validators = contractValidators();
@@ -51,4 +51,10 @@ test("a scene without lines is read as having none, so the video composition can
   const { lines: _omitted, ...bare } = scene();
   const parsed = parseRequest(requestBody({ scenes: [bare as never] }));
   assert.deepEqual(parsed.scenes[0].lines, []);
+});
+
+test("a scene without lines is handed to the video composition with an empty list", () => {
+  const { lines: _omitted, ...bare } = scene();
+  assert.deepEqual(withLines(bare as never).lines, []);
+  assert.deepEqual(withLines(scene()).lines, scene().lines);
 });

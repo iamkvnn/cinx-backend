@@ -2,6 +2,7 @@ import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { BuildDeps } from "../build.js";
 import { failed, invalidRequest, short } from "../outcome.js";
+import { withLines } from "../request.js";
 import { toWebVtt } from "../subtitles/vtt.js";
 import { prepareStyleAssets } from "../style/assets.js";
 import { VoiceError } from "../tts/index.js";
@@ -106,7 +107,7 @@ export async function runVideoBuild(request: LessonBuildRequested, deps: BuildDe
           lessonTitle: request.lessonTitle,
           language,
           ...(page ? { style: page.style } : {}),
-          scenes: scenes.map((s, i) => ({ ...s, durationInFrames: timeline.scenes[i].durationInFrames, sentenceFrames: timeline.scenes[i].sentenceFrames })),
+          scenes: scenes.map((s, i) => ({ ...withLines(s), durationInFrames: timeline.scenes[i].durationInFrames, sentenceFrames: timeline.scenes[i].sentenceFrames })),
           audio: scenes.filter((s) => files.has(s.id)).map((s) => ({ sceneId: s.id, src: video.audioHost.urlFor(buildId, s.id) })),
         },
         totalFrames: timeline.totalFrames,
