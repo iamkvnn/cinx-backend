@@ -115,10 +115,14 @@ public class IdentityService implements IIdentityService {
         return persistChange(account, "ROLE_REVOKED", AuthorizationRole.INSTRUCTOR);
     }
 
+    /** Who is told when an instructor applies: notification looks the reviewers up by this permission. */
+    private static final String INSTRUCTOR_REVIEW_PERMISSION = "user.instructor.review.any";
+
     @Override
     @Transactional(readOnly = true)
     public List<String> findUserIdsByPermission(String permission) {
-        if (!permission.startsWith("learning.") && !permission.startsWith("notification.")) {
+        if (!permission.startsWith("learning.") && !permission.startsWith("notification.")
+                && !permission.equals(INSTRUCTOR_REVIEW_PERMISSION)) {
             throw new IllegalArgumentException("Permission is not allowlisted for recipient lookup");
         }
         Set<String> userIds = new LinkedHashSet<>();

@@ -20,6 +20,9 @@ from app.sessions.entities import AgentSession, AgentTurn, AgentTurnEvent
 from app.sessions.runner import TurnRunner
 
 
+# an event stream is never cached or held back by a proxy: each step reaches the page as it happens
+SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+
 router = APIRouter(prefix="/api/v1/assistant", tags=["assistant"])
 chat_service = ChatService(SessionLocal)
 turn_runner = TurnRunner(SessionLocal, chat_service)
@@ -47,9 +50,9 @@ async def chat(
     prepared = await chat_service.prepare(db, user, request, idempotency_key.strip())
     if prepared.replay is not None:
         return StreamingResponse(sse(chat_service.stream(user, prepared)), media_type="text/event-stream",
-                                 headers={"Idempotent-Replayed": "true"})
+                                 headers={**SSE_HEADERS, "Idempotent-Replayed": "true"})
     turn_runner.start(user, prepared)
-    return StreamingResponse(sse(turn_runner.tail(prepared.turn_id)), media_type="text/event-stream")
+    return StreamingResponse(sse(turn_runner.tail(prepared.turn_id)), media_type="text/event-stream", headers=SSE_HEADERS)
 
 
 @router.get("/turns/{turn_id}/events", response_class=StreamingResponse)
@@ -61,7 +64,7 @@ async def turn_events(
 ):
     """The turn's events after `after` (its last seen `id`), then live ones until it ends."""
     await _owned_turn(db, turn_id, user)
-    return StreamingResponse(sse(turn_runner.tail(turn_id, after)), media_type="text/event-stream")
+    return StreamingResponse(sse(turn_runner.tail(turn_id, after)), media_type="text/event-stream", headers=SSE_HEADERS)
 
 
 @router.get("/turns/{turn_id}")
