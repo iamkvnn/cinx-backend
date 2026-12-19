@@ -69,8 +69,8 @@ class AdminDashboardServiceTest {
         assertThat(d.enrollmentsByTime()).extracting("enrollmentCount").containsExactly(1L, 2L, 0L);
         assertThat(d.topCoursesByRevenue()).extracting("courseId").containsExactly("c2", "c1");
         assertThat(d.topCoursesByRevenue().get(1).title()).isEqualTo("One");
-        assertThat(d.topCoursesByEnrollments()).extracting("courseId").containsExactly("c1", "c2");
-        assertThat(d.topCoursesByEnrollments().get(0).enrollmentCount()).isEqualTo(2);
+        assertThat(d.topCoursesByEnrollment()).extracting("courseId").containsExactly("c1", "c2");
+        assertThat(d.topCoursesByEnrollment().get(0).enrollmentCount()).isEqualTo(2);
     }
 
     @Test

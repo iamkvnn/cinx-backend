@@ -50,6 +50,6 @@ public class ReportingController {
                 d.revenueByTime().stream().map(p -> new AdminDashboardResponse.RevenuePoint(p.label(), p.grossRevenue(), p.platformFee())).toList(),
                 d.enrollmentsByTime().stream().map(p -> new AdminDashboardResponse.EnrollmentPoint(p.label(), p.enrollmentCount())).toList(),
                 d.topCoursesByRevenue().stream().map(c -> new AdminDashboardResponse.TopCourse(c.courseId(), c.title(), c.revenue(), c.enrollmentCount())).toList(),
-                d.topCoursesByEnrollments().stream().map(c -> new AdminDashboardResponse.TopCourse(c.courseId(), c.title(), c.revenue(), c.enrollmentCount())).toList()));
+                d.topCoursesByEnrollment().stream().map(c -> new AdminDashboardResponse.TopCourse(c.courseId(), c.title(), c.revenue(), c.enrollmentCount())).toList()));
     }
 }

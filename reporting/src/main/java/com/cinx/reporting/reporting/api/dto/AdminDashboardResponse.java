@@ -13,7 +13,7 @@ public record AdminDashboardResponse(
         List<RevenuePoint> platformRevenueByTime,
         List<EnrollmentPoint> enrollmentsByTime,
         List<TopCourse> topCoursesByRevenue,
-        List<TopCourse> topCoursesByEnrollments) {
+        List<TopCourse> topCoursesByEnrollment) {
 
     public record RevenuePoint(String timeLabel, BigDecimal grossRevenue, BigDecimal netRevenue) {
     }

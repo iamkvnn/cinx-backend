@@ -14,7 +14,7 @@ public record AdminDashboard(
         List<RevenuePoint> revenueByTime,
         List<EnrollmentPoint> enrollmentsByTime,
         List<CourseRank> topCoursesByRevenue,
-        List<CourseRank> topCoursesByEnrollments) {
+        List<CourseRank> topCoursesByEnrollment) {
 
     public record RevenuePoint(String label, BigDecimal grossRevenue, BigDecimal platformFee) {
     }
