@@ -182,7 +182,7 @@ class AiLessonBuildServiceTest {
         assertThat(view.status()).isEqualTo("QUEUED");
         // the files do not exist yet, so no link is shown
         assertThat(view.files().videoUrl()).isNull();
-        verify(lessonService).ensureLessonInstructor("author-1", "c1", "lesson-1", LessonType.VIDEO);
+        verify(lessonService).ensureLessonInstructor("author-1", "c1", "lesson-1", null);
         verify(lessons).findByCourseAndStableId("c1", "lesson-1");
 
         ArgumentCaptor<LessonBuildRequestedEvent> event = ArgumentCaptor.forClass(LessonBuildRequestedEvent.class);
@@ -322,7 +322,7 @@ class AiLessonBuildServiceTest {
         AiLessonBuildView view = service.start("author-1", "c1", "lesson-1", new StartAiLessonBuildCommand(AiBuildKind.READING_PDF, "draft-1", "ignored"));
 
         assertThat(view.heldMinutes()).isZero();
-        verify(lessonService).ensureLessonInstructor("author-1", "c1", "lesson-1", LessonType.ARTICLE);
+        verify(lessonService).ensureLessonInstructor("author-1", "c1", "lesson-1", null);
         verifyNoInteractions(ledger, features);
         ArgumentCaptor<LessonBuildRequestedEvent> event = ArgumentCaptor.forClass(LessonBuildRequestedEvent.class);
         verify(events).publishLessonBuildRequested(event.capture());
@@ -468,9 +468,18 @@ class AiLessonBuildServiceTest {
     }
 
     @Test
+    void aReadingPdfOnAVideoLessonIsABadRequestNotANotFound() {
+        lesson(LessonType.VIDEO);
+
+        assertThatThrownBy(() -> service.start("author-1", "c1", "lesson-1", new StartAiLessonBuildCommand(AiBuildKind.READING_PDF, "draft-1", null)))
+                .isInstanceOfSatisfying(BadRequestException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.LESSON_TYPE_INVALID));
+        verifyNoInteractions(events, ledger);
+    }
+
+    @Test
     void someoneWhoCannotEditTheCourseStartsNothing() {
         doThrow(new ForbiddenException(ErrorCode.NOT_RESOURCE_OWNER, "no")).when(lessonService)
-                .ensureLessonInstructor("intruder", "c1", "lesson-1", LessonType.VIDEO);
+                .ensureLessonInstructor("intruder", "c1", "lesson-1", null);
 
         assertThatThrownBy(() -> service.start("intruder", "c1", "lesson-1", new StartAiLessonBuildCommand(AiBuildKind.VIDEO, "draft-1", null)))
                 .isInstanceOf(ForbiddenException.class);

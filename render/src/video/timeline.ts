@@ -1,4 +1,5 @@
 import type { Cue } from "../subtitles/vtt.js";
+import type { LessonScene } from "../types.js";
 
 export const FPS = 30;
 /** Silence after a scene's last word, so the next scene does not start on top of it. */
@@ -62,3 +63,6 @@ export function buildTimeline(scenes: SceneSpeech[]): Timeline {
   }
   return { scenes: timings, cues, totalFrames: frames, durationSeconds: Math.round((frames / FPS) * 1000) / 1000 };
 }
+
+/** The video composition joins `lines`, which the contract allows to be absent. */
+export const withLines = (scene: LessonScene): LessonScene => ({ ...scene, lines: scene.lines ?? [] });

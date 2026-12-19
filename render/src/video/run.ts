@@ -8,7 +8,7 @@ import { VoiceError } from "../tts/index.js";
 import { splitSentences } from "../tts/sentences.js";
 import { concatWav, makeWav, parseWav, wavSeconds, type Wav } from "../tts/wav.js";
 import type { BuildResult, LessonBuildProgress, LessonBuildRequested } from "../types.js";
-import { buildTimeline, FPS, SENTENCE_GAP_SECONDS, type SceneSpeech } from "./timeline.js";
+import { buildTimeline, FPS, SENTENCE_GAP_SECONDS, type SceneSpeech, withLines } from "./timeline.js";
 
 const MP4 = "video/mp4";
 const VTT = "text/vtt";
@@ -106,7 +106,7 @@ export async function runVideoBuild(request: LessonBuildRequested, deps: BuildDe
           lessonTitle: request.lessonTitle,
           language,
           ...(page ? { style: page.style } : {}),
-          scenes: scenes.map((s, i) => ({ ...s, durationInFrames: timeline.scenes[i].durationInFrames, sentenceFrames: timeline.scenes[i].sentenceFrames })),
+          scenes: scenes.map((s, i) => ({ ...withLines(s), durationInFrames: timeline.scenes[i].durationInFrames, sentenceFrames: timeline.scenes[i].sentenceFrames })),
           audio: scenes.filter((s) => files.has(s.id)).map((s) => ({ sceneId: s.id, src: video.audioHost.urlFor(buildId, s.id) })),
         },
         totalFrames: timeline.totalFrames,

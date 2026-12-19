@@ -59,6 +59,9 @@ class AssignmentLessonRepositoryAdapter implements AssignmentLessonRepository {
             return mapper.toDomain(jpa.save(mapper.toEntity(entity)));
         }
         mapper.update(stored, entity);
+        if (entity.getAttachments() == null) {
+            return mapper.toDomain(jpa.save(stored));
+        }
         ChildSync.sync(stored.getAttachments(), entity.getAttachments(), AssignmentAttachmentJpaEntity::getId, AssignmentAttachment::getId, child -> {
             AssignmentAttachmentJpaEntity row = assignmentAttachmentMapper.toEntity(child);
             row.setAssignmentLesson(stored);
