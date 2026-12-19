@@ -1,5 +1,6 @@
 package com.cinx.learning.reminder.application;
 
+import com.cinx.common.utils.BusinessTime;
 import lombok.RequiredArgsConstructor;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -10,7 +11,7 @@ import org.springframework.stereotype.Component;
 public class StudyReminderJob {
     private final StudyReminderService reminders;
 
-    @Scheduled(cron = "0 0 8-20 * * *", zone = "Asia/Ho_Chi_Minh")
+    @Scheduled(cron = "0 0 8-20 * * *", zone = BusinessTime.ZONE_ID)
     public void run() {
         reminders.runHour();
     }

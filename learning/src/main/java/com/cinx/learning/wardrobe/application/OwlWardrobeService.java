@@ -3,6 +3,7 @@ package com.cinx.learning.wardrobe.application;
 import com.cinx.common.exception.BadRequestException;
 import com.cinx.common.exception.ErrorCode;
 import com.cinx.common.exception.NotFoundException;
+import com.cinx.common.utils.BusinessTime;
 import com.cinx.learning.engagement.application.IStreakService;
 import com.cinx.learning.wardrobe.application.command.EquipOwlSkinsCommand;
 import com.cinx.learning.wardrobe.application.command.UpdateOwlSkinCommand;
@@ -34,7 +35,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class OwlWardrobeService implements IOwlWardrobeService {
     /** Seasons follow the Vietnamese calendar day, as the daily quiz does. */
-    static final ZoneId SEASON_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    static final ZoneId SEASON_ZONE = BusinessTime.ZONE;
 
     private final OwlSkinRepository skinRepository;
     private final OwlWardrobeRepository wardrobeRepository;

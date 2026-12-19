@@ -1,5 +1,6 @@
 package com.cinx.reporting.analytics.application;
 
+import com.cinx.common.utils.BusinessTime;
 import lombok.RequiredArgsConstructor;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -10,7 +11,7 @@ import org.springframework.stereotype.Component;
 public class AnalyticsRetentionJob {
     private final AnalyticsRetentionService retention;
 
-    @Scheduled(cron = "0 0 2 * * *", zone = "Asia/Ho_Chi_Minh")
+    @Scheduled(cron = "0 0 2 * * *", zone = BusinessTime.ZONE_ID)
     public void run() {
         retention.run();
     }

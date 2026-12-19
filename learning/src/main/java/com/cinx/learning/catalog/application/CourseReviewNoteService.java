@@ -20,7 +20,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.HashSet;
 import java.util.List;
@@ -159,7 +158,7 @@ public class CourseReviewNoteService implements ICourseReviewNoteService {
                             note.getVideoSecond(),
                             note.getContent(),
                             note.getStatus(),
-                            note.getCreatedAt() == null ? null : note.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant(),
+                            note.getCreatedAt() == null ? null : note.getCreatedAt().atZone(ZoneOffset.UTC).toInstant(),
                             note.getSentAt() == null ? null : note.getSentAt().toInstant(ZoneOffset.UTC));
                 })
                 .toList();

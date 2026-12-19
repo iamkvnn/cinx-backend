@@ -1,5 +1,6 @@
 package com.cinx.notification.dispatch.application;
 
+import com.cinx.common.utils.BusinessTime;
 import static com.cinx.notification.dispatch.application.NotificationLinks.*;
 import static com.cinx.notification.dispatch.application.TemplateSupport.*;
 
@@ -13,7 +14,7 @@ import java.util.Map;
 
 /** Copy about campus events and thread replies; event times are told on the learners' clock. */
 final class CampusTemplates {
-    private static final ZoneId CAMPUS_TIME_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    private static final ZoneId CAMPUS_TIME_ZONE = BusinessTime.ZONE;
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm");
     private static final DateTimeFormatter DAY_MONTH = DateTimeFormatter.ofPattern("dd/MM");
 

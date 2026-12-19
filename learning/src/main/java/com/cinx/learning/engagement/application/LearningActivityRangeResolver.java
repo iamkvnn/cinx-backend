@@ -4,6 +4,7 @@ import com.cinx.learning.engagement.domain.LearningActivityGroupBy;
 
 import com.cinx.common.exception.BadRequestException;
 import com.cinx.common.exception.ErrorCode;
+import com.cinx.common.utils.BusinessTime;
 
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -52,7 +53,7 @@ public class LearningActivityRangeResolver {
     }
 
     private LearningActivityDateRange resolveLastDays(int days) {
-        LocalDate endDate = LocalDate.now();
+        LocalDate endDate = BusinessTime.today();
         LocalDate startDate = endDate.minusDays(days - 1L);
         return dailyRange(startDate, endDate);
     }
@@ -104,7 +105,7 @@ public class LearningActivityRangeResolver {
     }
 
     private void validateDailyLookback(LocalDate startDate) {
-        LocalDate earliestDate = LocalDate.now().minusMonths(MAX_MONTH_BUCKETS);
+        LocalDate earliestDate = BusinessTime.today().minusMonths(MAX_MONTH_BUCKETS);
         if (startDate.isBefore(earliestDate)) {
             throw new BadRequestException(ErrorCode.STATISTICS_RANGE_TOO_LARGE, "Statistics cannot look back more than 12 months");
         }

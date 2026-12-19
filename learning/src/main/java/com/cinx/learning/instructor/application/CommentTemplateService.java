@@ -11,7 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
 
 /** An instructor's own saved comments; nobody else reads or deletes them. */
@@ -54,6 +54,6 @@ public class CommentTemplateService implements ICommentTemplateService {
 
     private static CommentTemplateDtos.Response toResponse(InstructorCommentTemplate t) {
         return new CommentTemplateDtos.Response(t.getId(), t.getKind(), t.getContent(),
-                t.getCreatedAt() == null ? null : t.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant());
+                t.getCreatedAt() == null ? null : t.getCreatedAt().atZone(ZoneOffset.UTC).toInstant());
     }
 }

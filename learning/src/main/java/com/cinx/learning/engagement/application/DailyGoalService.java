@@ -4,6 +4,7 @@ import com.cinx.learning.progress.application.ProgressLookup;
 
 import com.cinx.common.exception.BadRequestException;
 import com.cinx.common.exception.ErrorCode;
+import com.cinx.common.utils.BusinessTime;
 import com.cinx.learning.shared.domain.DailyGoalType;
 import com.cinx.learning.engagement.application.command.SetDailyGoalCommand;
 import com.cinx.learning.progress.application.query.LearningItemProgressInfo;
@@ -16,6 +17,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -28,6 +30,7 @@ public class DailyGoalService implements IDailyGoalService {
     private final UserDailyGoalRepository dailyGoalRepository;
     private final UserExperienceService userExperienceService;
     private final DailyGoalMapper dailyGoalMapper;
+    private final Clock clock;
 
     @Override
     @Transactional(readOnly = true)
@@ -38,7 +41,7 @@ public class DailyGoalService implements IDailyGoalService {
     @Override
     public DailyGoalView setDailyGoal(String userId, SetDailyGoalCommand request) {
         DailyGoalType goalType = request.goalType();
-        LocalDate goalDate = request.goalDate() != null ? request.goalDate() : LocalDate.now();
+        LocalDate goalDate = request.goalDate() != null ? request.goalDate() : BusinessTime.today(clock);
         String goalKey = buildGoalKey(goalType, request.targetItemId());
         Integer targetValue = resolveTargetValue(goalType, request.targetValue());
 
@@ -88,7 +91,7 @@ public class DailyGoalService implements IDailyGoalService {
             throw new BadRequestException(ErrorCode.BAD_REQUEST, "Use recordLessonCompleted for specific lesson goals");
         }
 
-        LocalDate today = LocalDate.now();
+        LocalDate today = BusinessTime.today(clock);
         dailyGoalRepository.findByUserIdAndGoalDateAndGoalKey(userId, today, buildGoalKey(goalType, null))
                 .ifPresent(goal -> incrementGoal(goal, amount));
 
@@ -99,7 +102,7 @@ public class DailyGoalService implements IDailyGoalService {
 
     @Override
     public void recordLessonCompleted(String userId, String itemId) {
-        LocalDate today = LocalDate.now();
+        LocalDate today = BusinessTime.today(clock);
         dailyGoalRepository
                 .findByUserIdAndGoalDateAndGoalTypeAndTargetItemId(
                         userId,
@@ -111,7 +114,7 @@ public class DailyGoalService implements IDailyGoalService {
 
     @Override
     public void deleteDailyGoal(String userId, LocalDate date, DailyGoalType goalType, String targetItemId) {
-        LocalDate goalDate = date != null ? date : LocalDate.now();
+        LocalDate goalDate = date != null ? date : BusinessTime.today(clock);
         dailyGoalRepository.findByUserIdAndGoalDateAndGoalKey(userId, goalDate, buildGoalKey(goalType, targetItemId))
                 .ifPresent(dailyGoalRepository::delete);
     }

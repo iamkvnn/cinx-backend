@@ -2,6 +2,7 @@ package com.cinx.learning.engagement.application;
 
 import com.cinx.common.exception.BadRequestException;
 import com.cinx.common.exception.ErrorCode;
+import com.cinx.common.utils.BusinessTime;
 import com.cinx.learning.engagement.application.query.UserStreakView;
 import com.cinx.learning.engagement.application.mapper.UserStreakMapper;
 import com.cinx.learning.engagement.domain.UserStreak;
@@ -21,7 +22,7 @@ import java.util.Optional;
 @Transactional
 public class StreakService implements IStreakService {
     /** A study day is a Vietnam day, as for reviews and the study plan; the JVM runs in UTC. */
-    static final ZoneId STREAK_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    static final ZoneId STREAK_ZONE = BusinessTime.ZONE;
     /** The milestones the web app celebrates over the whole window. */
     static final List<Integer> MILESTONES = List.of(7, 30, 100);
     /** A shorter streak had barely lit; losing it is not announced. */

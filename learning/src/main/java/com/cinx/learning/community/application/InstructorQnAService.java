@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -137,6 +137,6 @@ public class InstructorQnAService implements IInstructorQnAService {
     }
 
     private static Instant toInstant(LocalDateTime value) {
-        return value == null ? null : value.atZone(ZoneId.systemDefault()).toInstant();
+        return value == null ? null : value.atZone(ZoneOffset.UTC).toInstant();
     }
 }

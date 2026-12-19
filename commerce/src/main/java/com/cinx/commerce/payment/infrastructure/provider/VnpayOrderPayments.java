@@ -4,6 +4,7 @@ import com.cinx.commerce.payment.application.OrderPaymentProvider;
 import com.cinx.commerce.payment.application.ProviderPayment;
 
 import com.cinx.commerce.payment.domain.PaymentProviderName;
+import com.cinx.common.utils.BusinessTime;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -26,7 +27,7 @@ import java.util.stream.Collectors;
  */
 @Component
 public class VnpayOrderPayments implements OrderPaymentProvider {
-    private static final ZoneId VIETNAM = ZoneId.of("Asia/Ho_Chi_Minh");
+    private static final ZoneId VIETNAM = BusinessTime.ZONE;
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
     private static final String HMAC = "HmacSHA512";
 
