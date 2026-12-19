@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field, AliasChoices
+from pydantic import BaseModel, Field, AliasChoices, field_validator
 from typing import Optional, List
 from datetime import datetime
 
@@ -62,6 +62,12 @@ class CoursePayload(BaseModel):
     sections: Optional[List[SectionPayload]] = None
     createdAt: Optional[datetime] = None
     updatedAt: Optional[datetime] = None
+
+    @field_validator("enrollmentCount", "isInSubscription", "hasCertificate", mode="before")
+    @classmethod
+    def null_means_default(cls, value, info):
+        """The producer sends null for a flag the course never set (a course without an access policy): read it as the default."""
+        return cls.model_fields[info.field_name].default if value is None else value
 
 
 class CourseEvent(BaseModel):
