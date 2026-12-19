@@ -19,5 +19,9 @@ public class OrderProjection {
     private BigDecimal discounted;
     private String status;
     private LocalDateTime orderDate;
+    private LocalDateTime placedAt;
+    private LocalDateTime paidAt;
+    @Column(precision = 19, scale = 2)
+    private BigDecimal platformFee;
     private LocalDateTime updatedAt;
 }

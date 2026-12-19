@@ -73,7 +73,8 @@ class PayableOrderServiceTest {
         verify(events).publish(eq("CommerceOrderPaid"), eq("o1"), payload.capture());
         assertThat(payload.getValue()).containsEntry("orderId", "o1").containsEntry("userId", "user-1");
         assertThat(payload.getValue().get("totalAmount")).isEqualTo(new BigDecimal("100.00"));
-        Map<String, Object> expectedLine = Map.of("courseId", "c1", "title", "Title", "price", new BigDecimal("100.00"));
+        Map<String, Object> expectedLine = Map.of("courseId", "c1", "title", "Title", "price", new BigDecimal("100.00"),
+                "allocatedAmount", new BigDecimal("100.00"), "platformFeePercent", BigDecimal.ZERO);
         assertThat((List<Object>) payload.getValue().get("items")).containsExactly(expectedLine);
     }
 

@@ -43,6 +43,7 @@ public class CommerceEventPublisher implements DomainEvents {
     private String defaultRoutingKey(String eventType) {
         return switch (eventType) {
             case "CommerceOrderPaid" -> "commerce.order.paid";
+            case "CommerceOrderStatusChanged" -> "commerce.order.status-changed";
             case "CommerceWishlistAdded" -> "commerce.wishlist.added";
             case "CommerceWishlistRemoved" -> "commerce.wishlist.removed";
             default -> "commerce.event";
@@ -51,7 +52,7 @@ public class CommerceEventPublisher implements DomainEvents {
 
     private String aggregateType(String eventType) {
         return switch (eventType) {
-            case "CommerceOrderPaid" -> "CommerceOrder";
+            case "CommerceOrderPaid", "CommerceOrderStatusChanged" -> "CommerceOrder";
             case "CommerceWishlistAdded", "CommerceWishlistRemoved" -> "WishlistItem";
             case "commerce.subscription.entitlements.changed" -> "SubjectEntitlement";
             default -> "Commerce";

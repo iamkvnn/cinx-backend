@@ -8,7 +8,7 @@ import org.springframework.stereotype.Component;
 import java.util.Map;
 
 /**
- * Records the CommerceOrderPaid event, built the same way wherever an order becomes PAID (a provider callback, or
+ * Records the order events (CommerceOrderPaid, CommerceOrderStatusChanged). The paid one is built the same way wherever an order becomes PAID (a provider callback, or
  * checkout of a 0đ order). Call it in the transaction that marks the order paid.
  */
 @Component
@@ -21,6 +21,16 @@ class OrderPaidPublisher {
                 "orderId", order.getId(), "userId", order.getUserId(), "totalAmount", order.getTotalAmount(),
                 "originalAmount", order.getOriginalAmount(), "discountAmount", order.getDiscountAmount(),
                 "items", order.getItems().stream().map(item -> Map.of(
-                        "courseId", item.getCourseId(), "title", item.getTitleSnapshot(), "price", item.getPriceSnapshot())).toList()));
+                        "courseId", item.getCourseId(), "title", item.getTitleSnapshot(), "price", item.getPriceSnapshot(),
+                        "allocatedAmount", item.getAllocatedAmount() == null ? item.getPriceSnapshot() : item.getAllocatedAmount(),
+                        "platformFeePercent", item.getPlatformFeePercent() == null ? java.math.BigDecimal.ZERO : item.getPlatformFeePercent())).toList()));
+    }
+
+    /** An order that waits for payment, or was cancelled; reporting counts them against the paid ones. */
+    void statusChanged(CommerceOrder order) {
+        events.publish("CommerceOrderStatusChanged", order.getId(), Map.of(
+                "orderId", order.getId(), "userId", order.getUserId(),
+                "totalAmount", order.getTotalAmount() == null ? java.math.BigDecimal.ZERO : order.getTotalAmount(),
+                "status", order.getStatus().name()));
     }
 }

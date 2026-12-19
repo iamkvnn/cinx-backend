@@ -108,6 +108,7 @@ public class OrderService implements IOrderService {
         orderRepository.save(order);
         if (applied != null) vouchers.consume(applied, userId, order.getId(), now);
         if (free) paidEvents.publish(order);
+        else paidEvents.statusChanged(order);
         if (selected.isEmpty()) cart.clear(userId);
         else cart.remove(userId, cartCourseIds);
         return OrderView.of(order);
@@ -123,6 +124,7 @@ public class OrderService implements IOrderService {
             throw new BadRequestException("Only a pending order can be cancelled");
         // the voucher redemption stays: voucher use is consumed at order creation and never silently restored
         order.cancel(LocalDateTime.now(clock));
+        paidEvents.statusChanged(order);
         return OrderView.of(orderRepository.save(order));
     }
 
