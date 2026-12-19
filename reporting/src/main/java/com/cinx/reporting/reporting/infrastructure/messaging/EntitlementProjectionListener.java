@@ -1,5 +1,6 @@
 package com.cinx.reporting.reporting.infrastructure.messaging;
 
+import com.cinx.common.messaging.FeatureQuota;
 import com.cinx.reporting.reporting.infrastructure.persistence.EntitlementFeatureProjection;
 import com.cinx.reporting.reporting.infrastructure.persistence.EntitlementProjection;
 import com.cinx.reporting.shared.infrastructure.messaging.InboxMessage;
@@ -54,7 +55,7 @@ public class EntitlementProjectionListener {
                             .userId(userId)
                             .featureKey(feature.path("featureKey").asText(feature.path("key").asText()))
                             .enabled(feature.path("enabled").asBoolean(true))
-                            .quotaLimit(quotaLimitOf(feature))
+                            .quotaLimit(FeatureQuota.limitOf(feature))
                             .entitlementVersion(version)
                             .build());
                 }
@@ -63,12 +64,5 @@ public class EntitlementProjectionListener {
         } catch (DataIntegrityViolationException duplicate) {
             // Redelivery is a successful no-op; the broker can acknowledge it.
         }
-    }
-
-    /** Null when the feature has no numeric limit; a ternary of long and null would unbox the null and throw. */
-    private static Long quotaLimitOf(JsonNode feature) {
-        if (feature.hasNonNull("quotaLimit")) return feature.get("quotaLimit").asLong();
-        if (feature.hasNonNull("limit")) return feature.get("limit").asLong();
-        return null;
     }
 }
