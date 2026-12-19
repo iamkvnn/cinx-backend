@@ -10,14 +10,17 @@ import com.cinx.learning.engagement.domain.UserDailyGoalRepository;
 import com.cinx.learning.progress.application.ProgressLookup;
 import com.cinx.learning.progress.application.query.LearningItemProgressInfo;
 import com.cinx.learning.shared.domain.DailyGoalType;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -28,6 +31,9 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class DailyGoalServiceTest {
+    /** 03:30 on 19 May in Vietnam, while UTC is still the evening of the 18th. */
+    static final Clock NIGHT = Clock.fixed(Instant.parse("2026-05-18T20:30:00Z"), ZoneOffset.UTC);
+    static final LocalDate TODAY_IN_VIETNAM = LocalDate.of(2026, 5, 19);
 
     @Mock
     private UserDailyGoalRepository dailyGoalRepository;
@@ -41,8 +47,12 @@ class DailyGoalServiceTest {
     @Spy
     private DailyGoalMapper dailyGoalMapper = new DailyGoalMapperImpl();
 
-    @InjectMocks
     private DailyGoalService dailyGoalService;
+
+    @BeforeEach
+    void setUp() {
+        dailyGoalService = new DailyGoalService(progressLookup, dailyGoalRepository, userExperienceService, dailyGoalMapper, NIGHT);
+    }
 
     @Test
     void setDailyGoalCreatesGenericGoalByType() {
@@ -111,12 +121,12 @@ class DailyGoalServiceTest {
                 .userId("user-1")
                 .goalType(DailyGoalType.XP)
                 .goalKey("XP")
-                .goalDate(LocalDate.now())
+                .goalDate(TODAY_IN_VIETNAM)
                 .targetValue(100)
                 .currentValue(50)
                 .isCompleted(false)
                 .build();
-        when(dailyGoalRepository.findByUserIdAndGoalDateAndGoalKey("user-1", LocalDate.now(), "XP"))
+        when(dailyGoalRepository.findByUserIdAndGoalDateAndGoalKey("user-1", TODAY_IN_VIETNAM, "XP"))
                 .thenReturn(Optional.of(goal));
 
         dailyGoalService.recordProgress("user-1", DailyGoalType.XP, 50);
@@ -133,7 +143,7 @@ class DailyGoalServiceTest {
                 .userId("user-1")
                 .goalType(DailyGoalType.SPECIFIC_LESSON_COMPLETED)
                 .goalKey("SPECIFIC_LESSON_COMPLETED:lesson-1")
-                .goalDate(LocalDate.now())
+                .goalDate(TODAY_IN_VIETNAM)
                 .targetItemId("lesson-1")
                 .targetValue(1)
                 .currentValue(0)
@@ -141,7 +151,7 @@ class DailyGoalServiceTest {
                 .build();
         when(dailyGoalRepository.findByUserIdAndGoalDateAndGoalTypeAndTargetItemId(
                 "user-1",
-                LocalDate.now(),
+                TODAY_IN_VIETNAM,
                 DailyGoalType.SPECIFIC_LESSON_COMPLETED,
                 "lesson-1"))
                 .thenReturn(Optional.of(goal));
@@ -151,5 +161,28 @@ class DailyGoalServiceTest {
         assertThat(goal.getCurrentValue()).isEqualTo(1);
         assertThat(goal.getIsCompleted()).isTrue();
         verify(dailyGoalRepository).save(goal);
+    }
+
+    @Test
+    void aGoalWithoutADateIsSetForTheVietnamDay() {
+        when(dailyGoalRepository.findByUserIdAndGoalDateAndGoalKey("user-1", TODAY_IN_VIETNAM, "XP"))
+                .thenReturn(Optional.empty());
+        when(dailyGoalRepository.save(any(UserDailyGoal.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        DailyGoalView goal = dailyGoalService.setDailyGoal("user-1", new SetDailyGoalCommand(DailyGoalType.XP, 100, null, null));
+
+        assertThat(goal.goalDate()).isEqualTo(TODAY_IN_VIETNAM);
+    }
+
+    @Test
+    void deletingWithoutADateTargetsTheVietnamDay() {
+        UserDailyGoal goal = UserDailyGoal.builder().userId("user-1").goalType(DailyGoalType.XP).goalKey("XP")
+                .goalDate(TODAY_IN_VIETNAM).targetValue(100).currentValue(0).isCompleted(false).build();
+        when(dailyGoalRepository.findByUserIdAndGoalDateAndGoalKey("user-1", TODAY_IN_VIETNAM, "XP"))
+                .thenReturn(Optional.of(goal));
+
+        dailyGoalService.deleteDailyGoal("user-1", null, DailyGoalType.XP, null);
+
+        verify(dailyGoalRepository).delete(goal);
     }
 }

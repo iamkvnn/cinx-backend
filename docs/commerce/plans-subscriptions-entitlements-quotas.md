@@ -48,18 +48,20 @@ The following product and architecture decisions are now the v1 baseline:
    beneficiaries remain out of v1.
 3. Plans are grouped into product lines and customer segments. The initial
    lines are `LEARNING`/`LEARNER` and `CREATOR`/`INSTRUCTOR`.
-4. Every v1 plan uses the single `BASE` subscription slot, so a user has at most
-   one current base plan. An instructor may buy a learner plan or switch to an
-   instructor plan, but cannot hold both base plans concurrently in v1.
+4. A product line names its subscription slot: `LEARNING` uses `BASE`, `CREATOR`
+   uses `CREATOR`. A subject has at most one current plan per slot, so an
+   instructor may hold a learner plan and an instructor plan at once, bought,
+   changed and cancelled independently on the subject's one provider customer.
 5. Every onboarded user receives the target of the data-managed
-   `DEFAULT_USER_BASE` binding (the illustrative target is `LEARNER_FREE`).
-   Becoming an instructor makes creator plans eligible; it does not
-   automatically buy or switch a plan.
-6. Instructor plans explicitly contain every learner feature they retain; they
-   do not inherit commercial grants from an authorization role or plan family.
-   The illustrative `INSTRUCTOR_FREE` is a selectable zero-price creator base
-   plan for a verified instructor, not an onboarding fallback; selecting it is
-   an explicit normal plan-change command with no provider Checkout call.
+   `DEFAULT_USER_BASE` binding in `BASE` (the illustrative target is
+   `LEARNER_FREE`). A verified instructor also receives the latest published
+   `INSTRUCTOR_FREE` in `CREATOR`; losing the instructor role ends the `CREATOR`
+   plan (a paid one is cancelled at the provider) and never touches `BASE`.
+6. Each feature key belongs to one product line, so merging the current plans is
+   a union. `assistant.credits` is the one key in both lines; its composition is
+   `SUM`, an explicit product decision because the financial exposure is the sum
+   of the two limits. Plans do not inherit commercial grants from an
+   authorization role or plan family.
 7. Subscription supports both selected course-catalog access and platform/AI
    features while permanent course purchase remains available.
 8. Paid plans support monthly and yearly recurring prices. Catalog, copy,
@@ -135,9 +137,9 @@ contracts/entitlements/cinx-features.yaml
 
 The registry defines each stable key, owner, value type, metering unit,
 allowed reset policy, composition rule and whether a value can be exposed
-publicly. Composition is defined now even though v1 enables one `BASE` slot:
-future add-ons or organization grants must not invent merge behavior at
-runtime.
+publicly. Composition is defined in the registry for the two enabled slots
+(`BASE`, `CREATOR`); future add-ons or organization grants must not invent merge
+behavior at runtime.
 
 Initial keys:
 

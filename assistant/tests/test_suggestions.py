@@ -13,6 +13,7 @@ from tests import support
 
 import app.suggestions.catalog  # noqa: F401  registers the real kinds
 from app.billing.entities import CreditCounter, CreditReservation
+from app.core.business_time import business_now
 from app.core.problem import ProblemDetailException
 from app.governance.service import GovernanceService
 from app.messaging.consumer import PermanentFailure, handle_suggestion
@@ -109,7 +110,7 @@ class SuggestionGateTest(unittest.IsolatedAsyncioTestCase):
         await self.grant(10)
         # all 10 spent on earlier days of this month, none today, so the daily share is not what stops it
         async with self.sessions() as db:
-            db.add(CreditCounter(user_id="owner-1", feature_key=QUOTA, period_key=f"CM:{support_now():%Y-%m}",
+            db.add(CreditCounter(user_id="owner-1", feature_key=QUOTA, period_key=f"CM:{business_now(support_now()):%Y-%m}",
                                  used=10, reserved=0))
             await db.commit()
         skipped = await self.suggest("ev-2", question="q2", asker="learner-2")

@@ -14,6 +14,7 @@ public final class FeatureRegistryValidator {
     private static final Set<String> OWNERS = Set.of("learning", "recommendation", "notification", "reporting", "assistant", "campus");
     private static final Set<String> UNITS = Set.of("REQUEST", "MINUTE", "CREDIT");
     private static final Set<String> RESET_POLICIES = Set.of("CALENDAR_DAY", "CALENDAR_MONTH", "SUBSCRIPTION_PERIOD");
+    private static final Set<String> COMPOSITIONS = Set.of("ANY_TRUE", "MAX", "SUM");
 
     private FeatureRegistryValidator() {
     }
@@ -42,6 +43,11 @@ public final class FeatureRegistryValidator {
                 require(UNITS.contains(definition.unit()), "unknown quota unit: " + definition.unit());
             }
             resets.forEach(reset -> require(RESET_POLICIES.contains(reset), "unknown reset policy: " + reset));
+            if (definition.composition() != null) {
+                require(COMPOSITIONS.contains(definition.composition()), "unknown composition: " + definition.composition());
+                require((definition.valueType() == FeatureDefinition.ValueType.BOOLEAN) == "ANY_TRUE".equals(definition.composition()),
+                        "composition does not fit the value type: " + definition.key());
+            }
             if (definition.saleable()) {
                 require(!bindings.isEmpty(), "saleable feature must bind an operation: " + definition.key());
             }

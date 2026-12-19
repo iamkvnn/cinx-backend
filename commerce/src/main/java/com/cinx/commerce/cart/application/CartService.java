@@ -80,6 +80,12 @@ public class CartService implements ICartService, CartContents {
         repository.deleteAllByUserId(userId);
     }
 
+    @Override
+    @Transactional
+    public void remove(String userId, java.util.Collection<String> courseIds) {
+        if (!courseIds.isEmpty()) repository.deleteByUserIdAndCourseIdIn(userId, courseIds);
+    }
+
     private CartItemView view(CartItem item, Optional<SellableCourseView> course, boolean owned) {
         return new CartItemView(item.getId(), item.getCourseId(),
                 course.map(SellableCourseView::title).orElse(null), course.map(SellableCourseView::price).orElse(null),

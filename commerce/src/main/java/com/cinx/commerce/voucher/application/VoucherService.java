@@ -1,6 +1,7 @@
 package com.cinx.commerce.voucher.application;
 
 import com.cinx.commerce.cart.application.CartContents;
+import com.cinx.commerce.cart.application.CartSelection;
 import com.cinx.commerce.catalog.application.SellableCourses;
 import com.cinx.commerce.catalog.application.query.SellableCourseView;
 import com.cinx.commerce.order.application.PurchaseHistory;
@@ -77,13 +78,13 @@ public class VoucherService implements IVoucherService, VoucherCheckout {
 
     @Override
     @Transactional(readOnly = true)
-    public VoucherPreview preview(String userId, String code) {
+    public VoucherPreview preview(String userId, String code, List<String> courseIds) {
         Voucher voucher = detailed(code);
         if (redemptions.countByVoucherIdAndUserId(voucher.getId(), userId) >= voucher.getPerUserLimit())
             throw new BadRequestException(ErrorCode.VOUCHER_INVALID, "Voucher per-user limit has been reached");
         if (voucher.isFirstPurchaseOnly() && (redemptions.existsFirstPurchaseClaim(userId) || purchases.hasPaidOrder(userId)))
             throw new BadRequestException(ErrorCode.VOUCHER_INVALID, "Voucher is only valid for a first purchase");
-        List<SellableCourseView> cartCourses = cartCourses(userId);
+        List<SellableCourseView> cartCourses = cartCourses(userId, courseIds);
         BigDecimal original = cartCourses.stream().map(SellableCourseView::price).reduce(BigDecimal.ZERO, BigDecimal::add);
         VoucherCalculation result = policy.calculate(voucher, cartCourses);
         return new VoucherPreview(voucher.getCode(), result.eligibleSubtotal(), result.discountAmount(),
@@ -152,9 +153,8 @@ public class VoucherService implements IVoucherService, VoucherCheckout {
         return repository.findByCode(normalize(code)).orElseThrow(() -> new NotFoundException("Voucher not found"));
     }
 
-    private List<SellableCourseView> cartCourses(String userId) {
-        List<String> courseIds = cart.courseIdsOf(userId);
-        if (courseIds.isEmpty()) throw new BadRequestException("Cart is empty");
+    private List<SellableCourseView> cartCourses(String userId, List<String> asked) {
+        List<String> courseIds = CartSelection.within(cart.courseIdsOf(userId), asked);
         Map<String, SellableCourseView> found = courses.findAllByIds(courseIds);
         List<SellableCourseView> cartCourses = courseIds.stream().map(found::get)
                 .filter(course -> course != null && course.sellable())

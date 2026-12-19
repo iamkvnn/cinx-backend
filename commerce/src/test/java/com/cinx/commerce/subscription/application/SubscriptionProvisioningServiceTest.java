@@ -43,6 +43,7 @@ class SubscriptionProvisioningServiceTest {
     static final Instant NOW_INSTANT = Instant.parse("2026-10-07T03:00:00Z");
     static final LocalDateTime NOW = LocalDateTime.of(2026, 10, 7, 3, 0);
     static final PlanVersionRef FREE = new PlanVersionRef("free-v1", "free-plan", "LEARNER_FREE", 1);
+    static final PlanVersionRef CREATOR_FREE = new PlanVersionRef("creator-free-v2", "creator-free-plan", "INSTRUCTOR_FREE", 2);
 
     @Mock SubscriptionSubjectRepository subjects;
     @Mock CurrentSubscriptionPointerRepository pointers;
@@ -244,6 +245,127 @@ class SubscriptionProvisioningServiceTest {
 
         assertThat(service.republish("gone")).isZero();
         verify(snapshots, never()).publish(any(), any());
+    }
+
+    // ---- the creator slot
+
+    @Test
+    void aVerifiedInstructorGetsTheFreeCreatorPlanInTheCreatorSlot() {
+        givenSubject();
+        when(pointers.lock("s1", "CREATOR")).thenReturn(Optional.empty());
+        when(plans.latestPublished("INSTRUCTOR_FREE")).thenReturn(Optional.of(CREATOR_FREE));
+        when(plans.grantsOf("creator-free-v2")).thenReturn(List.of());
+
+        CommerceSubscription created = service.ensureCreatorSubscription("user-1", "x");
+
+        assertThat(created.getPlanVersionId()).isEqualTo("creator-free-v2");
+        ArgumentCaptor<CurrentSubscriptionPointer> pointer = ArgumentCaptor.forClass(CurrentSubscriptionPointer.class);
+        verify(pointers).save(pointer.capture());
+        assertThat(pointer.getValue().getSubscriptionSlotCode()).isEqualTo("CREATOR");
+        assertThat(pointer.getValue().getSubscriptionId()).isEqualTo(created.getId());
+        verify(snapshots).publish(eq("s1"), any());
+    }
+
+    @Test
+    void anInstructorWhoHoldsACreatorSubscriptionKeepsIt() {
+        givenSubject();
+        CommerceSubscription existing = subscription("sub-c", "creator-paid-v1");
+        when(plans.latestPublished("INSTRUCTOR_FREE")).thenReturn(Optional.of(CREATOR_FREE));
+        when(pointers.lock("s1", "CREATOR")).thenReturn(Optional.of(pointer("sub-c")));
+        when(subscriptions.findById("sub-c")).thenReturn(Optional.of(existing));
+
+        assertThat(service.ensureCreatorSubscription("user-1", "again")).isSameAs(existing);
+
+        verify(pointers, never()).save(any());
+        verify(snapshots, never()).publish(any(), any());
+    }
+
+    @Test
+    void anEndedCreatorSubscriptionIsReplacedByAFreshFreeOneUnderAHigherVersion() {
+        givenSubject();
+        CommerceSubscription ended = subscription("sub-c", "creator-paid-v1");
+        ended.setAccessStatus("ENDED");
+        ended.setAggregateVersion(5L);
+        CurrentSubscriptionPointer held = pointer("sub-c");
+        when(plans.latestPublished("INSTRUCTOR_FREE")).thenReturn(Optional.of(CREATOR_FREE));
+        when(pointers.lock("s1", "CREATOR")).thenReturn(Optional.of(held));
+        when(subscriptions.findById("sub-c")).thenReturn(Optional.of(ended));
+        when(plans.grantsOf("creator-free-v2")).thenReturn(List.of());
+
+        CommerceSubscription created = service.ensureCreatorSubscription("user-1", "x");
+
+        assertThat(created.getAggregateVersion()).isEqualTo(6L);
+        assertThat(held.getSubscriptionId()).isEqualTo(created.getId());
+        verify(pointers).save(held);
+    }
+
+    @Test
+    void aMissingFreeCreatorPlanDoesNotStopTheRestOfTheAuthorizationEvent() {
+        when(plans.latestPublished("INSTRUCTOR_FREE")).thenReturn(Optional.empty());
+
+        assertThat(service.ensureCreatorSubscription("user-1", "x")).isNull();
+
+        verify(pointers, never()).save(any());
+    }
+
+    @Test
+    void losingTheInstructorRoleEndsOnlyTheCreatorSubscriptionAndCancelsItAtTheProvider() {
+        ReflectionTestUtils.setField(service, "billingEnabled", true);
+        CommerceSubscription paid = subscription("sub-c", "creator-paid-v1");
+        paid.setProviderSubscriptionRef("sub_creator");
+        when(subjects.lockByTypeAndReference("USER", "user-1")).thenReturn(Optional.of(subject()));
+        when(pointers.lock("s1", "CREATOR")).thenReturn(Optional.of(pointer("sub-c")));
+        when(subscriptions.findById("sub-c")).thenReturn(Optional.of(paid));
+
+        service.endCreatorSubscription("user-1", "x");
+
+        verify(provider).cancelAtPeriodEnd(eq("sub_creator"), anyString());
+        assertThat(paid.getAccessStatus()).isEqualTo("ENDED");
+        assertThat(paid.getAggregateVersion()).isEqualTo(2L);
+        verify(pointers, never()).lock("s1", "BASE");
+        verify(snapshots).publish(eq("s1"), any());
+    }
+
+    @Test
+    void anAccountWithoutACreatorSubscriptionHasNothingToEnd() {
+        when(subjects.lockByTypeAndReference("USER", "user-1")).thenReturn(Optional.of(subject()));
+        when(pointers.lock("s1", "CREATOR")).thenReturn(Optional.empty());
+
+        service.endCreatorSubscription("user-1", "x");
+
+        verify(snapshots, never()).publish(any(), any());
+    }
+
+    @Test
+    void anActiveInstructorWhoIsAlsoALearnerGetsBothSlots() {
+        when(subjects.lockOrCreate(any(SubscriptionSubject.class))).thenReturn(subject());
+        when(pointers.lock("s1", "BASE")).thenReturn(Optional.of(pointer("sub-1")));
+        when(subscriptions.findById("sub-1")).thenReturn(Optional.of(subscription("sub-1", "free-v1")));
+        when(pointers.lock("s1", "CREATOR")).thenReturn(Optional.empty());
+        when(plans.latestPublished("INSTRUCTOR_FREE")).thenReturn(Optional.of(CREATOR_FREE));
+        when(plans.grantsOf("creator-free-v2")).thenReturn(List.of());
+
+        service.applyAuthorization("user-1", "ACTIVE", List.of("LEARNER", "INSTRUCTOR"));
+
+        ArgumentCaptor<CurrentSubscriptionPointer> saved = ArgumentCaptor.forClass(CurrentSubscriptionPointer.class);
+        verify(pointers).save(saved.capture());
+        assertThat(saved.getValue().getSubscriptionSlotCode()).isEqualTo("CREATOR");
+    }
+
+    @Test
+    void aSuspendedAccountLosesAccessInBothSlots() {
+        CommerceSubscription base = subscription("sub-1", "free-v1");
+        CommerceSubscription creator = subscription("sub-c", "creator-free-v2");
+        when(subjects.findByTypeAndReference("USER", "user-1")).thenReturn(Optional.of(subject()));
+        when(pointers.lock("s1", "BASE")).thenReturn(Optional.of(pointer("sub-1")));
+        when(pointers.lock("s1", "CREATOR")).thenReturn(Optional.of(pointer("sub-c")));
+        when(subscriptions.findById("sub-1")).thenReturn(Optional.of(base));
+        when(subscriptions.findById("sub-c")).thenReturn(Optional.of(creator));
+
+        service.applyAuthorization("user-1", "BANNED", List.of("LEARNER", "INSTRUCTOR"));
+
+        assertThat(base.getAccessStatus()).isEqualTo("INELIGIBLE");
+        assertThat(creator.getAccessStatus()).isEqualTo("INELIGIBLE");
     }
 
     private void givenSubject() {

@@ -79,4 +79,25 @@ class FeatureRegistryValidatorTest {
                         Set.of("learning.lesson-content-read")))))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void acceptsACompositionThatFitsTheValueTypeAndRejectsOneThatDoesNot() {
+        FeatureRegistryValidator.validate(List.of(
+                new FeatureDefinition("assistant.credits", "assistant", FeatureDefinition.ValueType.QUOTA, "CREDIT",
+                        Set.of("CALENDAR_MONTH"), true, true, Set.of("assistant.agent-chat"), "SUM"),
+                new FeatureDefinition("learning.subscription-catalog.access", "learning", FeatureDefinition.ValueType.BOOLEAN,
+                        null, Set.of(), true, true, Set.of("learning.lesson-content-read"), "ANY_TRUE")));
+        assertThatThrownBy(() -> FeatureRegistryValidator.validate(List.of(
+                new FeatureDefinition("assistant.credits", "assistant", FeatureDefinition.ValueType.QUOTA, "CREDIT",
+                        Set.of("CALENDAR_MONTH"), true, true, Set.of("assistant.agent-chat"), "ANY_TRUE"))))
+                .hasMessageContaining("does not fit");
+        assertThatThrownBy(() -> FeatureRegistryValidator.validate(List.of(
+                new FeatureDefinition("learning.subscription-catalog.access", "learning", FeatureDefinition.ValueType.BOOLEAN,
+                        null, Set.of(), true, true, Set.of("learning.lesson-content-read"), "SUM"))))
+                .hasMessageContaining("does not fit");
+        assertThatThrownBy(() -> FeatureRegistryValidator.validate(List.of(
+                new FeatureDefinition("assistant.credits", "assistant", FeatureDefinition.ValueType.QUOTA, "CREDIT",
+                        Set.of("CALENDAR_MONTH"), true, true, Set.of("assistant.agent-chat"), "AVERAGE"))))
+                .hasMessageContaining("unknown composition");
+    }
 }

@@ -38,9 +38,10 @@ public class VoucherController {
     }
 
     @GetMapping("/{code}/preview")
-    ResponseEntity<ApiResponse<VoucherPreviewResponse>> preview(@PathVariable String code) {
+    ResponseEntity<ApiResponse<VoucherPreviewResponse>> preview(@PathVariable String code,
+                                                                @RequestParam(required = false) java.util.List<String> courseIds) {
         return ResponseEntity.ok(ApiResponse.success("Voucher preview calculated",
-                mapper.toResponse(service.preview(AuthenticationUtil.extractUserId(), code))));
+                mapper.toResponse(service.preview(AuthenticationUtil.extractUserId(), code, courseIds))));
     }
 
     @PostMapping @PreAuthorize("hasAuthority('PERM_commerce.voucher.manage.any')")

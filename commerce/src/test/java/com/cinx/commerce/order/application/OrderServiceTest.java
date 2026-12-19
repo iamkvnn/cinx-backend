@@ -100,7 +100,7 @@ class OrderServiceTest {
                 .status(OrderStatus.PENDING).items(List.of()).build();
         when(orders.findByUserIdAndIdempotencyKey("user-1", "key-1")).thenReturn(Optional.of(stored));
 
-        assertThat(service.checkout("user-1", "key-1", new CheckoutCommand("  ")).id()).isEqualTo("o1");
+        assertThat(service.checkout("user-1", "key-1", new CheckoutCommand("  ", null)).id()).isEqualTo("o1");
 
         verify(orders, never()).save(any());
         verifyNoInteractions(cart, vouchers, events);
@@ -112,7 +112,7 @@ class OrderServiceTest {
                 .items(List.of()).build();
         when(orders.findByUserIdAndIdempotencyKey("user-1", "key-1")).thenReturn(Optional.of(stored));
 
-        assertThatThrownBy(() -> service.checkout("user-1", "key-1", new CheckoutCommand("save10")))
+        assertThatThrownBy(() -> service.checkout("user-1", "key-1", new CheckoutCommand("save10", null)))
                 .isInstanceOf(BadRequestException.class).hasMessageContaining("another request");
     }
 
@@ -123,7 +123,7 @@ class OrderServiceTest {
                 .status(OrderStatus.PENDING).items(List.of()).build();
         when(orders.findByUserIdAndIdempotencyKey("user-1", "key-1")).thenReturn(Optional.of(stored));
 
-        assertThat(service.checkout("user-1", "key-1", new CheckoutCommand("  save10 ")).id()).isEqualTo("o1");
+        assertThat(service.checkout("user-1", "key-1", new CheckoutCommand("  save10 ", null)).id()).isEqualTo("o1");
     }
 
     @Test
@@ -182,7 +182,7 @@ class OrderServiceTest {
                 new BigDecimal("100000.00"), new BigDecimal("30000.00"), Set.of("c1"), false);
         when(vouchers.apply(eq("user-1"), eq("SAVE10"), any())).thenReturn(applied);
 
-        OrderView view = service.checkout("user-1", "key-1", new CheckoutCommand(" save10 "));
+        OrderView view = service.checkout("user-1", "key-1", new CheckoutCommand(" save10 ", null));
 
         ArgumentCaptor<CommerceOrder> saved = ArgumentCaptor.forClass(CommerceOrder.class);
         var order = inOrder(orders, vouchers, cart);
@@ -206,7 +206,7 @@ class OrderServiceTest {
                 new BigDecimal("100000.00"), new BigDecimal("100000.00"), Set.of("c1"), true);
         when(vouchers.apply(eq("user-1"), eq("FREE"), any())).thenReturn(applied);
 
-        OrderView view = service.checkout("user-1", "key-1", new CheckoutCommand("FREE"));
+        OrderView view = service.checkout("user-1", "key-1", new CheckoutCommand("FREE", null));
 
         assertThat(view.status()).isEqualTo(OrderStatus.PAID);
         assertThat(view.paidAt()).isEqualTo(NOW);
@@ -223,7 +223,7 @@ class OrderServiceTest {
         givenCourse("c1", "100000.00", "i1");
         when(vouchers.apply(eq("user-1"), eq("NOPE"), any())).thenThrow(new NotFoundException("Voucher not found"));
 
-        assertThatThrownBy(() -> service.checkout("user-1", "key-1", new CheckoutCommand("nope"))).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> service.checkout("user-1", "key-1", new CheckoutCommand("nope", null))).isInstanceOf(NotFoundException.class);
         verify(orders, never()).save(any());
         verify(cart, never()).clear(any());
     }
@@ -282,6 +282,53 @@ class OrderServiceTest {
         assertThat(page.content()).extracting(OrderView::id).containsExactly("o1");
         assertThat(page.totalElements()).isEqualTo(21);
         assertThat(page.totalPages()).isEqualTo(2);
+    }
+
+    @Test
+    void aSelectionBuysOnlyThoseCoursesAndTakesOnlyThemOutOfTheCart() {
+        givenCart("c1", "c2", "c3");
+        givenCourse("c1", "100000.00", "i1");
+        givenCourse("c3", "40000.00", "i3");
+
+        OrderView view = service.checkout("user-1", "key-1", new CheckoutCommand(null, List.of("c3", "c1")));
+
+        ArgumentCaptor<CommerceOrder> saved = ArgumentCaptor.forClass(CommerceOrder.class);
+        verify(orders).save(saved.capture());
+        assertThat(saved.getValue().getItems()).extracting("courseId").containsExactly("c1", "c3");
+        assertThat(view.totalAmount()).isEqualByComparingTo("140000");
+        verify(cart).remove("user-1", List.of("c1", "c3"));
+        verify(cart, never()).clear(any());
+    }
+
+    @Test
+    void aSelectedCourseThatIsNotInTheCartIsRefused() {
+        givenCart("c1");
+
+        assertThatThrownBy(() -> service.checkout("user-1", "key-1", new CheckoutCommand(null, List.of("c9"))))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("not in the cart");
+        verify(orders, never()).save(any());
+    }
+
+    @Test
+    void aCourseTheLearnerOwnsOutsideTheSelectionDoesNotBlockTheCheckout() {
+        givenCart("c1", "c2");
+        givenCourse("c1", "100000.00", "i1");
+        when(orders.findPaidCourseIds("user-1")).thenReturn(List.of("c2"));
+
+        service.checkout("user-1", "key-1", new CheckoutCommand(null, List.of("c1")));
+
+        verify(orders).save(any());
+        verify(cart).remove("user-1", List.of("c1"));
+    }
+
+    @Test
+    void theSameKeyWithAnotherSelectionIsRefused() {
+        CommerceOrder stored = CommerceOrder.builder().id("o1").userId("user-1").requestFingerprint(NO_VOUCHER_FINGERPRINT)
+                .items(List.of()).build();
+        when(orders.findByUserIdAndIdempotencyKey("user-1", "key-1")).thenReturn(Optional.of(stored));
+
+        assertThatThrownBy(() -> service.checkout("user-1", "key-1", new CheckoutCommand(null, List.of("c1"))))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("another request");
     }
 
     private void givenCart(String... courseIds) {

@@ -43,4 +43,10 @@ class CartRepositoryAdapter implements CartRepository {
     public void deleteAllByUserId(String userId) {
         jpa.deleteAllByUserId(userId);
     }
+
+    @Override
+    @Transactional
+    public void deleteByUserIdAndCourseIdIn(String userId, java.util.Collection<String> courseIds) {
+        jpa.deleteByUserIdAndCourseIdIn(userId, courseIds);
+    }
 }

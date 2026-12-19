@@ -34,7 +34,13 @@ public interface PlanCatalogLookup {
 
     boolean planExists(String planCode);
 
+    /** The merge rule of each given feature that names one (SUM, MAX, ANY_TRUE); a feature without one is absent and takes its type's default. */
+    java.util.Map<String, String> compositionOf(java.util.Collection<String> featureKeys);
+
     Optional<PlanVersionRef> findVersion(String planCode, long versionNumber);
+
+    /** The highest published version of a plan, whatever its number. */
+    Optional<PlanVersionRef> latestPublished(String planCode);
 
     /** What the plan version grants, in feature-key order. */
     List<PlanFeatureGrant> grantsOf(String planVersionId);

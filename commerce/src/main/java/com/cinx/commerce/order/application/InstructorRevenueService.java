@@ -4,6 +4,7 @@ import com.cinx.commerce.order.application.query.InstructorRevenue;
 import com.cinx.commerce.order.application.query.InstructorRevenueQueries;
 import com.cinx.common.exception.BadRequestException;
 import com.cinx.common.exception.ErrorCode;
+import com.cinx.common.utils.BusinessTime;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -29,7 +30,7 @@ import java.util.Set;
 @Service
 @RequiredArgsConstructor
 public class InstructorRevenueService implements IInstructorRevenueService {
-    static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    static final ZoneId BUSINESS_ZONE = BusinessTime.ZONE;
     static final long MAX_DAYS = 400;
 
     private final InstructorRevenueQueries revenueQueries;

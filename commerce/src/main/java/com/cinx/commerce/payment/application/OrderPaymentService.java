@@ -3,6 +3,7 @@ package com.cinx.commerce.payment.application;
 import com.cinx.commerce.order.application.PayableOrders;
 import com.cinx.commerce.order.application.query.PayableOrder;
 import com.cinx.commerce.payment.application.query.PaymentLink;
+import com.cinx.commerce.subscription.application.BillingCustomers;
 import com.cinx.commerce.payment.domain.PaymentAttempt;
 import com.cinx.commerce.payment.domain.PaymentAttemptRepository;
 import com.cinx.commerce.payment.domain.PaymentAttemptStatus;
@@ -25,15 +26,20 @@ import java.util.UUID;
 
 @Service
 public class OrderPaymentService implements IOrderPaymentService {
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(OrderPaymentService.class);
+
     private final PayableOrders orders;
     private final PaymentAttemptRepository attemptRepository;
     private final Map<PaymentProviderName, OrderPaymentProvider> providers = new EnumMap<>(PaymentProviderName.class);
     private final Clock clock;
     private final TransactionOperations transactions;
+    private final BillingCustomers customers;
 
     public OrderPaymentService(PayableOrders orders, PaymentAttemptRepository attemptRepository,
-                               List<OrderPaymentProvider> adapters, Clock clock, TransactionOperations transactions) {
+                               List<OrderPaymentProvider> adapters, Clock clock, TransactionOperations transactions,
+                               BillingCustomers customers) {
         this.orders = orders;
+        this.customers = customers;
         this.attemptRepository = attemptRepository;
         this.clock = clock;
         this.transactions = transactions;
@@ -46,13 +52,15 @@ public class OrderPaymentService implements IOrderPaymentService {
      */
     @Override
     public PaymentLink createPayment(String userId, String orderId, PaymentProviderName name, PaymentClient client,
-                                    String customerIp) {
+                                    String customerIp, String email) {
         Reservation reservation = transactions.execute(status -> reserve(userId, orderId, name, client, customerIp));
         if (reservation.live() != null) return reservation.live();
         PaymentAttempt attempt = reservation.attempt();
+        OrderPaymentProvider.PaymentRequest request = name == PaymentProviderName.STRIPE
+                ? withCustomer(reservation.request(), userId, email) : reservation.request();
         OrderPaymentProvider.CreatedPayment created;
         try {
-            created = providers.get(name).create(reservation.request());
+            created = providers.get(name).create(request);
         } catch (RuntimeException failure) {
             transactions.executeWithoutResult(status -> {
                 attempt.markFailed(LocalDateTime.now(clock));
@@ -64,6 +72,16 @@ public class OrderPaymentService implements IOrderPaymentService {
             attempt.markCreated(created.paymentUrl(), LocalDateTime.now(clock));
             return PaymentLink.of(attemptRepository.save(attempt));
         });
+    }
+
+    /** Outside any transaction. A customer that cannot be made must not stop the payment: Stripe then asks for the email. */
+    private OrderPaymentProvider.PaymentRequest withCustomer(OrderPaymentProvider.PaymentRequest request, String userId, String email) {
+        try {
+            return request.withCustomer(customers.customerFor(userId, email).orElse(null));
+        } catch (RuntimeException failure) {
+            LOG.warn("Could not get the Stripe customer for a course payment", failure);
+            return request;
+        }
     }
 
     /** Under the order lock: checks the order and the gateway, then stores the attempt as CREATING. */

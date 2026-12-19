@@ -8,6 +8,7 @@ import com.cinx.commerce.payment.domain.PaymentAttemptRepository;
 import com.cinx.commerce.payment.domain.PaymentAttemptStatus;
 import com.cinx.commerce.payment.domain.PaymentClient;
 import com.cinx.commerce.payment.domain.PaymentProviderName;
+import com.cinx.commerce.subscription.application.BillingCustomers;
 import com.cinx.common.exception.BadRequestException;
 import com.cinx.common.exception.ConflictException;
 import com.cinx.common.exception.NotFoundException;
@@ -30,12 +31,15 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -45,13 +49,14 @@ class OrderPaymentServiceTest {
     @Mock PayableOrders orders;
     @Mock PaymentAttemptRepository attemptRepository;
     @Mock OrderPaymentProvider provider;
+    @Mock BillingCustomers customers;
     OrderPaymentService service;
 
     @BeforeEach
     void setUp() {
         lenient().when(provider.name()).thenReturn(PaymentProviderName.MOMO);
         service = new OrderPaymentService(orders, attemptRepository, List.of(provider),
-                Clock.fixed(Instant.parse("2026-10-07T03:00:00Z"), ZoneOffset.UTC), TransactionOperations.withoutTransaction());
+                Clock.fixed(Instant.parse("2026-10-07T03:00:00Z"), ZoneOffset.UTC), TransactionOperations.withoutTransaction(), customers);
     }
 
     @Test
@@ -194,6 +199,60 @@ class OrderPaymentServiceTest {
         ArgumentCaptor<PaymentAttempt> saved = ArgumentCaptor.forClass(PaymentAttempt.class);
         verify(attemptRepository, times(2)).save(saved.capture());
         assertEquals(PaymentAttemptStatus.FAILED, saved.getValue().getStatus());
+    }
+
+    @Test
+    void aStripePaymentCarriesTheAccountsCustomer() {
+        OrderPaymentProvider stripe = stripeProvider();
+        OrderPaymentService withStripe = new OrderPaymentService(orders, attemptRepository, List.of(stripe),
+                Clock.fixed(Instant.parse("2026-10-07T03:00:00Z"), ZoneOffset.UTC), TransactionOperations.withoutTransaction(), customers);
+        givenOrder(true, false, false, "199000.00");
+        when(attemptRepository.save(any(PaymentAttempt.class))).thenAnswer(call -> call.getArgument(0));
+        when(customers.customerFor("user-1", "lan@example.test")).thenReturn(Optional.of("cus_1"));
+
+        withStripe.createPayment("user-1", "order-1", PaymentProviderName.STRIPE, PaymentClient.WEB, "203.0.113.7", "lan@example.test");
+
+        ArgumentCaptor<OrderPaymentProvider.PaymentRequest> sent = ArgumentCaptor.forClass(OrderPaymentProvider.PaymentRequest.class);
+        verify(stripe).create(sent.capture());
+        assertEquals("cus_1", sent.getValue().customerRef());
+    }
+
+    @Test
+    void aCustomerThatCannotBeMadeDoesNotStopTheStripePayment() {
+        OrderPaymentProvider stripe = stripeProvider();
+        OrderPaymentService withStripe = new OrderPaymentService(orders, attemptRepository, List.of(stripe),
+                Clock.fixed(Instant.parse("2026-10-07T03:00:00Z"), ZoneOffset.UTC), TransactionOperations.withoutTransaction(), customers);
+        givenOrder(true, false, false, "199000.00");
+        when(attemptRepository.save(any(PaymentAttempt.class))).thenAnswer(call -> call.getArgument(0));
+        when(customers.customerFor("user-1", "lan@example.test")).thenThrow(new IllegalStateException("stripe down"));
+
+        PaymentLink link = withStripe.createPayment("user-1", "order-1", PaymentProviderName.STRIPE, PaymentClient.WEB, "203.0.113.7", "lan@example.test");
+
+        assertEquals("https://stripe.example/1", link.paymentUrl());
+        ArgumentCaptor<OrderPaymentProvider.PaymentRequest> sent = ArgumentCaptor.forClass(OrderPaymentProvider.PaymentRequest.class);
+        verify(stripe).create(sent.capture());
+        assertNull(sent.getValue().customerRef());
+    }
+
+    @Test
+    void anotherGatewayNeverAsksForACustomer() {
+        givenOrder(true, false, false, "199000.00");
+        givenProviderAcceptsAndCreates();
+        when(attemptRepository.save(any(PaymentAttempt.class))).thenAnswer(call -> call.getArgument(0));
+
+        service.createPayment("user-1", "order-1", PaymentProviderName.MOMO, PaymentClient.WEB, "203.0.113.7", "lan@example.test");
+
+        verifyNoInteractions(customers);
+    }
+
+    private OrderPaymentProvider stripeProvider() {
+        OrderPaymentProvider stripe = mock(OrderPaymentProvider.class);
+        when(stripe.name()).thenReturn(PaymentProviderName.STRIPE);
+        when(stripe.available()).thenReturn(true);
+        when(stripe.accepts(any())).thenReturn(true);
+        when(stripe.lifetime()).thenReturn(Duration.ofMinutes(31));
+        when(stripe.create(any())).thenReturn(new OrderPaymentProvider.CreatedPayment("https://stripe.example/1"));
+        return stripe;
     }
 
     private void givenOrder(boolean pending, boolean paid, boolean cancelled, String total) {

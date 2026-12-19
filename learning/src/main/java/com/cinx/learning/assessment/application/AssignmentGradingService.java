@@ -41,7 +41,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -297,7 +296,7 @@ public class AssignmentGradingService implements IAssignmentGradingService {
 
     static AssignmentGradingView.LineComment toComment(SubmissionLineComment c) {
         return new AssignmentGradingView.LineComment(c.getId(), c.getAttachmentId(), c.getLine(), c.getContent(), c.getAuthorId(),
-                c.getCreatedAt() == null ? null : c.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant());
+                c.getCreatedAt() == null ? null : c.getCreatedAt().atZone(ZoneOffset.UTC).toInstant());
     }
 
     private static AssignmentGradingView.Submission toSubmission(AssignmentSubmission s, LearnerSummaryView learner,
@@ -311,7 +310,7 @@ public class AssignmentGradingService implements IAssignmentGradingService {
                 learner == null ? null : learner.name(),
                 learner == null ? null : learner.avatarUrl(),
                 s.getContent(),
-                s.getSubmissionTime() == null ? null : s.getSubmissionTime().atZone(ZoneId.systemDefault()).toInstant(),
+                s.getSubmissionTime() == null ? null : s.getSubmissionTime().atZone(ZoneOffset.UTC).toInstant(),
                 1,
                 s.getVersion(),
                 attachments.stream()

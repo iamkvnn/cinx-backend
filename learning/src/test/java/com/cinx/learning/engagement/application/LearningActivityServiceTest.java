@@ -1,5 +1,6 @@
 package com.cinx.learning.engagement.application;
 
+import com.cinx.common.utils.BusinessTime;
 import com.cinx.learning.engagement.application.command.LearningActivityCommand;
 import com.cinx.learning.engagement.application.query.LearningActivityByTimeView;
 import com.cinx.learning.engagement.application.query.LearningActivitySummaryView;
@@ -50,7 +51,7 @@ class LearningActivityServiceTest {
 
     @Test
     void recordActivityCapsHeartbeatAtFiveMinutes() {
-        when(learningActivityDailyRepository.findByUserIdAndCourseIdAndActivityDate("user-1", "course-1", LocalDate.now()))
+        when(learningActivityDailyRepository.findByUserIdAndCourseIdAndActivityDate("user-1", "course-1", LocalDate.of(2026, 10, 7)))
                 .thenReturn(Optional.empty());
         when(learningActivityDailyRepository.save(any(LearningActivityDaily.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
@@ -135,7 +136,7 @@ class LearningActivityServiceTest {
 
     @Test
     void getUserActivitySeriesFillsMissingDaysWithZero() {
-        LocalDate endDate = LocalDate.now();
+        LocalDate endDate = BusinessTime.today();
         LocalDate startDate = endDate.minusDays(2);
         String middleDay = startDate.plusDays(1).format(DateTimeFormatter.ISO_LOCAL_DATE);
         when(learningActivityDailyRepository.aggregateUserActivityByDay("user-1", startDate, endDate))

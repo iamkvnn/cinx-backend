@@ -60,9 +60,10 @@ public class PlanCatalogLookupService implements PlanCatalogLookup {
             }
             providerPriceRef = price.getProviderPriceRef();
         }
-        String eligibilityPolicyKey = catalog.findProductLineById(plan.getProductLineId())
-                .map(line -> line.getEligibilityPolicyKey()).orElse(null);
-        return new SaleableOffer(offer.getId(), offer.getPriceId(), providerPriceRef, eligibilityPolicyKey);
+        var line = catalog.findProductLineById(plan.getProductLineId());
+        String eligibilityPolicyKey = line.map(value -> value.getEligibilityPolicyKey()).orElse(null);
+        String slotCode = line.map(value -> value.getSubscriptionSlotCode()).orElse("BASE");
+        return new SaleableOffer(offer.getId(), offer.getPriceId(), providerPriceRef, eligibilityPolicyKey, slotCode);
     }
 
     @Override
@@ -111,6 +112,25 @@ public class PlanCatalogLookupService implements PlanCatalogLookup {
     @Transactional(readOnly = true)
     public List<PlanFeatureGrant> grantsOf(String planVersionId) {
         return catalog.findEntitlements(planVersionId).stream().map(PlanFeatureGrant::of).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<PlanVersionRef> latestPublished(String planCode) {
+        return catalog.findPlanByCode(planCode).flatMap(plan -> catalog.findVersionsOfPlan(plan.getId()).stream()
+                .filter(version -> "PUBLISHED".equalsIgnoreCase(version.getPublicationStatus()))
+                .max(java.util.Comparator.comparingLong(version -> version.getVersionNumber()))
+                .map(version -> new PlanVersionRef(version.getId(), plan.getId(), plan.getCode(), version.getVersionNumber())));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Map<String, String> compositionOf(java.util.Collection<String> featureKeys) {
+        java.util.Map<String, String> result = new java.util.HashMap<>();
+        catalog.findFeatures(featureKeys).forEach(feature -> {
+            if (feature.getComposition() != null) result.put(feature.getFeatureKey(), feature.getComposition());
+        });
+        return result;
     }
 
     @Override

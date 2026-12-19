@@ -92,7 +92,7 @@ public class OrderController {
                                                                    @Valid @RequestBody CreatePaymentRequest request,
                                                                    HttpServletRequest http) {
         return ResponseEntity.ok(ApiResponse.success("Payment link created successfully",
-                paymentMapper.toResponse(paymentService.createPayment(AuthenticationUtil.extractUserId(), orderId, request.provider(), request.client(), customerIp(http)))));
+                paymentMapper.toResponse(paymentService.createPayment(AuthenticationUtil.extractUserId(), orderId, request.provider(), request.client(), customerIp(http), AuthenticationUtil.extractEmail()))));
     }
 
     /** The payer's address as the gateway forwarded it; VNPay asks for it and nothing here trusts it. */

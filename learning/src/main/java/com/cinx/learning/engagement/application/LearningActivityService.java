@@ -8,6 +8,7 @@ import com.cinx.learning.engagement.domain.LearningActivityGroupBy;
 
 import com.cinx.common.exception.BadRequestException;
 import com.cinx.common.exception.ErrorCode;
+import com.cinx.common.utils.BusinessTime;
 import com.cinx.learning.engagement.application.command.LearningActivityCommand;
 import com.cinx.learning.progress.application.query.CourseProgressView;
 import com.cinx.learning.progress.application.query.CourseProgressSummaryView;
@@ -26,7 +27,6 @@ import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.time.temporal.TemporalAdjusters;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -74,7 +74,7 @@ public class LearningActivityService implements ILearningActivityService {
         }
 
         int cappedSeconds = Math.min(MAX_HEARTBEAT_SECONDS, Math.max(1, activeSeconds));
-        LocalDate today = LocalDate.now();
+        LocalDate today = BusinessTime.today(clock);
         LocalDateTime now = LocalDateTime.now();
         LearningActivityDaily activity = learningActivityDailyRepository
                 .findByUserIdAndCourseIdAndActivityDate(userId, courseId, today)
@@ -117,7 +117,7 @@ public class LearningActivityService implements ILearningActivityService {
     @Transactional(readOnly = true)
     public LearningActivitySummaryView getMyActivitySummary(String userId) {
         // the same zone recordActivity writes activity dates in, so a day here is a stored day
-        LocalDate today = LocalDate.now(clock.withZone(ZoneId.systemDefault()));
+        LocalDate today = BusinessTime.today(clock);
         LocalDate weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
         LocalDate weekEnd = weekStart.plusDays(6);
         Map<String, Long> byDay = new LinkedHashMap<>();

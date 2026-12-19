@@ -65,7 +65,7 @@ public class PlanCatalogService {
         PlanProductLine line = catalog.findProductLineByCode(command.productLine()).orElseGet(() -> catalog.saveProductLine(
                 PlanProductLine.builder().id(UUID.randomUUID().toString()).code(command.productLine())
                         .customerSegment(command.productLine()).eligibilityPolicyKey("REVIEW_REQUIRED")
-                        .subscriptionSlotCode("BASE").displayOrder(0).status("ACTIVE")
+                        .subscriptionSlotCode("CREATOR".equals(command.productLine()) ? "CREATOR" : "BASE").displayOrder(0).status("ACTIVE")
                         .createdAt(now).updatedAt(now).build()));
         SubscriptionPlan plan = catalog.findPlanByCode(command.code()).orElseGet(() -> catalog.savePlan(
                 SubscriptionPlan.builder().id(UUID.randomUUID().toString()).productLineId(line.getId())

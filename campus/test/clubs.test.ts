@@ -35,10 +35,13 @@ test("a join code is eight unambiguous characters", () => {
   for (let i = 0; i < 50; i++) assert.match(newCode(), /^[A-HJ-NP-Z2-9]{8}$/);
 });
 
-test("a daily quota counts per UTC day, a monthly one per UTC month", () => {
-  const at = new Date("2026-11-03T23:30:00-02:00");
-  assert.equal(periodOf(at, "day"), "2026-11-04");
-  assert.equal(periodOf(at), "2026-11");
+test("a daily quota counts per Vietnam day, a monthly one per Vietnam month", () => {
+  const night = new Date("2026-11-30T20:00:00Z"); // 03:00 on 1 December in Vietnam
+  assert.equal(periodOf(night, "day"), "2026-12-01");
+  assert.equal(periodOf(night), "2026-12");
+  const lastSecond = new Date("2026-11-30T16:59:59Z"); // 23:59:59 on 30 November in Vietnam
+  assert.equal(periodOf(lastSecond, "day"), "2026-11-30");
+  assert.equal(periodOf(lastSecond), "2026-11");
 });
 
 test("the club plan maps the club keys; an unlimited daily quiz is null", () => {

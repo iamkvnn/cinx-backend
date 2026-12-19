@@ -15,7 +15,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -67,7 +67,7 @@ public class InstructorOverviewService implements IInstructorOverviewService {
                 }
                 current++;
                 newPerCourse.merge(row.courseId(), 1L, Long::sum);
-                LocalDate day = row.grantedAt().atZone(ZoneId.systemDefault()).withZoneSameInstant(InstructorInboxService.BUSINESS_ZONE).toLocalDate();
+                LocalDate day = row.grantedAt().atZone(ZoneOffset.UTC).withZoneSameInstant(InstructorInboxService.BUSINESS_ZONE).toLocalDate();
                 byDay.computeIfPresent(day, (d, n) -> n + 1);
             }
         }
@@ -147,7 +147,7 @@ public class InstructorOverviewService implements IInstructorOverviewService {
 
     /** Midnight of a business day, as the JVM wall time the entitlement column holds. */
     private static LocalDateTime wallTime(LocalDate day) {
-        return day.atStartOfDay(InstructorInboxService.BUSINESS_ZONE).withZoneSameInstant(ZoneId.systemDefault()).toLocalDateTime();
+        return day.atStartOfDay(InstructorInboxService.BUSINESS_ZONE).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
     }
 
     /** CSV-escapes a title and neutralises a leading formula character. */

@@ -1,5 +1,6 @@
 package com.cinx.learning.catalog.application;
 
+import com.cinx.common.utils.BusinessTime;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -20,7 +21,7 @@ public class AiLessonBuildPurgeJob {
         }
     }
 
-    @Scheduled(cron = "0 30 3 * * *", zone = "Asia/Ho_Chi_Minh")
+    @Scheduled(cron = "0 30 3 * * *", zone = BusinessTime.ZONE_ID)
     public void run() {
         int purged = builds.purgeExpired();
         if (purged > 0) {

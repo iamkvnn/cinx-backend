@@ -167,6 +167,21 @@ class VoucherServiceTest {
     }
 
     @Test
+    void previewOfASelectionCountsOnlyThoseCourses() {
+        Voucher voucher = voucher("v1", "SAVE10", DiscountType.FIXED, "30000", null);
+        when(repository.findByCode("SAVE10")).thenReturn(Optional.of(voucher));
+        when(redemptions.countByVoucherIdAndUserId("v1", "user-1")).thenReturn(0L);
+        when(cart.courseIdsOf("user-1")).thenReturn(List.of("c1", "c2"));
+        when(courses.findAllByIds(List.of("c2"))).thenReturn(Map.of("c2", course("c2", "50000")));
+
+        VoucherPreview preview = service.preview("user-1", "save10", List.of("c2"));
+
+        assertThat(preview.eligibleSubtotal()).isEqualByComparingTo("50000");
+        assertThat(preview.discountAmount()).isEqualByComparingTo("30000");
+        assertThat(preview.finalAmount()).isEqualByComparingTo("20000");
+    }
+
+    @Test
     void previewRefusesAVoucherTheLearnerUsedUpOrAFirstPurchaseVoucherAfterABuy() {
         Voucher used = voucher("v1", "USED", DiscountType.FIXED, "1000", null);
         Voucher first = voucher("v2", "FIRST", DiscountType.FIXED, "1000", null);

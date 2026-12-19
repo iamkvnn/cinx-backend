@@ -15,4 +15,7 @@ public interface CartRepository {
     boolean deleteByUserIdAndCourseId(String userId, String courseId);
 
     void deleteAllByUserId(String userId);
+
+    /** Removes the learner's cart items for these courses. */
+    void deleteByUserIdAndCourseIdIn(String userId, java.util.Collection<String> courseIds);
 }

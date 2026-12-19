@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.registry import Capability, CapabilityRegistry, registry
+from app.core.business_time import business_today
 from app.core.config import settings
 from app.governance.entities import AiPolicyAcceptance, CapabilityState, CapabilityUsage
 
@@ -41,7 +42,7 @@ class GovernanceService:
         """Count one turn against the daily quota; False when the quota is spent."""
         if capability.daily_quota is None:
             return True
-        today = datetime.now(timezone.utc).date()
+        today = business_today()
         key = {"user_id": user_id, "capability_id": capability.id, "usage_day": today}
         usage = await self.db.get(CapabilityUsage, key, with_for_update=True)
         if usage is None:
