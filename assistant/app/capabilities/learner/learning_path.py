@@ -395,6 +395,8 @@ learning_path = registry.register(
                     "learner's path and say where they are in it and how many lessons are left. "
                     "Not the weekly schedule of when to study.",
         instructions=(
+            "Before anything else, call share_plan with three or four short steps in the learner's language (what you will "
+            "read, search, build and offer), so the learner sees the plan while you work. "
             "If the learner did not give their goal or level, read learner_get_profile first and use what it says; "
             "never recite it back, and respect it when personalization is off. "
             "Ask only if the goal itself is still unclear. If no level is known, plan for a beginner and say so. Search "
