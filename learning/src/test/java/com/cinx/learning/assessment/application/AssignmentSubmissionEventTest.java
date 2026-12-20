@@ -1,5 +1,7 @@
 package com.cinx.learning.assessment.application;
 
+import com.cinx.learning.notificationprojection.application.InstructorWorkNotifier;
+import com.cinx.learning.notificationprojection.application.InstructorWorkKind;
 import com.cinx.learning.assessment.application.command.CreateAssignmentSubmissionCommand;
 import com.cinx.learning.assessment.application.event.AssignmentSubmissionCreatedEvent;
 import com.cinx.learning.assessment.application.mapper.AssignmentSubmissionMapper;
@@ -51,13 +53,15 @@ class AssignmentSubmissionEventTest {
     private InstructorCourseLookup courseLookup;
     @Mock
     private AssignmentEvents events;
+    @Mock
+    private InstructorWorkNotifier instructorWork;
 
     private AssignmentService service;
 
     @BeforeEach
     void setUp() {
         service = new AssignmentService(attachments, submissions, mapper, grading, dailyGoals, authorization, courseLookup,
-                events, Clock.fixed(NOW, ZoneOffset.UTC));
+                events, instructorWork, Clock.fixed(NOW, ZoneOffset.UTC));
         doReturn(Optional.empty()).when(submissions).findByUserIdAndAssignmentId("learner-1", "asg-stable");
         doAnswer(invocation -> {
             AssignmentSubmission saved = invocation.getArgument(0);
@@ -86,11 +90,21 @@ class AssignmentSubmissionEventTest {
     }
 
     @Test
+    void aSubmissionRingsTheInstructorsBellWithTheLessonTitle() {
+        doReturn(Map.of("asg-stable", new InstructorCourseLookup.LessonRef("asg-stable", "lesson-7", "Thiết kế lược đồ", "Chương 2", "c1", LessonType.ASSIGNMENT)))
+                .when(courseLookup).lessonsByStableId(List.of("asg-stable"));
+
+        service.submitAssignment("learner-1", "asg-stable", new CreateAssignmentSubmissionCommand("text", null));
+
+        verify(instructorWork).notify(InstructorWorkKind.ASSIGNMENT_SUBMITTED, "c1", "Thiết kế lược đồ");
+    }
+
+    @Test
     void aSubmissionToALessonTheCatalogNoLongerKnowsSendsNothing() {
         doReturn(Map.of()).when(courseLookup).lessonsByStableId(List.of("asg-stable"));
 
         service.submitAssignment("learner-1", "asg-stable", new CreateAssignmentSubmissionCommand("text", null));
 
-        verifyNoInteractions(events);
+        verifyNoInteractions(events, instructorWork);
     }
 }

@@ -21,7 +21,7 @@ import static com.cinx.notification.notification.infrastructure.messaging.consum
 
 /**
  * Campus events for learners: a new event in an instructor's zone, a reminder 15 minutes before one they rang the bell
- * on, its cancellation, and a reply to their thread on a zone's or club's board. The campus already chose the
+ * on, its edit or cancellation, and a reply to their thread on a zone's or club's board. The campus already chose the
  * recipients; one message carries at most 500 of them.
  */
 @Slf4j
@@ -55,8 +55,8 @@ public class CampusNotificationListener {
     }
 
     /**
-     * The new-event notice goes to many learners, like new course content: in the app only. The reminder and the
-     * cancellation answer the learner's own bell, like a study reminder: also pushed. A reply on the learner's board
+     * The new-event notice goes to many learners, like new course content: in the app only. The reminder, the edit and
+     * the cancellation answer the learner's own bell, like a study reminder: also pushed. A reply on the learner's board
      * thread stays in the app. Null for an unknown routing key.
      */
     private NotificationContext context(String routingKey, CampusEventNotice e, List<String> recipients) {
@@ -64,6 +64,8 @@ public class CampusNotificationListener {
             case "campus.event.scheduled" -> inApp(notificationFormatter.campusEventScheduled(
                     e.getEventId(), e.getZoneId(), e.getZoneTitle(), e.getTitle(), e.getKind(), e.getStartsAt()), recipients);
             case "campus.event.reminder.due" -> inAppAndPush(notificationFormatter.campusEventReminder(
+                    e.getEventId(), e.getZoneId(), e.getZoneTitle(), e.getTitle(), e.getKind(), e.getStartsAt()), recipients);
+            case "campus.event.changed" -> inAppAndPush(notificationFormatter.campusEventChanged(
                     e.getEventId(), e.getZoneId(), e.getZoneTitle(), e.getTitle(), e.getKind(), e.getStartsAt()), recipients);
             case "campus.event.cancelled" -> inAppAndPush(notificationFormatter.campusEventCancelled(
                     e.getEventId(), e.getZoneId(), e.getZoneTitle(), e.getTitle(), e.getStartsAt()), recipients);

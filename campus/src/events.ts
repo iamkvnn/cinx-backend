@@ -12,10 +12,11 @@ export const REMIND_BEFORE_MS = 15 * 60_000;
 const REMINDER_TICK_MS = 60_000;
 const REMINDER_BATCH = 100;
 
-type Notice = "campus.event.scheduled" | "campus.event.reminder.due" | "campus.event.cancelled";
+type Notice = "campus.event.scheduled" | "campus.event.reminder.due" | "campus.event.changed" | "campus.event.cancelled";
 const EVENT_TYPE: Record<Notice, string> = {
   "campus.event.scheduled": "CampusEventScheduled",
   "campus.event.reminder.due": "CampusEventReminderDue",
+  "campus.event.changed": "CampusEventChanged",
   "campus.event.cancelled": "CampusEventCancelled",
 };
 
@@ -82,6 +83,13 @@ export function reminderRows(e: ScheduledEvent, zoneTitle: string, userIds: read
   }, userIds, now);
 }
 
+/** `campus.event.changed` with the event as it is now, to whoever rang the bell. */
+export function changedRows(e: ScheduledEvent, zoneTitle: string, userIds: readonly string[], now: Date) {
+  return noticeRows("campus.event.changed", {
+    eventId: e.id, zoneId: e.zoneId, zoneTitle, title: e.title, kind: e.kind, startsAt: e.startsAt.toISOString(),
+  }, userIds, now);
+}
+
 export function cancelledRows(e: ScheduledEvent, zoneTitle: string, userIds: readonly string[], now: Date) {
   return noticeRows("campus.event.cancelled", {
     eventId: e.id, zoneId: e.zoneId, zoneTitle, title: e.title, startsAt: e.startsAt.toISOString(),
@@ -108,13 +116,31 @@ export async function findEvent(id: string) {
   return row ?? null;
 }
 
-/** Changes a scheduled event's title, kind and time; a new start earns the reminder again. False if it is no longer scheduled. */
-export async function updateEvent(e: ScheduledEvent, change: Pick<ScheduledEvent, "title" | "kind" | "startsAt" | "endsAt">) {
+type EventChange = Pick<ScheduledEvent, "title" | "kind" | "startsAt" | "endsAt">;
+
+/** Whether saving `change` alters the event the learners were told about. */
+export function eventChanged(e: EventChange, change: EventChange) {
+  return e.title !== change.title || e.kind !== change.kind
+    || e.startsAt.getTime() !== change.startsAt.getTime() || e.endsAt.getTime() !== change.endsAt.getTime();
+}
+
+/**
+ * Changes a scheduled event's title, kind and time; a new start earns the reminder again. Whoever rang the bell is told
+ * in the same transaction when something changed. False if it is no longer scheduled.
+ */
+export async function updateEvent(e: ScheduledEvent, change: EventChange, zoneTitle = "", now = new Date()) {
   const moved = change.startsAt.getTime() !== e.startsAt.getTime();
-  const [result] = await db.update(scheduledEvent)
-    .set({ ...change, ...(moved ? { reminderSentAt: null } : {}) })
-    .where(and(eq(scheduledEvent.id, e.id), eq(scheduledEvent.status, "SCHEDULED")));
-  return result.affectedRows === 1;
+  return db.transaction(async (tx) => {
+    const [result] = await tx.update(scheduledEvent)
+      .set({ ...change, ...(moved ? { reminderSentAt: null } : {}) })
+      .where(and(eq(scheduledEvent.id, e.id), eq(scheduledEvent.status, "SCHEDULED")));
+    if (result.affectedRows !== 1) return false;
+    if (!eventChanged(e, change)) return true;
+    const reminded = await tx.select({ userId: eventReminder.userId }).from(eventReminder).where(eq(eventReminder.eventId, e.id)).for("share");
+    const notices = changedRows({ ...e, ...change }, zoneTitle, reminded.map((r) => r.userId), now);
+    if (notices.length) await tx.insert(outbox).values(notices);
+    return true;
+  });
 }
 
 /** Cancels a scheduled event and, in the same transaction, tells whoever set a reminder. False if it was not scheduled. */

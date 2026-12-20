@@ -53,6 +53,12 @@ public class AssessmentAuthorization {
         throw new ForbiddenException(ErrorCode.INSTRUCTOR_ACCESS_REQUIRED, "Only the assignment instructor can access this resource");
     }
 
+    public void requireCourseParticipant(String currentUserId, String courseId) {
+        if (!authorization.canParticipateInCourse(currentUserId, courseId)) {
+            throw new ForbiddenException(ErrorCode.NOT_ENROLLED_IN_COURSE, "Not enrolled in this course");
+        }
+    }
+
     public AssignmentSubmission requireAssignmentSubmissionDeleteAllowed(String currentUserId, String submissionId) {
         AssignmentSubmission submission = findAssignmentSubmission(submissionId);
         if (authorization.isLessonInstructor(submission.getAssignmentId(), currentUserId)) {

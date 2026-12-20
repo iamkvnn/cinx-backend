@@ -16,6 +16,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -43,5 +44,15 @@ public class CertificateConditionsController {
             @Valid @RequestBody CertificateConditionsRequest request) {
         String userId = AuthenticationUtil.extractUserId();
         return ResponseEntity.ok(ApiResponse.success("Conditions saved", certificateApiMapper.toResponse(certificateService.saveConditions(userId, courseId, certificateApiMapper.toCommand(request)))));
+    }
+
+    @Operation(summary = "Preview how proposed certificate conditions affect every pending request", security = @SecurityRequirement(name = "bearer-jwt"))
+    @PostMapping("/preview")
+    public ResponseEntity<ApiResponse<CertificateConditionsResponse.Impact>> preview(
+            @PathVariable String courseId,
+            @Valid @RequestBody CertificateConditionsRequest request) {
+        String userId = AuthenticationUtil.extractUserId();
+        return ResponseEntity.ok(ApiResponse.success("Conditions impact calculated", certificateApiMapper.toResponse(
+                certificateService.previewConditions(userId, courseId, certificateApiMapper.toCommand(request)))));
     }
 }

@@ -158,6 +158,13 @@ public class RabbitMQConfig {
     }
 
     @Bean
+    public Binding campusEventChangedBinding() {
+        return BindingBuilder.bind(campusQueue())
+                .to(paymentExchange())
+                .with("campus.event.changed");
+    }
+
+    @Bean
     public Binding campusEventCancelledBinding() {
         return BindingBuilder.bind(campusQueue())
                 .to(paymentExchange())
@@ -284,6 +291,13 @@ public class RabbitMQConfig {
         return BindingBuilder.bind(learningQueue())
                 .to(learningExchange())
                 .with("learning.lesson.build.finished");
+    }
+
+    @Bean
+    public Binding learningInstructorWorkBinding() {
+        return BindingBuilder.bind(learningQueue())
+                .to(learningExchange())
+                .with("learning.instructor-work.created");
     }
 
     @Bean

@@ -129,8 +129,9 @@ then `FAILED`). Learning turns it into XP and counts the day for the streak.
 Through the same outbox, for notification (`events.ts`, at most 500 recipients per message):
 `campus.event.scheduled` to the instructor's learners, or the course's for an event about one (learning's list;
 if learning cannot be read the event is still scheduled and nobody is told), `campus.event.reminder.due` 15 minutes
-before the start to whoever rang the bell (a 60 s timer claims each event once through `reminder_sent_at`), and
-`campus.event.cancelled` to them when the host cancels. `threads/` writes `campus.thread.replied` with each reply
+before the start to whoever rang the bell (a 60 s timer claims each event once through `reminder_sent_at`),
+`campus.event.changed` to them when the host edits the title, kind or time, and `campus.event.cancelled` when the host
+cancels. `threads/` writes `campus.thread.replied` with each reply
 (with the zone's or club's title as `placeTitle`), to the thread's author unless they replied themselves.
 
 **Seasons.** `season` (seeded by `drizzle/0008_seasons.sql`, with the sources of its dates) holds Noel, Tết, exam
@@ -173,7 +174,7 @@ index would have to move to a shared store (Redis presence) first.
 room `campus-<roomId>`, and only a token from that campus room opens it: the room is the boundary nobody can listen
 across. Inside it the server picks who hears whom: a player in a group (the running quiz it plays, the live
 lecture it sits in, else its session; the host joins the quiz, else the lecture) hears that group only, wherever its members
-stand; anyone else hears the players within 8 m who are not in a group. Four times a second each listener's
+stand; anyone else hears the players within `CAMPUS_EARSHOT` metres (16 by default, at most 30) who are not in a group. Four times a second each listener's
 subscriptions are brought to that set, calling LiveKit only for what changed. A modified client can still subscribe
 itself to anyone in the same LiveKit room; LiveKit has no server lock inside a room. Each player carries `mic`
 (`off`, `on`, `muted`). Personal mute and block are the listener's own, in cinx-web.

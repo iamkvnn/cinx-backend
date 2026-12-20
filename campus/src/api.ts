@@ -195,7 +195,8 @@ export function campusApi() {
     if (e.startsAt.getTime() <= now.getTime()) return problem(res, 409, "Conflict", "An event that has started cannot be edited");
     const input = validateEvent(req.body ?? {}, now);
     if ("error" in input) return problem(res, 400, "Bad Request", String(input.error));
-    if (!(await updateEvent(e, { title: input.title, kind: input.kind, startsAt: input.startsAt, endsAt: input.endsAt }))) return problem(res, 404, "Not Found", "Event not found");
+    const zoneTitle = (await findZone(e.zoneId))?.title ?? "";
+    if (!(await updateEvent(e, { title: input.title, kind: input.kind, startsAt: input.startsAt, endsAt: input.endsAt }, zoneTitle))) return problem(res, 404, "Not Found", "Event not found");
     ok(res, "Campus event updated successfully", { id: e.id, title: input.title, kind: input.kind, startsAt: input.startsAt.toISOString(), endsAt: input.endsAt.toISOString() });
   });
 

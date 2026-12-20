@@ -2,6 +2,7 @@ package com.cinx.learning.notificationprojection.application;
 
 import com.cinx.learning.notificationprojection.application.event.CertificateApprovedEvent;
 import com.cinx.learning.notificationprojection.application.event.CertificateRequestedEvent;
+import com.cinx.learning.notificationprojection.application.event.InstructorWorkEvent;
 import com.cinx.learning.notificationprojection.application.event.StudyReminderDueEvent;
 import com.cinx.learning.notificationprojection.application.event.SubtitleJobFinishedEvent;
 import com.cinx.learning.shared.domain.DailyGoalType;
@@ -18,6 +19,8 @@ public interface LearningNotifications {
     void publishCertificateRequested(CertificateRequestedEvent event);
 
     void publishCertificateApproved(CertificateApprovedEvent event);
+
+    void publishInstructorWork(InstructorWorkEvent event);
 
     /** One per job and outcome: the event id is derived from both. */
     void publishSubtitleJobFinished(SubtitleJobFinishedEvent event);

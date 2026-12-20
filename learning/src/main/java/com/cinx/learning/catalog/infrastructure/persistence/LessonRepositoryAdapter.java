@@ -138,14 +138,14 @@ class LessonRepositoryAdapter implements LessonRepository {
     @Transactional
     public void delete(Lesson entity) {
         if (entity.getId() != null) {
-            jpa.deleteById(entity.getId());
+            jpa.deleteRowById(entity.getId());
         }
     }
 
     @Override
     @Transactional
     public void deleteAll(Iterable<Lesson> entities) {
-        entities.forEach(entity -> { if (entity.getId() != null) jpa.deleteById(entity.getId()); });
+        entities.forEach(entity -> { if (entity.getId() != null) jpa.deleteRowById(entity.getId()); });
     }
 
     @Override

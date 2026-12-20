@@ -24,6 +24,38 @@ final class LearningTemplates {
         );
     }
 
+    /** A submission, a quiz with essays or a rejected course waits in the instructor's inbox; null for an unknown kind. */
+    NotificationMessage instructorWork(String kind, String courseId, String courseTitle, String lessonTitle) {
+        String course = defaultText(courseTitle, "khóa học của bạn");
+        String lesson = lessonTitle == null || lessonTitle.isBlank() ? null : lessonTitle;
+        String where = lesson == null ? "trong khóa học \"" + course + "\"" : "\"" + lesson + "\" trong khóa học \"" + course + "\"";
+        NotificationKind type;
+        String title;
+        String body;
+        switch (kind == null ? "" : kind) {
+            case "ASSIGNMENT_SUBMITTED" -> {
+                type = NotificationKind.ASSIGNMENT_SUBMITTED;
+                title = "Có bài nộp mới cần chấm";
+                body = "Một học viên vừa nộp bài " + where + ". Vào hộp việc để chấm.";
+            }
+            case "QUIZ_ESSAY_SUBMITTED" -> {
+                type = NotificationKind.QUIZ_ESSAY_SUBMITTED;
+                title = "Có bài tự luận cần chấm";
+                body = "Một học viên vừa nộp bài kiểm tra có câu tự luận trong khóa học \"" + course + "\". Vào hộp việc để chấm.";
+            }
+            case "COURSE_REJECTED" -> {
+                type = NotificationKind.COURSE_REJECTED;
+                title = "Khóa học chưa được duyệt";
+                body = "Khóa học \"" + course + "\" chưa được duyệt. Xem ghi chú của người duyệt trong hộp việc.";
+            }
+            default -> {
+                return null;
+            }
+        }
+        return message(type, title, body, title + " - " + course, paragraphs(body), courseId, "/instructor/inbox",
+                metadata("courseId", courseId, "courseTitle", course));
+    }
+
     NotificationMessage certificateApproved(String requestId, String userName, String courseId,
                                                    String courseTitle, String certificateUrl) {
         String safeCourseTitle = defaultText(courseTitle, "khóa học của bạn");

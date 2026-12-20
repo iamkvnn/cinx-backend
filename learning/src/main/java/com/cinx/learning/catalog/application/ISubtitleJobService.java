@@ -22,6 +22,9 @@ public interface ISubtitleJobService {
 
     void markFailed(String jobId, String errorCode, String errorMessage);
 
+    /** Stops queued or running work and removes job history that belongs to a video being replaced. */
+    void invalidateForVideoReplacement(String lessonId);
+
     /** After a job finished or failed: charge its minutes from what subtitle-ai measured, or free them. */
     void finishMinutes(String jobId, Double measuredSeconds);
 }

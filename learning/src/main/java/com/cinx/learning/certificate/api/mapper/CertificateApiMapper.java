@@ -13,6 +13,7 @@ import org.mapstruct.Mapper;
 public interface CertificateApiMapper {
     CertificateConditionsCommand toCommand(CertificateConditionsRequest request);
     CertificateConditionsResponse toResponse(CertificateConditionsView view);
+    CertificateConditionsResponse.Impact toResponse(CertificateConditionsView.Impact view);
     CertificateRequestResponse toResponse(CertificateRequestView view);
     com.cinx.learning.certificate.api.dto.response.CertificateConditionsResponse.Saved toResponse(com.cinx.learning.certificate.application.query.CertificateConditionsView.Saved view);
     com.cinx.learning.certificate.api.dto.response.CertificateConditionsResponse.BatchResult toResponse(com.cinx.learning.certificate.application.query.CertificateConditionsView.BatchResult view);

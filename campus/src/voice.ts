@@ -18,7 +18,8 @@ export async function voiceToken(room: string, identity: string, who: { userId: 
   // the account id rides along so a listener's own mute and block lists apply to people it cannot see
   const at = new AccessToken(config.voice.apiKey, config.voice.apiSecret, { identity, name: who.name, metadata: who.userId, ttl: "1h" });
   at.addGrant({ roomJoin: true, room, canPublish, canPublishSources: [TrackSource.MICROPHONE], canSubscribe: true, canPublishData: false });
-  return { url: config.voice.url, token: await at.toJwt() };
+  // the client fades a speaker's volume out to the same distance the server hears at
+  return { url: config.voice.url, token: await at.toJwt(), earshot: config.hearing.earshot };
 }
 
 /** The sid of the participant's microphone track as LiveKit holds it, never as the client says; null when none. */

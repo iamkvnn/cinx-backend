@@ -1,5 +1,7 @@
 package com.cinx.learning.assessment.application;
 
+import com.cinx.learning.notificationprojection.application.InstructorWorkKind;
+import com.cinx.learning.notificationprojection.application.InstructorWorkNotifier;
 import com.cinx.learning.shared.application.LearningAuthorizationService;
 import com.cinx.learning.shared.application.Paging;
 import com.cinx.common.paging.PageQuery;
@@ -60,6 +62,7 @@ public class QuizService implements IQuizService {
     private final IReviewService reviews;
     private final TransactionOperations transactions;
     private final LearningAuthorizationService authorizationService;
+    private final InstructorWorkNotifier instructorWork;
 
     /**
      * A learner lists their own sessions; the lesson's instructor lists a learner's, or everyone's when no learner is
@@ -313,6 +316,7 @@ public class QuizService implements IQuizService {
                     quizSession.getQuizLessonId(), effectiveScore);
         } else {
             log.info("Quiz session {} pending essay grading. rawScore={}", quizSessionId, rawScore);
+            instructorWork.notify(InstructorWorkKind.QUIZ_ESSAY_SUBMITTED, quizSession.getCourseId(), null);
         }
 
         return toView(quizSession);

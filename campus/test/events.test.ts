@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cancelledRows, chunk, reminderDue, reminderOpen, reminderRows, scheduledRows, type ScheduledEvent } from "../src/events.ts";
+import { cancelledRows, changedRows, chunk, eventChanged, reminderDue, reminderOpen, reminderRows, scheduledRows, type ScheduledEvent } from "../src/events.ts";
 
 const now = new Date("2026-11-13T12:00:00Z");
 const event: ScheduledEvent = {
@@ -50,6 +50,27 @@ test("reminder and cancellation notices carry the contract's fields", () => {
   assert.equal(cancelled.routingKey, "campus.event.cancelled");
   assert.deepEqual(Object.keys(cancelled.payload), ["eventId", "zoneId", "zoneTitle", "title", "startsAt", "recipientIds", "occurredAt"]);
   assert.equal(cancelledRows(event, "Z", [], now).length, 0);
+});
+
+test("a change notice carries the event as it is now to whoever rang the bell", () => {
+  const edited = { ...event, title: "Chữa bài SQL buổi 2", startsAt: new Date("2026-11-13T15:00:00Z") };
+  const [row] = changedRows(edited, "Z", ["u-1", "u-1", "u-2"], now);
+  assert.equal(row.routingKey, "campus.event.changed");
+  assert.equal(row.eventType, "CampusEventChanged");
+  assert.deepEqual(row.payload, {
+    eventId: "ev-1", zoneId: "z-1", zoneTitle: "Z", title: "Chữa bài SQL buổi 2", kind: "lecture",
+    startsAt: "2026-11-13T15:00:00.000Z", recipientIds: ["u-1", "u-2"], occurredAt: "2026-11-13T12:00:00.000Z",
+  });
+  assert.equal(changedRows(edited, "Z", [], now).length, 0);
+});
+
+test("an edit counts as a change only when the title, kind or time differ", () => {
+  const same = { title: event.title, kind: event.kind, startsAt: new Date(event.startsAt), endsAt: new Date(event.endsAt) };
+  assert.equal(eventChanged(event, same), false);
+  assert.equal(eventChanged(event, { ...same, title: "Khác" }), true);
+  assert.equal(eventChanged(event, { ...same, kind: "quiz" }), true);
+  assert.equal(eventChanged(event, { ...same, startsAt: minutes(120) }), true);
+  assert.equal(eventChanged(event, { ...same, endsAt: minutes(180) }), true);
 });
 
 test("TC-CMP-08-02 the reminder is due from 15 minutes before the start until the start", () => {

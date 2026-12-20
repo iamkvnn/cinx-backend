@@ -253,6 +253,22 @@ public class SubtitleJobService implements ISubtitleJobService {
         markFailedJob(job, errorCode, errorMessage);
     }
 
+    @Override
+    @Transactional
+    public void invalidateForVideoReplacement(String lessonId) {
+        List<SubtitleJob> jobs = subtitleJobRepository.findByVideoLessonLessonIdOrderByCreatedAtDesc(lessonId);
+        List<SubtitleJob> finished = new ArrayList<>();
+        for (SubtitleJob job : jobs) {
+            if (job.getStatus() == SubtitleJobStatus.QUEUED || job.getStatus() == SubtitleJobStatus.PROCESSING) {
+                subtitleMinutes.release(job.getId());
+                markFailedJob(job, "VIDEO_REPLACED", "The video was replaced before subtitle generation finished.");
+            } else {
+                finished.add(job);
+            }
+        }
+        subtitleJobRepository.deleteAll(finished);
+    }
+
     private SubtitleJob newJob(
             VideoLesson videoLesson,
             SubtitleJobType jobType,
