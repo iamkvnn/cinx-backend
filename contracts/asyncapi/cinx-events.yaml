@@ -239,6 +239,31 @@ channels:
         queue: notification.campus.queue
         bindingKey: campus.event.reminder.due
 
+  campusEventChanged:
+    address: campus.event.changed
+    servers:
+      - $ref: "#/servers/rabbitmq"
+    messages:
+      CampusEventChanged:
+        $ref: "#/components/messages/CampusEventChanged"
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: cinx.domain.events
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: "0.3.0"
+    x-producer:
+      service: campus
+      implementation: campus/src/events.ts updateEvent (outbox, same transaction as the edit) and campus/src/relay.ts
+    x-consumers:
+      - service: notification
+        queue: notification.campus.queue
+        bindingKey: campus.event.changed
+
   campusEventCancelled:
     address: campus.event.cancelled
     servers:
@@ -2007,6 +2032,18 @@ operations:
     x-producer: campus
     x-consumers: [notification]
 
+  publishCampusEventChanged:
+    action: send
+    description: >-
+      The host changed a scheduled event's title, kind or time; sent to the learners who set a reminder on it, nothing
+      when nobody did. Carries the event as it is now.
+    channel:
+      $ref: "#/channels/campusEventChanged"
+    bindings:
+      amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
+    x-producer: campus
+    x-consumers: [notification]
+
   publishCampusEventCancelled:
     action: send
     description: >-
@@ -2627,6 +2664,15 @@ components:
       payload:
         $ref: "#/components/schemas/CampusEventReminderDuePayload"
       x-event-type: CampusEventReminderDue
+      x-event-version: 1
+
+    CampusEventChanged:
+      name: CampusEventChanged
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/CampusEventChangedPayload"
+      x-event-type: CampusEventChanged
       x-event-version: 1
 
     CampusEventCancelled:
@@ -3458,6 +3504,22 @@ components:
         zoneTitle: { type: string }
         title: { type: string, minLength: 1 }
         kind: { type: string, enum: [quiz, lecture, meetup] }
+        startsAt: { type: string, format: date-time }
+        recipientIds:
+          $ref: "#/components/schemas/CampusRecipientIds"
+        occurredAt: { type: string, format: date-time }
+
+    CampusEventChangedPayload:
+      type: object
+      additionalProperties: false
+      description: eventId is the campus event's id; title, kind and startsAt are the event as it is now.
+      required: [eventId, zoneId, zoneTitle, title, kind, startsAt, recipientIds, occurredAt]
+      properties:
+        eventId: { type: string, minLength: 1 }
+        zoneId: { type: string, minLength: 1 }
+        zoneTitle: { type: string }
+        title: { type: string, minLength: 1 }
+        kind: { type: string, minLength: 1 }
         startsAt: { type: string, format: date-time }
         recipientIds:
           $ref: "#/components/schemas/CampusRecipientIds"

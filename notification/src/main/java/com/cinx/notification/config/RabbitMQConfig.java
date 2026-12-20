@@ -158,6 +158,13 @@ public class RabbitMQConfig {
     }
 
     @Bean
+    public Binding campusEventChangedBinding() {
+        return BindingBuilder.bind(campusQueue())
+                .to(paymentExchange())
+                .with("campus.event.changed");
+    }
+
+    @Bean
     public Binding campusEventCancelledBinding() {
         return BindingBuilder.bind(campusQueue())
                 .to(paymentExchange())

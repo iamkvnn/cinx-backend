@@ -107,6 +107,11 @@ public class NotificationFormatter {
         return campus.campusEventReminder(eventId, zoneId, zoneTitle, eventTitle, kind, startsAt);
     }
 
+    public NotificationMessage campusEventChanged(String eventId, String zoneId, String zoneTitle,
+            String eventTitle, String kind, Instant startsAt) {
+        return campus.campusEventChanged(eventId, zoneId, zoneTitle, eventTitle, kind, startsAt);
+    }
+
     public NotificationMessage campusEventCancelled(String eventId, String zoneId, String zoneTitle, String eventTitle, Instant startsAt) {
         return campus.campusEventCancelled(eventId, zoneId, zoneTitle, eventTitle, startsAt);
     }

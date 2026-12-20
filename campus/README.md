@@ -129,8 +129,9 @@ then `FAILED`). Learning turns it into XP and counts the day for the streak.
 Through the same outbox, for notification (`events.ts`, at most 500 recipients per message):
 `campus.event.scheduled` to the instructor's learners, or the course's for an event about one (learning's list;
 if learning cannot be read the event is still scheduled and nobody is told), `campus.event.reminder.due` 15 minutes
-before the start to whoever rang the bell (a 60 s timer claims each event once through `reminder_sent_at`), and
-`campus.event.cancelled` to them when the host cancels. `threads/` writes `campus.thread.replied` with each reply
+before the start to whoever rang the bell (a 60 s timer claims each event once through `reminder_sent_at`),
+`campus.event.changed` to them when the host edits the title, kind or time, and `campus.event.cancelled` when the host
+cancels. `threads/` writes `campus.thread.replied` with each reply
 (with the zone's or club's title as `placeTitle`), to the thread's author unless they replied themselves.
 
 **Seasons.** `season` (seeded by `drizzle/0008_seasons.sql`, with the sources of its dates) holds Noel, Tết, exam

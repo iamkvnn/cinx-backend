@@ -42,6 +42,18 @@ final class CampusTemplates {
                 campusAction(zoneId), campusMetadata(eventId, zoneId, zone, kind, startsAt));
     }
 
+    /** A campus event the learner set a reminder for was edited by its host; the title and time are the new ones. */
+    NotificationMessage campusEventChanged(String eventId, String zoneId, String zoneTitle, String eventTitle,
+                                                  String kind, Instant startsAt) {
+        String safeTitle = defaultText(eventTitle, "Sự kiện bạn hẹn");
+        String zone = defaultText(zoneTitle, "Campus");
+        String title = "Sự kiện đã đổi";
+        String body = capitalize(campusKind(kind)) + " \"" + safeTitle + "\" ở " + zone + " nay diễn ra" + campusTime(startsAt)
+                + ". Nhắc hẹn của bạn vẫn còn.";
+        return message(NotificationKind.CAMPUS_EVENT_CHANGED, title, body, title + " - " + safeTitle, paragraphs(body), eventId,
+                campusAction(zoneId), campusMetadata(eventId, zoneId, zone, kind, startsAt));
+    }
+
     /** A campus event the learner set a reminder for was cancelled by its host. */
     NotificationMessage campusEventCancelled(String eventId, String zoneId, String zoneTitle, String eventTitle,
                                                     Instant startsAt) {

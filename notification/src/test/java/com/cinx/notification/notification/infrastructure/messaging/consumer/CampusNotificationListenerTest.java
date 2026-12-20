@@ -70,6 +70,18 @@ class CampusNotificationListenerTest {
     }
 
     @Test
+    void anEditTellsWhoRangTheBellInTheAppAndByPush() throws Exception {
+        listener.handle(notice("u-4"), channel, 4L, "msg-4", "campus.event.changed");
+
+        NotificationContext ctx = dispatched();
+        assertThat(ctx.channels()).containsExactly("IN_APP", "PUSH");
+        assertThat(ctx.inAppPayload())
+                .containsEntry("type", "CAMPUS_EVENT_CHANGED")
+                .containsEntry("title", "Sự kiện đã đổi");
+        verify(channel).basicAck(4L, false);
+    }
+
+    @Test
     void aCancellationTellsWhoRangTheBell() throws Exception {
         CampusEventNotice event = notice("u-3");
         event.setKind(null);

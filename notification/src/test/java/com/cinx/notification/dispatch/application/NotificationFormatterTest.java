@@ -61,6 +61,10 @@ class NotificationFormatterTest {
 
         assertThat(formatter.campusEventReminder("ev-1", "z-1", "Khu của thầy Minh", "Hỏi đáp AI", "meetup", startsAt).message())
                 .isEqualTo("Buổi giao lưu \"Hỏi đáp AI\" ở Khu của thầy Minh bắt đầu lúc 00:30 thứ Hai 16/11. Vào khu thôi!");
+        NotificationMessage changed = formatter.campusEventChanged("ev-1", "z-1", "Khu của thầy Minh", "Hỏi đáp AI", "meetup", startsAt);
+        assertThat(changed.type()).isEqualTo("CAMPUS_EVENT_CHANGED");
+        assertThat(changed.message())
+                .isEqualTo("Buổi giao lưu \"Hỏi đáp AI\" ở Khu của thầy Minh nay diễn ra lúc 00:30 thứ Hai 16/11. Nhắc hẹn của bạn vẫn còn.");
         NotificationMessage cancelled = formatter.campusEventCancelled("ev-1", "z-1", "Khu của thầy Minh", "Hỏi đáp AI", startsAt);
         assertThat(cancelled.type()).isEqualTo("CAMPUS_EVENT_CANCELLED");
         assertThat(cancelled.message()).isEqualTo("Sự kiện \"Hỏi đáp AI\" ở Khu của thầy Minh lúc 00:30 thứ Hai 16/11 đã bị hủy.");
