@@ -13,6 +13,7 @@ import com.cinx.common.exception.BadRequestException;
 import com.cinx.common.exception.ConflictException;
 import com.cinx.common.exception.NotFoundException;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -60,6 +61,7 @@ class OrderPaymentServiceTest {
     }
 
     @Test
+    @Tag("TC-COM-05-01")
     void issuesALinkForTheStoredTotalAndKeepsTheAttempt() {
         givenOrder(true, false, false, "199000.00");
         givenProviderAcceptsAndCreates();
@@ -89,13 +91,14 @@ class OrderPaymentServiceTest {
     }
 
     @Test
+    @Tag("TC-COM-05-01.1")
     void aLiveLinkForTheSameOrderAndGatewayIsReusedNotReissued() {
         givenOrder(true, false, false, "199000.00");
         givenProviderAcceptsAndCreates();
         PaymentAttempt live = PaymentAttempt.builder().id("a1").orderId("order-1").provider(PaymentProviderName.MOMO)
                 .providerReference("ref").status(PaymentAttemptStatus.CREATED).amount(new BigDecimal("199000.00"))
                 .paymentUrl("https://pay.example/live").expiresAt(NOW.plusMinutes(5)).createdAt(NOW).updatedAt(NOW).build();
-        when(attemptRepository.findLiveAttempt("order-1", PaymentProviderName.MOMO, NOW)).thenReturn(Optional.of(live));
+        when(attemptRepository.findLiveAttempt("order-1", PaymentProviderName.MOMO, PaymentClient.WEB, NOW)).thenReturn(Optional.of(live));
 
         PaymentLink link = service.createPayment("user-1", "order-1", PaymentProviderName.MOMO, PaymentClient.WEB, "203.0.113.7");
 
@@ -105,6 +108,7 @@ class OrderPaymentServiceTest {
     }
 
     @Test
+    @Tag("TC-COM-05-02")
     void anotherLearnersOrderLooksNonexistent() {
         // the order feature answers nothing for an order that is not the caller's
         when(orders.lockForUser("someone-else", "order-1")).thenReturn(Optional.empty());
@@ -123,6 +127,7 @@ class OrderPaymentServiceTest {
     }
 
     @Test
+    @Tag("TC-COM-05-02")
     void anAlreadyPaidOrderIsAConflict() {
         givenOrder(false, true, false, "199000.00");
 
@@ -141,6 +146,7 @@ class OrderPaymentServiceTest {
     }
 
     @Test
+    @Tag("TC-COM-05-02")
     void aGatewayWithoutKeysIsRefused() {
         givenOrder(true, false, false, "199000.00");
         when(provider.available()).thenReturn(false);
@@ -151,6 +157,7 @@ class OrderPaymentServiceTest {
     }
 
     @Test
+    @Tag("TC-COM-05-02")
     void aGatewayThatCannotTakeTheAmountIsRefused() {
         givenOrder(true, false, false, "500.00");
         when(provider.available()).thenReturn(true);

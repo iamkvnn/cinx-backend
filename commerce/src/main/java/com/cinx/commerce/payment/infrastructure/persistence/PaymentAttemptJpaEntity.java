@@ -1,6 +1,7 @@
 package com.cinx.commerce.payment.infrastructure.persistence;
 
 import com.cinx.commerce.payment.domain.PaymentAttemptStatus;
+import com.cinx.commerce.payment.domain.PaymentClient;
 import com.cinx.commerce.payment.domain.PaymentProviderName;
 
 import jakarta.persistence.*;
@@ -20,6 +21,7 @@ public class PaymentAttemptJpaEntity {
     @Enumerated(EnumType.STRING) @Column(nullable = false) private PaymentAttemptStatus status;
     @Column(nullable = false, precision = 19, scale = 2) private BigDecimal amount;
     @Column(nullable = false, columnDefinition = "TEXT") private String paymentUrl;
+    @Enumerated(EnumType.STRING) private PaymentClient client;
     @Column(nullable = false) private LocalDateTime expiresAt;
     @Column(nullable = false) private LocalDateTime createdAt;
     @Column(nullable = false) private LocalDateTime updatedAt;

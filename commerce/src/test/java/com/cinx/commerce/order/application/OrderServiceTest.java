@@ -16,6 +16,7 @@ import com.cinx.common.exception.BadRequestException;
 import com.cinx.common.exception.ConflictException;
 import com.cinx.common.exception.NotFoundException;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -32,10 +33,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -70,6 +71,8 @@ class OrderServiceTest {
     }
 
     @Test
+    @Tag("TC-COM-04-01")
+    @Tag("TC-COMR-08-03")
     void checkoutPricesTheCartSnapshotsEachLineAndClearsTheCart() {
         givenCart("c1", "c2");
         givenCourse("c1", "100000.00", "i1");
@@ -97,6 +100,7 @@ class OrderServiceTest {
     }
 
     @Test
+    @Tag("TC-COM-04-02")
     void theSameKeyWithTheSameRequestReturnsTheStoredOrderAndChangesNothing() {
         CommerceOrder stored = CommerceOrder.builder().id("o1").userId("user-1").requestFingerprint(NO_VOUCHER_FINGERPRINT)
                 .originalAmount(BigDecimal.TEN).discountAmount(BigDecimal.ZERO).totalAmount(BigDecimal.TEN)
@@ -110,6 +114,7 @@ class OrderServiceTest {
     }
 
     @Test
+    @Tag("TC-COM-04-02")
     void theSameKeyWithAnotherVoucherIsRefused() {
         CommerceOrder stored = CommerceOrder.builder().id("o1").userId("user-1").requestFingerprint(NO_VOUCHER_FINGERPRINT)
                 .items(List.of()).build();
@@ -138,6 +143,7 @@ class OrderServiceTest {
     }
 
     @Test
+    @Tag("TC-COM-04-03")
     void anEmptyCartIsRefused() {
         when(cart.courseIdsOf("user-1")).thenReturn(List.of());
 
@@ -146,6 +152,7 @@ class OrderServiceTest {
     }
 
     @Test
+    @Tag("TC-COM-04-03")
     void aCourseTheLearnerAlreadyOwnsBlocksTheCheckout() {
         givenCart("c1", "c2");
         when(orders.findPaidCourseIds("user-1")).thenReturn(List.of("c2"));
@@ -182,7 +189,7 @@ class OrderServiceTest {
         givenCourse("c1", "100000.00", "i1");
         givenCourse("c2", "50000.00", "i2");
         AppliedVoucher applied = new AppliedVoucher("v1", "SAVE10", DiscountType.FIXED, new BigDecimal("30000.00"),
-                new BigDecimal("100000.00"), new BigDecimal("30000.00"), Set.of("c1"), false);
+                new BigDecimal("150000.00"), new BigDecimal("30000.00"), false);
         when(vouchers.apply(eq("user-1"), eq("SAVE10"), any())).thenReturn(applied);
 
         OrderView view = service.checkout("user-1", "key-1", new CheckoutCommand(" save10 ", null));
@@ -194,19 +201,20 @@ class OrderServiceTest {
         order.verify(cart).clear("user-1");
         assertThat(saved.getValue().getDiscountAmount()).isEqualByComparingTo("30000");
         assertThat(saved.getValue().getTotalAmount()).isEqualByComparingTo("120000");
-        // the whole discount lands on the one covered line: 100000 - 30000
-        assertThat(saved.getValue().getItems().get(0).getAllocatedAmount()).isEqualByComparingTo("70000");
-        assertThat(saved.getValue().getItems().get(1).getAllocatedAmount()).isEqualByComparingTo("50000");
+        // the discount is spread over the whole order in proportion to the line prices
+        assertThat(saved.getValue().getItems().get(0).getAllocatedAmount()).isEqualByComparingTo("80000");
+        assertThat(saved.getValue().getItems().get(1).getAllocatedAmount()).isEqualByComparingTo("40000");
         assertThat(view.voucher()).isEqualTo(new OrderView.VoucherSnapshot("SAVE10", DiscountType.FIXED, new BigDecimal("30000.00")));
         verify(events).publish(eq("CommerceOrderStatusChanged"), anyString(), anyMap());
     }
 
     @Test
+    @Tag("TC-COM-04-04")
     void aVoucherThatCoversTheWholeCartPaysTheOrderAtOnceWithItsPaidEvent() {
         givenCart("c1");
         givenCourse("c1", "100000.00", "i1");
         AppliedVoucher applied = new AppliedVoucher("v1", "FREE", DiscountType.FIXED, new BigDecimal("100000.00"),
-                new BigDecimal("100000.00"), new BigDecimal("100000.00"), Set.of("c1"), true);
+                new BigDecimal("100000.00"), new BigDecimal("100000.00"), true);
         when(vouchers.apply(eq("user-1"), eq("FREE"), any())).thenReturn(applied);
 
         OrderView view = service.checkout("user-1", "key-1", new CheckoutCommand("FREE", null));
@@ -232,6 +240,7 @@ class OrderServiceTest {
     }
 
     @Test
+    @Tag("TC-COM-06-01")
     void cancellingAPendingOrderRecordsWhenAndLeavesTheVoucherConsumed() {
         CommerceOrder pending = CommerceOrder.builder().id("o1").userId("user-1").status(OrderStatus.PENDING).items(List.of()).build();
         when(orders.lockById("o1")).thenReturn(Optional.of(pending));
@@ -246,6 +255,7 @@ class OrderServiceTest {
     }
 
     @Test
+    @Tag("TC-COM-06-02")
     void anotherLearnersOrderCannotBeCancelledAndLooksNonexistent() {
         CommerceOrder pending = CommerceOrder.builder().id("o1").userId("user-1").status(OrderStatus.PENDING).items(List.of()).build();
         when(orders.lockById("o1")).thenReturn(Optional.of(pending));
@@ -255,6 +265,7 @@ class OrderServiceTest {
     }
 
     @Test
+    @Tag("TC-COM-06-01")
     void onlyAPendingOrderCanBeCancelled() {
         for (OrderStatus status : new OrderStatus[]{OrderStatus.PAID, OrderStatus.CANCELLED}) {
             CommerceOrder order = CommerceOrder.builder().id("o-" + status).userId("user-1").status(status).items(List.of()).build();
@@ -265,6 +276,7 @@ class OrderServiceTest {
     }
 
     @Test
+    @Tag("TC-COM-06-02")
     void readingAnotherLearnersOrderIsNotFoundButAnAdministratorMayReadAny() {
         CommerceOrder order = CommerceOrder.builder().id("o1").userId("user-1").status(OrderStatus.PAID).items(List.of()).build();
         when(orders.findByIdAndUserId("o1", "someone-else")).thenReturn(Optional.empty());
@@ -286,6 +298,23 @@ class OrderServiceTest {
         assertThat(page.content()).extracting(OrderView::id).containsExactly("o1");
         assertThat(page.totalElements()).isEqualTo(21);
         assertThat(page.totalPages()).isEqualTo(2);
+    }
+
+    @Test
+    @Tag("TC-COM-08-01")
+    void aVoucherOnASelectionDiscountsOnlyTheSelectedCoursesAndLeavesTheOtherInTheCart() {
+        givenCart("a", "b");
+        givenCourse("a", "100000.00", "i1");
+        AppliedVoucher applied = new AppliedVoucher("v1", "SAVE10", DiscountType.PERCENT, new BigDecimal("10"),
+                new BigDecimal("100000.00"), new BigDecimal("10000.00"), false);
+        when(vouchers.apply(eq("user-1"), eq("SAVE10"), any())).thenReturn(applied);
+
+        OrderView view = service.checkout("user-1", "key-1", new CheckoutCommand("SAVE10", List.of("a")));
+
+        verify(vouchers).apply(eq("user-1"), eq("SAVE10"), argThat(list -> list.size() == 1 && list.get(0).courseId().equals("a")));
+        assertThat(view.totalAmount()).isEqualByComparingTo("90000");
+        verify(cart).remove("user-1", List.of("a"));
+        verify(cart, never()).clear(any());
     }
 
     @Test

@@ -8,6 +8,7 @@ import com.cinx.commerce.payment.domain.PaymentAttemptStatus;
 import com.cinx.commerce.payment.domain.PaymentProviderName;
 import com.cinx.commerce.payment.domain.PaymentRepository;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -45,6 +46,7 @@ class PaymentCallbackServiceTest {
     }
 
     @Test
+    @Tag("TC-COM-05-03")
     void paidNoticeMarksOrderAndAttemptPaidAndRecordsThePayment() {
         PaymentAttempt attempt = attempt("100.00");
         givenAttemptAndOrder(attempt, order(true, false, false, "100.00"));

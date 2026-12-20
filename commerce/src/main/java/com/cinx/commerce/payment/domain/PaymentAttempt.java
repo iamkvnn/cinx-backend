@@ -23,6 +23,8 @@ public class PaymentAttempt {
     private PaymentAttemptStatus status;
     private BigDecimal amount;
     private String paymentUrl;
+    /** Where the link returns to; null on links issued before it was recorded. */
+    private PaymentClient client;
     private LocalDateTime expiresAt;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
