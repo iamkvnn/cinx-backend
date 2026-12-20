@@ -7,6 +7,7 @@ import com.cinx.learning.shared.domain.CourseStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -14,6 +15,14 @@ import java.util.List;
 import java.util.Optional;
 
 interface LessonJpaRepository extends JpaRepository<LessonJpaEntity, String> {
+    /**
+     * Deletes the row at once. The managed section still lists its lessons with cascade ALL, so removing the entity
+     * through the persistence context is undone at the next flush and the lesson survives.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("DELETE FROM Lesson l WHERE l.id = :id")
+    int deleteRowById(@Param("id") String id);
+
     /** The readable (published or archived) lessons with these stable ids, with section and course fetched. */
     @Query("""
         SELECT l FROM Lesson l
