@@ -16,6 +16,10 @@ public record CertificateConditionsView(
     public record Saved(CertificateConditionsView conditions, int autoApproved) {
     }
 
+    /** Counts every pending request against proposed conditions, before they are saved. */
+    public record Impact(int pending, int eligible) {
+    }
+
     public record BatchResult(List<Result> results) {
     }
 

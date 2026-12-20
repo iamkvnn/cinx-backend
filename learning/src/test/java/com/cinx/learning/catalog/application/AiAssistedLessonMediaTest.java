@@ -36,7 +36,8 @@ class AiAssistedLessonMediaTest {
     void setUp() {
         videoRepository = mock(VideoLessonRepository.class);
         videoService = new VideoService(videoRepository, mock(VideoLessonMapper.class), mock(VideoQuestionRepository.class),
-                mock(SubtitleTrackRepository.class), mock(ILessonService.class), mock(ICourseAccessService.class));
+                mock(SubtitleTrackRepository.class), mock(ObjectStorage.class), mock(ISubtitleJobService.class),
+                mock(TranscriptChanges.class), mock(ILessonService.class), mock(ICourseAccessService.class));
         ReflectionTestUtils.setField(videoService, "cdnUrl", "https://cdn.test");
         articleRepository = mock(ArticleLessonRepository.class);
         articleService = new ArticleService(articleRepository, mock(ArticleMapper.class), mock(ILessonService.class));

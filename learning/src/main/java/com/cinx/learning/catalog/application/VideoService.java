@@ -18,7 +18,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
 
 @Slf4j
@@ -29,6 +31,9 @@ public class VideoService implements IVideoService {
     private final VideoLessonMapper videoLessonMapper;
     private final VideoQuestionRepository videoQuestionRepository;
     private final SubtitleTrackRepository subtitleTrackRepository;
+    private final ObjectStorage objectStorage;
+    private final ISubtitleJobService subtitleJobService;
+    private final TranscriptChanges transcriptChanges;
     private final ILessonService lessonService;
     private final ICourseAccessService courseAccessService;
 
@@ -73,33 +78,55 @@ public class VideoService implements IVideoService {
     }
 
     @Override
+    @Transactional
     public void updateVideo(String currentUserId, String courseId, String lessonId, UpdateVideoLessonCommand request) {
         lessonService.ensureLessonInstructor(currentUserId, courseId, lessonId, LessonType.VIDEO);
-        boolean newFile = videoLessonRepository.findByLessonId(lessonId)
-                .map(existing -> request.getFileKey() != null && !request.getFileKey().equals(existing.getFileKey()))
-                .orElse(false);
-        videoLessonRepository.findByLessonId(lessonId).ifPresentOrElse(existing -> {
-            videoLessonMapper.partialUpdate(existing, request);
-            if (request.getFileKey() != null) {
-                existing.setVideoUrl(cdnUrl + "/" + request.getFileKey());
-            }
-            if (newFile) {
-                // the instructor's own upload replaces the AI video, so the label goes (BR-AIC-10)
-                existing.setAiAssisted(false);
-            }
-            videoLessonRepository.save(existing);
-        },() -> {
-            throw new NotFoundException("Video not found for lessonId: " + lessonId);
-        });
+        VideoLesson existing = videoLessonRepository.findByLessonId(lessonId)
+                .orElseThrow(() -> new NotFoundException("Video not found for lessonId: " + lessonId));
+        boolean newFile = request.getFileKey() != null && !request.getFileKey().equals(existing.getFileKey());
+        videoLessonMapper.partialUpdate(existing, request);
+        if (request.getFileKey() != null) {
+            existing.setVideoUrl(cdnUrl + "/" + request.getFileKey());
+        }
+        if (newFile) {
+            // A replacement invalidates every subtitle and question tied to the previous footage.
+            existing.setAiAssisted(false);
+            clearContentForReplacedVideo(lessonId, request.getFileKey());
+        }
+        videoLessonRepository.save(existing);
+    }
+
+    private void clearContentForReplacedVideo(String lessonId, String newFileKey) {
+        subtitleJobService.invalidateForVideoReplacement(lessonId);
+        List<SubtitleTrack> tracks = subtitleTrackRepository.findByVideoLessonLessonIdOrderByIsDefaultDescLanguageCodeAsc(lessonId);
+        List<String> fileKeys = new ArrayList<>();
+        for (SubtitleTrack track : tracks) {
+            fileKeys.add(track.getFileKey());
+            fileKeys.add(track.getOriginalFileKey());
+            fileKeys.add(track.getWordConfidenceFileKey());
+            fileKeys.add(track.getAiOriginalFileKey());
+        }
+        VideoLesson current = videoLessonRepository.findByLessonId(lessonId).orElse(null);
+        if (current != null && current.getFileKey() != null && !current.getFileKey().equals(newFileKey)) {
+            fileKeys.add(current.getFileKey());
+        }
+        subtitleTrackRepository.deleteAll(tracks);
+        if (!fileKeys.isEmpty()) objectStorage.deleteObjects(fileKeys.stream().filter(key -> key != null && !key.isBlank()).distinct().toList());
+        if (!tracks.isEmpty()) transcriptChanges.trackChanged(lessonId);
+        videoQuestionRepository.deleteAll(videoQuestionRepository.findByVideoLessonLessonIdOrderByTimestampSecondsAsc(lessonId));
     }
 
     @Override
+    @Transactional
     public void attachAiVideo(String lessonId, String fileKey, String fileName, String fileType, Long fileSize,
                               Integer durationSeconds, boolean replace) {
         VideoLesson video = videoLessonRepository.findByLessonId(lessonId).orElse(null);
-        if (video != null && video.getFileKey() != null && !video.getFileKey().isBlank() && !replace) {
+        boolean replacingFile = video != null && video.getFileKey() != null && !video.getFileKey().isBlank()
+                && !video.getFileKey().equals(fileKey);
+        if (replacingFile && !replace) {
             throw new ConflictException(ErrorCode.RESOURCE_ALREADY_EXISTS, "LESSON_HAS_FILE");
         }
+        if (replacingFile) clearContentForReplacedVideo(lessonId, fileKey);
         if (video == null) {
             video = VideoLesson.builder().lessonId(lessonId).build();
         }

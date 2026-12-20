@@ -16,6 +16,9 @@ public record CertificateConditionsResponse(
     public record Saved(CertificateConditionsResponse conditions, int autoApproved) {
     }
 
+    public record Impact(int pending, int eligible) {
+    }
+
     public record BatchResult(List<Result> results) {
     }
 
