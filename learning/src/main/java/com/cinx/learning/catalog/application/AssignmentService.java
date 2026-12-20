@@ -8,7 +8,10 @@ import com.cinx.learning.catalog.application.command.CreateAssignmentLessonComma
 import com.cinx.learning.catalog.application.command.UpdateAssignmentLessonCommand;
 import com.cinx.learning.catalog.application.query.AssignmentLessonView;
 import com.cinx.learning.catalog.application.mapper.AssignmentMapper;
-import com.cinx.learning.catalog.domain.AssignmentAttachmentRepository;
+import com.cinx.learning.catalog.domain.AssignmentAttachment;
+import java.util.LinkedHashMap;
+import java.util.ArrayList;
+import org.springframework.transaction.annotation.Transactional;
 import com.cinx.learning.catalog.domain.AssignmentLessonRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -18,7 +21,6 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class AssignmentService implements IAssignmentService {
     private final AssignmentLessonRepository assignmentLessonRepository;
-    private final AssignmentAttachmentRepository assignmentAttachmentRepository;
     private final AssignmentMapper assignmentMapper;
     private final ILessonService lessonService;
 
@@ -42,30 +44,39 @@ public class AssignmentService implements IAssignmentService {
             var assignmentLesson = assignmentMapper.toModel(request);
             assignmentLesson.setLessonId(lessonId);
             if (assignmentLesson.getAttachments() != null) {
-                assignmentLesson.getAttachments().forEach(attachment -> {
-                    attachment.setAttachmentUrl(cdnUrl + "/" + attachment.getFileKey());
-                    attachment.setAssignmentLessonId(assignmentLesson.getLessonId());
-                });
+                var unique = new LinkedHashMap<String, AssignmentAttachment>();
+                for (var file : assignmentLesson.getAttachments()) {
+                    file.setAttachmentUrl(cdnUrl + "/" + file.getFileKey());
+                    // The parent mapper links new children. A JPA reference by id would
+                    // point to a lesson row that does not exist yet during merge.
+                    unique.putIfAbsent(file.getFileKey(), file);
+                }
+                assignmentLesson.setAttachments(new ArrayList<>(unique.values()));
             }
             assignmentLessonRepository.save(assignmentLesson);
         });
     }
 
     @Override
+    @Transactional
     public void updateAssignment(String currentUserId, String courseId, String lessonId, UpdateAssignmentLessonCommand request) {
         lessonService.ensureLessonInstructor(currentUserId, courseId, lessonId, LessonType.ASSIGNMENT);
         assignmentLessonRepository.findByLessonId(lessonId).ifPresentOrElse(existing -> {
+            // The PUT payload has no row ids. Keep persisted children by storage key so
+            // ChildSync can distinguish retained files from additions and orphans.
+            var retained = new LinkedHashMap<String, AssignmentAttachment>();
+            existing.getAttachments().forEach(file -> retained.putIfAbsent(file.getFileKey(), file));
             assignmentMapper.partialUpdate(existing, request);
-            if (existing.getAttachments() != null && !existing.getAttachments().isEmpty()) {
-                assignmentAttachmentRepository.deleteAll(existing.getAttachments());
+            if (request.getAttachments() != null) {
+                var wanted = new LinkedHashMap<String, AssignmentAttachment>();
+                for (var file : existing.getAttachments()) {
+                    file.setAssignmentLessonId(lessonId);
+                    file.setAttachmentUrl(cdnUrl + "/" + file.getFileKey());
+                    wanted.putIfAbsent(file.getFileKey(), retained.getOrDefault(file.getFileKey(), file));
+                }
+                existing.setAttachments(new ArrayList<>(wanted.values()));
             }
             assignmentLessonRepository.save(existing);
-            if (existing.getAttachments() != null) {
-                assignmentAttachmentRepository.saveAll(existing.getAttachments().stream().peek(attachment -> {
-                    attachment.setAttachmentUrl(cdnUrl + "/" + attachment.getFileKey());
-                    attachment.setAssignmentLessonId(existing.getLessonId());
-                }).toList());
-            }
         },() -> {
             throw new NotFoundException("Assignment not found for lessonId: " + lessonId);
         });

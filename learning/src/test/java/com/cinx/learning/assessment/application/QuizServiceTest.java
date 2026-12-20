@@ -2,6 +2,7 @@ package com.cinx.learning.assessment.application;
 
 import com.cinx.common.dto.ApiResponse;
 import com.cinx.common.exception.BadRequestException;
+import com.cinx.common.exception.ErrorCode;
 import com.cinx.common.paging.PageQuery;
 import com.cinx.common.paging.PageResult;
 import com.cinx.learning.assessment.application.command.ChooseQuizAnswerCommand;
@@ -29,11 +30,13 @@ import com.cinx.learning.shared.domain.DailyGoalType;
 import com.cinx.learning.shared.domain.QuizQuestionType;
 import com.cinx.learning.shared.domain.QuizSessionStatus;
 import com.cinx.learning.shared.domain.ScoringMethod;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import com.cinx.learning.review.application.IReviewService;
 import com.cinx.learning.review.application.command.QuizQuestionResult;
 import org.mockito.ArgumentCaptor;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -197,6 +200,7 @@ class QuizServiceTest {
     }
 
     @Test
+    @Tag("TC-LRN-06-01")
     void createQuizSessionRejectsExistingInProgressSession() {
         when(courseService.getQuizLessonById("course-1", "quiz-1"))
                 .thenReturn(new ApiResponse<>(true, "ok", quizLesson()));
@@ -207,8 +211,67 @@ class QuizServiceTest {
                 .thenReturn(true);
 
         assertThatThrownBy(() -> quizService.createQuizSession("course-1", "user-1", "quiz-1"))
-                .isInstanceOf(BadRequestException.class)
-                .hasMessageContaining("in-progress");
+                .isInstanceOfSatisfying(BadRequestException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.QUIZ_SESSION_ALREADY_IN_PROGRESS));
+
+        // a learner with no open session but three attempts already used (max 3) is refused too
+        when(quizSessionRepository.countByQuizLessonIdAndUserId("quiz-1", "user-2")).thenReturn(3);
+
+        assertThatThrownBy(() -> quizService.createQuizSession("course-1", "user-2", "quiz-1"))
+                .isInstanceOfSatisfying(BadRequestException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.QUIZ_ATTEMPT_LIMIT_REACHED));
+        verify(quizSessionRepository, org.mockito.Mockito.never()).save(any(QuizSession.class));
+    }
+
+    @Test
+    @Tag("TC-LRN-06-02")
+    void theExpiredSessionScanRunsEveryMinuteByDefault() throws Exception {
+        Scheduled scheduled = QuizService.class.getMethod("autoSubmitExpiredSessions").getAnnotation(Scheduled.class);
+
+        assertThat(scheduled.fixedRateString()).isEqualTo("${app.quiz.auto-submit.rate:60000}");
+    }
+
+    @Test
+    @Tag("TC-LRN-06-03")
+    void aQuizWithoutAnEssayIsGradedAtOnceAndFiveOutOfTenPasses() {
+        QuizSession session = session(QuizSessionStatus.IN_PROGRESS);
+        QuizSessionQuestion question = QuizSessionQuestion.builder()
+                .quizSessionId("session-1").questionId("q-1")
+                .questionType(QuizQuestionType.SINGLE_CHOICE).correctAnswer("a").userAnswer("a").build();
+        when(quizSessionRepository.findById("session-1")).thenReturn(Optional.of(session));
+        when(quizSessionQuestionRepository.findAllByQuizSessionId(eq("session-1"), any(PageQuery.class)))
+                .thenReturn(new PageResult<>(List.of(question), 1, 1, 1));
+        when(questionEvaluatorFactory.resolve(question)).thenReturn(q -> 1.0);
+        when(quizSessionSubmissionRepository.save(any(QuizSessionSubmission.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(quizScoreAggregator.aggregateScore("course-1", "user-1", "quiz-1")).thenReturn(5.0);
+        when(learningProgressService.updateLearningItemProgress("user-1", "quiz-1", new UpdateLearningItemCommand(true, true, 5.0)))
+                .thenReturn(new LearningItemProgressUpdateResult(false, true, false, false));
+        when(quizSessionMapper.toDto(eq(session), any())).thenReturn(view("session-1", QuizSessionStatus.SUBMITTED, null));
+
+        quizService.submitQuizSession("session-1", new SubmitQuizSessionCommand(List.of()));
+
+        assertThat(session.getStatus()).isEqualTo(QuizSessionStatus.SUBMITTED);
+        verify(learningProgressService).updateLearningItemProgress("user-1", "quiz-1", new UpdateLearningItemCommand(true, true, 5.0));
+    }
+
+    @Test
+    @Tag("TC-LRN-06-04")
+    void aQuizWithAnEssayStaysPendingGradeAndRecordsNoProgressUntilGraded() {
+        QuizSession session = session(QuizSessionStatus.IN_PROGRESS);
+        QuizSessionQuestion essay = QuizSessionQuestion.builder()
+                .quizSessionId("session-1").questionId("q-3")
+                .questionType(QuizQuestionType.ESSAY).userAnswer("text").build();
+        when(quizSessionRepository.findById("session-1")).thenReturn(Optional.of(session));
+        when(quizSessionQuestionRepository.findAllByQuizSessionId(eq("session-1"), any(PageQuery.class)))
+                .thenReturn(new PageResult<>(List.of(essay), 1, 1, 1));
+        when(questionEvaluatorFactory.resolve(essay)).thenReturn(q -> 0.0);
+        when(quizSessionSubmissionRepository.save(any(QuizSessionSubmission.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(quizSessionMapper.toDto(eq(session), any())).thenReturn(view("session-1", QuizSessionStatus.PENDING_GRADE, null));
+
+        quizService.submitQuizSession("session-1", new SubmitQuizSessionCommand(List.of()));
+
+        assertThat(session.getStatus()).isEqualTo(QuizSessionStatus.PENDING_GRADE);
+        org.mockito.Mockito.verifyNoInteractions(learningProgressService, quizScoreAggregator);
     }
 
     @Test

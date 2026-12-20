@@ -27,6 +27,7 @@ import com.cinx.learning.shared.domain.ActivityAction;
 import com.cinx.learning.shared.domain.CertificateStatus;
 import com.cinx.learning.shared.domain.InboxKind;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -86,14 +87,40 @@ class CertificateLifecycleTest {
     private CertificateServiceImpl service;
 
     @Test
-    void aPendingRequestCannotBeAppliedForAgain() {
-        when(requests.findByUserIdAndCourseId("u", "c")).thenReturn(Optional.of(request(CertificateStatus.PENDING)));
-
-        assertCode(() -> service.applyForCertificate("u", "c"), ErrorCode.CERTIFICATE_ALREADY_APPLIED);
+    @Tag("TC-LRN-09-02")
+    void aPendingOrIssuedRequestCannotBeAppliedForAgain() {
+        for (CertificateStatus status : new CertificateStatus[]{CertificateStatus.PENDING, CertificateStatus.APPROVED}) {
+            when(requests.findByUserIdAndCourseId("u", "c")).thenReturn(Optional.of(request(status)));
+            assertCode(() -> service.applyForCertificate("u", "c"), ErrorCode.CERTIFICATE_ALREADY_APPLIED);
+        }
         verify(requests, never()).save(any());
     }
 
     @Test
+    @Tag("TC-LRN-09-01")
+    void aNewApplicationWaitsForApprovalAndNotifiesTheInstructor() {
+        when(requests.findByUserIdAndCourseId("u", "c")).thenReturn(Optional.empty());
+        course();
+        eligible(true);
+        saveReturnsArgument();
+        user();
+
+        when(mapper.toDto(any())).thenAnswer(call -> view(((CertificateRequest) call.getArgument(0)).getStatus()));
+
+        CertificateRequestView result = service.applyForCertificate("u", "c");
+
+        ArgumentCaptor<CertificateRequest> stored = ArgumentCaptor.forClass(CertificateRequest.class);
+        verify(requests).save(stored.capture());
+        assertThat(stored.getValue().getStatus()).isEqualTo(CertificateStatus.PENDING);
+        assertThat(stored.getValue().getRequestedAt()).isNotNull();
+        assertThat(result.status()).isEqualTo(CertificateStatus.PENDING);
+        verify(notifications).publishCertificateRequested(any());
+        verify(notifications, never()).publishCertificateApproved(any());
+        verifyNoInteractions(generator);
+    }
+
+    @Test
+    @Tag("TC-LRN-09-02")
     void aCourseWithoutCertificateRefusesTheApplication() {
         CourseView course = course();
         when(course.hasCertificate()).thenReturn(false);
@@ -103,6 +130,7 @@ class CertificateLifecycleTest {
     }
 
     @Test
+    @Tag("TC-LRN-09-02")
     void anIneligibleLearnerIsRefused() {
         course();
         eligible(false);
@@ -133,6 +161,7 @@ class CertificateLifecycleTest {
     }
 
     @Test
+    @Tag("TC-LRN-09-01")
     void autoApproveIssuesTheCertificateAtOnce() {
         CourseView course = course();
         InstructorView owner = mock(InstructorView.class);

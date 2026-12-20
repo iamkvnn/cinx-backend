@@ -1,6 +1,8 @@
 package com.cinx.learning.catalog.application;
 
-import com.cinx.learning.catalog.domain.StatisticsGroupBy;
+import com.cinx.learning.shared.application.StatisticsDateRange;
+import com.cinx.learning.shared.application.StatisticsRangeResolver;
+import com.cinx.learning.shared.domain.StatisticsGroupBy;
 
 import com.cinx.learning.shared.domain.CourseStatus;
 import com.cinx.learning.catalog.application.query.AdminCourseStatisticsOverviewView;

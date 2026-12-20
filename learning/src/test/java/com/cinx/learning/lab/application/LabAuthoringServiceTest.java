@@ -17,6 +17,7 @@ import com.cinx.learning.lab.domain.LabSignature;
 import com.cinx.learning.lab.domain.LabTestCase;
 import com.cinx.learning.shared.domain.LessonType;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 
@@ -152,6 +153,21 @@ class LabAuthoringServiceTest {
     }
 
     @Test
+    @Tag("TC-LAB-01-02")
+    void aTypedOutputOfALockedCaseIsSavedAsTypedNotRefilledFromTheStoredValue() {
+        when(labs.findById(LESSON)).thenReturn(Optional.of(stored()));
+
+        LabDraftView view = service.save(USER, COURSE, LESSON, draft(LabMode.FUNCTION, TOP_BOOKS, List.of(), List.of(
+                new SaveLabDraftCommand.TestCase("case-a", null, "[\"B2\",\"B1\",\"B2\"]\n1", "[\"B9\"]", true, 2, true))), false).draft();
+
+        assertThat(view.cases()).singleElement().satisfies(c -> {
+            assertThat(c.expected()).isEqualTo("[\"B9\"]");
+            assertThat(c.expectedLocked()).isTrue();
+        });
+    }
+
+    @Test
+    @Tag("TC-LAB-01-03")
     void programModeDerivesTheStarterFromTheMarkedSolutionAndDropsTheSignature() {
         when(labs.findById(LESSON)).thenReturn(Optional.of(stored()));
 

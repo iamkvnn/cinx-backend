@@ -23,13 +23,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /** BR-AIC-10: the AI label is set by attaching a build and cleared by the instructor's own upload. */
 class AiAssistedLessonMediaTest {
     private VideoLessonRepository videoRepository;
-    private ISubtitleJobService subtitleJobs;
     private VideoService videoService;
     private ArticleLessonRepository articleRepository;
     private ArticleService articleService;
@@ -37,9 +35,8 @@ class AiAssistedLessonMediaTest {
     @BeforeEach
     void setUp() {
         videoRepository = mock(VideoLessonRepository.class);
-        subtitleJobs = mock(ISubtitleJobService.class);
         videoService = new VideoService(videoRepository, mock(VideoLessonMapper.class), mock(VideoQuestionRepository.class),
-                mock(SubtitleTrackRepository.class), mock(ILessonService.class), mock(ICourseAccessService.class), subtitleJobs);
+                mock(SubtitleTrackRepository.class), mock(ILessonService.class), mock(ICourseAccessService.class));
         ReflectionTestUtils.setField(videoService, "cdnUrl", "https://cdn.test");
         articleRepository = mock(ArticleLessonRepository.class);
         articleService = new ArticleService(articleRepository, mock(ArticleMapper.class), mock(ILessonService.class));
@@ -59,7 +56,6 @@ class AiAssistedLessonMediaTest {
         assertThat(saved.getValue().getVideoUrl()).isEqualTo("https://cdn.test/courses/c1/ai/lesson.mp4");
         assertThat(saved.getValue().getDuration()).isEqualTo(96);
         // a new fileKey would start the automatic subtitle job and spend subtitle minutes: this path must not
-        verifyNoInteractions(subtitleJobs);
     }
 
     @Test
@@ -72,7 +68,6 @@ class AiAssistedLessonMediaTest {
 
         videoService.attachAiVideo("lesson-1", "new.mp4", "a.mp4", "video/mp4", 1L, 10, true);
         verify(videoRepository).save(any());
-        verifyNoInteractions(subtitleJobs);
     }
 
     @Test

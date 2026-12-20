@@ -9,11 +9,13 @@ import com.cinx.learning.learningpath.application.ILearningPathService;
 import com.cinx.learning.progress.application.ILearningProgressService;
 import java.util.List;
 import java.math.BigDecimal;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 
 class CommerceOrderPaidListenerTest {
     @Test
+    @Tag("TC-COM-05-03.1")
     void replayDoesNotDuplicateEntitlementOrProgress() {
         InboxMessageRepository inbox = mock(InboxMessageRepository.class);
         EntitlementService entitlements = mock(EntitlementService.class);

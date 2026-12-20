@@ -58,7 +58,7 @@ class SubtitleMinuteServiceTest {
     void aPlanWithoutSubtitleMinutesHoldsNothing() {
         doReturn(Optional.empty()).when(features).allowance("owner-1", MINUTES, NOW);
 
-        assertThat(service.hold("c1", "job-1", 600, true)).isEqualTo(SubtitleMinuteService.Refusal.NOT_IN_PLAN);
+        assertThat(service.hold("c1", "job-1", 600)).isEqualTo(SubtitleMinuteService.Refusal.NOT_IN_PLAN);
         verifyNoInteractions(ledger);
     }
 
@@ -66,7 +66,7 @@ class SubtitleMinuteServiceTest {
     void aPlanGrantingZeroMinutesHoldsNothing() {
         plan(0, 15);
 
-        assertThat(service.hold("c1", "job-1", 600, false)).isEqualTo(SubtitleMinuteService.Refusal.NOT_IN_PLAN);
+        assertThat(service.hold("c1", "job-1", 600)).isEqualTo(SubtitleMinuteService.Refusal.NOT_IN_PLAN);
         verifyNoInteractions(ledger);
     }
 
@@ -74,34 +74,16 @@ class SubtitleMinuteServiceTest {
     void aCourseWithNoOwnerHoldsNothing() {
         doReturn(Optional.empty()).when(catalogLookup).course("c2");
 
-        assertThat(service.hold("c2", "job-1", 600, true)).isEqualTo(SubtitleMinuteService.Refusal.NOT_IN_PLAN);
+        assertThat(service.hold("c2", "job-1", 600)).isEqualTo(SubtitleMinuteService.Refusal.NOT_IN_PLAN);
         verifyNoInteractions(ledger, features);
-    }
-
-    @Test
-    void anAutomaticJobTakesAVideoOfExactlyThePlansLongest() {
-        plan(50, 15);
-
-        // 900 s = 15 min, not more than the 15 allowed
-        assertThat(service.hold("c1", "job-1", 900, true)).isNull();
-        verify(ledger).reserve("owner-1", "CM:2026-10", "job-1", 15, 50, NOW);
-    }
-
-    @Test
-    void anAutomaticJobRefusesAVideoOneSecondPastThePlansLongest() {
-        plan(50, 15);
-
-        // 901 s rounds up to 16 min, past the 15 allowed
-        assertThat(service.hold("c1", "job-1", 901, true)).isEqualTo(SubtitleMinuteService.Refusal.VIDEO_TOO_LONG);
-        verify(ledger, never()).reserve(anyString(), anyString(), anyString(), anyLong(), anyLong(), any());
     }
 
     @Test
     void aManualJobIsNotBoundByTheLongestVideo() {
         plan(500, 15);
 
-        // 3600 s = 60 min; the longest-video limit is for automatic jobs only
-        assertThat(service.hold("c1", "job-1", 3600, false)).isNull();
+        // 3600 s = 60 min; the longest-video limit applies only to a job with no known length
+        assertThat(service.hold("c1", "job-1", 3600)).isNull();
         verify(ledger).reserve("owner-1", "CM:2026-10", "job-1", 60, 500, NOW);
     }
 
@@ -110,23 +92,15 @@ class SubtitleMinuteServiceTest {
         plan(50, 15);
 
         // 61 s = 1 min 1 s, held as 2 min
-        service.hold("c1", "job-1", 61, true);
+        service.hold("c1", "job-1", 61);
         verify(ledger).reserve("owner-1", "CM:2026-10", "job-1", 2, 50, NOW);
-    }
-
-    @Test
-    void anAutomaticJobNeedsAKnownLength() {
-        plan(50, 15);
-
-        assertThat(service.hold("c1", "job-1", null, true)).isEqualTo(SubtitleMinuteService.Refusal.UNKNOWN_LENGTH);
-        verify(ledger, never()).reserve(anyString(), anyString(), anyString(), anyLong(), anyLong(), any());
     }
 
     @Test
     void aManualJobOfUnknownLengthHoldsThePlansLongestVideo() {
         plan(50, 15);
 
-        assertThat(service.hold("c1", "job-1", null, false)).isNull();
+        assertThat(service.hold("c1", "job-1", null)).isNull();
         verify(ledger).reserve("owner-1", "CM:2026-10", "job-1", 15, 50, NOW);
     }
 
@@ -135,7 +109,7 @@ class SubtitleMinuteServiceTest {
         plan(50, 15);
         doReturn(false).when(ledger).reserve(anyString(), anyString(), anyString(), anyLong(), anyLong(), any());
 
-        assertThat(service.hold("c1", "job-1", 600, true)).isEqualTo(SubtitleMinuteService.Refusal.NO_MINUTES);
+        assertThat(service.hold("c1", "job-1", 600)).isEqualTo(SubtitleMinuteService.Refusal.NO_MINUTES);
     }
 
     @Test
@@ -143,7 +117,7 @@ class SubtitleMinuteServiceTest {
         plan(Long.MAX_VALUE, Long.MAX_VALUE);
 
         // 4 h = 240 min
-        assertThat(service.hold("c1", "job-1", 4 * 3600, true)).isNull();
+        assertThat(service.hold("c1", "job-1", 4 * 3600)).isNull();
         verify(ledger).reserve("owner-1", "CM:2026-10", "job-1", 240, Long.MAX_VALUE, NOW);
     }
 

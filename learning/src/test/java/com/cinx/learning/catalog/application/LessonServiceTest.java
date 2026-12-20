@@ -2,6 +2,7 @@ package com.cinx.learning.catalog.application;
 
 import com.cinx.common.exception.BadRequestException;
 import com.cinx.common.exception.ErrorCode;
+import com.cinx.common.exception.ForbiddenException;
 import com.cinx.common.exception.NotFoundException;
 import com.cinx.learning.catalog.application.command.CreateLessonCommand;
 import com.cinx.learning.catalog.application.command.MoveLessonCommand;
@@ -21,6 +22,7 @@ import com.cinx.learning.shared.domain.CourseStatus;
 import com.cinx.learning.shared.domain.LessonType;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -261,6 +263,54 @@ class LessonServiceTest {
 
     private void update(List<String> prerequisites) {
         service.updateLesson("u", "c", "sec", "t", new UpdateLessonCommand("T", 1L, false, prerequisites));
+    }
+
+    @Test
+    @Tag("TC-LRN-04-05")
+    void aLearnerWithAMissingPrerequisiteIsLockedOutWithTheMissingIds() {
+        Lesson lesson = lesson("l1", "s", 1);
+        lesson.setPrerequisiteIds(List.of("p1"));
+        CourseAccess access = mock(CourseAccess.class);
+        when(access.canRead()).thenReturn(true);
+        when(access.isEnrolled()).thenReturn(true);
+        when(courseAccessService.accessOf("u", course)).thenReturn(access);
+        when(lessonRepository.findReadableByCourseAndStableId("c", "l1")).thenReturn(List.of(lesson));
+        when(prerequisiteService.missing("u", "c", "l1")).thenReturn(List.of("p1"));
+
+        assertThatThrownBy(() -> service.ensureCanReadLessonContent("u", "c", "l1", null))
+                .isInstanceOfSatisfying(ForbiddenException.class, ex -> {
+                    assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.LESSON_LOCKED);
+                    assertThat(ex.getProperties()).containsEntry("missingPrerequisiteIds", List.of("p1"));
+                });
+    }
+
+    @Test
+    @Tag("TC-LRN-04-06")
+    void previewAdminAndCourseTeamAreNotLockedByPrerequisites() {
+        Lesson lesson = lesson("l1", "s", 1);
+        lesson.setPrerequisiteIds(List.of("p1"));
+        when(lessonRepository.findReadableByCourseAndStableId("c", "l1")).thenReturn(List.of(lesson));
+
+        CourseAccess reader = mock(CourseAccess.class);
+        when(reader.canRead()).thenReturn(true);
+        when(courseAccessService.accessOf("u", course)).thenReturn(reader);
+        lesson.setIsPreview(true);
+        service.ensureCanReadLessonContent("u", "c", "l1", null);
+
+        CourseAccess admin = mock(CourseAccess.class);
+        when(admin.canRead()).thenReturn(true);
+        when(admin.isAdmin()).thenReturn(true);
+        when(courseAccessService.accessOf("u", course)).thenReturn(admin);
+        lesson.setIsPreview(false);
+        service.ensureCanReadLessonContent("u", "c", "l1", null);
+
+        CourseAccess member = mock(CourseAccess.class);
+        when(member.canRead()).thenReturn(true);
+        when(member.isActiveMember()).thenReturn(true);
+        when(courseAccessService.accessOf("u", course)).thenReturn(member);
+        service.ensureCanReadLessonContent("u", "c", "l1", null);
+
+        verify(prerequisiteService, never()).missing(any(), any(), any());
     }
 
     private static Section section(String id, String stableId) {

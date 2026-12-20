@@ -7,7 +7,7 @@ import com.cinx.common.utils.AuthenticationUtil;
 import com.cinx.learning.catalog.api.dto.response.AdminCourseStatisticsOverviewResponse;
 import com.cinx.learning.catalog.api.dto.response.InstructorCourseStatisticsOverviewResponse;
 import com.cinx.learning.catalog.application.ICourseStatisticsService;
-import com.cinx.learning.catalog.domain.StatisticsGroupBy;
+import com.cinx.learning.shared.domain.StatisticsGroupBy;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import lombok.RequiredArgsConstructor;

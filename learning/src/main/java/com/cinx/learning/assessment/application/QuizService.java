@@ -154,7 +154,7 @@ public class QuizService implements IQuizService {
                         .userId(userId)
                         .startTime(LocalDateTime.now())
                         // a quiz without a time limit has no end time (the editor allows "Không giới hạn")
-                        .endTime(quizLessonResponse.duration() == null ? null : LocalDateTime.now().plusMinutes(quizLessonResponse.duration()))
+                        .endTime(quizLessonResponse.duration() == null || quizLessonResponse.duration() <= 0 ? null : LocalDateTime.now().plusMinutes(quizLessonResponse.duration()))
                         .quizLessonId(lessonId)
                         .status(QuizSessionStatus.IN_PROGRESS)
                         .isReviewAllowed(quizLessonResponse.isReviewAllowed())
