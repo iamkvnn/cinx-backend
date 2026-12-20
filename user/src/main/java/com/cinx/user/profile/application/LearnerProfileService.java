@@ -44,23 +44,24 @@ public class LearnerProfileService implements ILearnerProfileService {
             throw new BadRequestException(ErrorCode.BAD_REQUEST, "Pick at most " + LearnerProfile.MAX_CATEGORIES + " topics");
         }
         LearnerProfile before = profiles.findByUserId(userId).orElseGet(() -> LearnerProfile.empty(userId));
+        boolean answered = answered(command, categories);
         LearnerProfile saved = profiles.save(before.toBuilder()
-                .goal(command.goal())
-                .level(command.level())
-                .minutesPerDay(command.minutesPerDay())
-                .contentLanguage(command.contentLanguage())
-                .categoryIds(categories)
+                // a save with no answers (a privacy switch) keeps the stored ones instead of clearing them
+                .goal(answered ? command.goal() : before.getGoal())
+                .level(answered ? command.level() : before.getLevel())
+                .minutesPerDay(answered ? command.minutesPerDay() : before.getMinutesPerDay())
+                .contentLanguage(answered ? command.contentLanguage() : before.getContentLanguage())
+                .categoryIds(answered ? categories : before.getCategoryIds())
                 .personalizationConsent(command.personalizationConsent() == null
                         ? before.isPersonalizationConsent() : command.personalizationConsent())
                 .usageAnalyticsConsent(command.usageAnalyticsConsent() == null
                         ? before.isUsageAnalyticsConsent() : command.usageAnalyticsConsent())
-                // a privacy switch saves the stored, possibly empty, answers; only answers or topics complete a profile
-                .status(answered(command, categories) ? LearnerProfileStatus.COMPLETED : before.getStatus())
+                .status(answered ? LearnerProfileStatus.COMPLETED : before.getStatus())
                 .updatedAt(now())
                 .build());
         userEvents.publishLearningProfileUpdated(saved);
         // topics the learner never re-picked are still known to recommendation from before this profile existed
-        if (!new HashSet<>(categories).equals(new HashSet<>(before.getCategoryIds()))) {
+        if (answered && !new HashSet<>(categories).equals(new HashSet<>(before.getCategoryIds()))) {
             userEvents.publishPreferredCategoriesUpdated(userId, categories);
         }
         return LearnerProfileView.of(saved);

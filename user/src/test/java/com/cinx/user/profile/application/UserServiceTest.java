@@ -27,6 +27,7 @@ import com.cinx.user.profile.domain.User;
 import com.cinx.user.profile.domain.UserRepository;
 import com.cinx.user.shared.application.ObjectStorage;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -157,6 +158,7 @@ class UserServiceTest {
     // ---- instructor workflow
 
     @Test
+    @Tag("TC-ADM-06-01")
     void verifyInstructorApprovesTheApplicationAndPublishesTheEvent() {
         User user = User.builder().userId("user-1").email("instructor@example.com").name("Instructor")
                 .instructorApplicationStatus(InstructorApplicationStatus.PENDING).build();
@@ -173,6 +175,7 @@ class UserServiceTest {
     }
 
     @Test
+    @Tag("TC-ADM-06-02")
     void rejectInstructorRecordsTheTrimmedReasonAndPublishesTheEvent() {
         User user = User.builder().userId("user-1").isInstructorVerified(true)
                 .instructorApplicationStatus(InstructorApplicationStatus.PENDING).build();
@@ -188,6 +191,7 @@ class UserServiceTest {
     }
 
     @Test
+    @Tag("TC-ADM-06-03")
     void terminatePartnershipStoresTerminationReasonAndTime() {
         User user = User.builder().userId("instructor-1").isInstructorVerified(true).isPartnershipTerminated(false).build();
         when(userRepository.findByUserId("instructor-1")).thenReturn(Optional.of(user));
@@ -414,6 +418,7 @@ class UserServiceTest {
     // ---- onboarding: idempotency, agreement, topics
 
     @Test
+    @Tag("TC-AUTH-02-05")
     void onboardingRetriesWithTheSameKeyAndFingerprintReturnTheExistingProfile() {
         OnboardProfileCommand command = new OnboardProfileCommand("Tran Thi B", Gender.FEMALE, "0987654321", "Bio", "cv.pdf", null, null, null);
         when(objectStorage.publicUrl("cv.pdf")).thenReturn("https://cdn/cv.pdf");
@@ -438,6 +443,7 @@ class UserServiceTest {
     }
 
     @Test
+    @Tag("TC-AUTH-02-05")
     void onboardingWithAnotherKeyOrAnotherBodyForAnExistingProfileIsAConflict() {
         User existing = User.builder().userId("user-1").onboardingIdempotencyKey("key-1").onboardingRequestFingerprint("not-this-one").build();
         when(userRepository.findByUserId("user-1")).thenReturn(Optional.of(existing));
