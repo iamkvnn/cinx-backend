@@ -350,12 +350,15 @@ class ArtToolTest(StyleToolsBase):
         self.assertEqual(card["kind"], "layouts")
         self.assertEqual(card["after"]["artDirection"]["concept"], CONCEPT)
 
+    # TC-AIS-12-02
     async def test_the_brand_colour_of_the_kit_is_pinned_in_the_palette(self):
         self.use(BrandLearning())
         await self.design([idea(), drawing(), sheet()])
         self.assertIn("#AA3300", self.prompts[0])
         [put] = self.puts()
         self.assertEqual(put[2]["spec"]["palette"]["brand"], "#AA3300")
+        # the logo of the course stays as it was
+        self.assertEqual(put[2]["spec"]["logo"], DEFAULT["logo"])
 
     async def test_another_idea_is_asked_with_the_current_one_to_move_away_from(self):
         self.learning.style = {**DEFAULT, "artDirection": {"concept": "Một nhành cây", "motif": drawing()}}
@@ -368,6 +371,7 @@ class ArtToolTest(StyleToolsBase):
         await self.design([idea(), drawing(), sheet()], key="k2", args={"request": ""})
         self.assertNotIn("Một nhành cây", self.prompts[0])
 
+    # TC-AISR-12-04
     async def test_a_motif_that_fails_twice_is_left_out_and_the_pages_use_glyphs_and_patterns(self):
         _, events, seen = await self.design([idea(), drawing(61), drawing(61), sheet()])
         [put] = self.puts()
@@ -398,6 +402,7 @@ class ArtToolTest(StyleToolsBase):
         self.assertIn("nothing was saved", note)
         self.assertIn("overlap", note)
 
+    # TC-AIS-12-04
     async def test_a_template_course_a_refused_caller_and_a_refused_save_get_the_plain_answers(self):
         self.learning.source, self.learning.version = "TEMPLATE", 2
         _, events, seen = await self.design([idea()])

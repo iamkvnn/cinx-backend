@@ -13,6 +13,7 @@ class ModeRulesTest(unittest.TestCase):
 
         self.assertIsNone(check("Ở [02:10] bài nói range dừng trước 5. Bạn thử đoán số cuối là gì?", TutorMode.GIVE_HINT, 0))
 
+    # TC-AIR-02-03
     def test_a_hint_over_its_length_is_sent_back_and_kept_after_the_last_retry(self):
         from app.agent.modes import TutorMode, check
 
@@ -32,6 +33,7 @@ class ModeRulesTest(unittest.TestCase):
         answer = "Xem `x if x else y?` và\n```js\nconst a = b ? 1 : 2\n```\nBạn thấy khác gì?"
         self.assertIsNone(check(answer, TutorMode.EXPLAIN, 0))
 
+    # TC-AI-02-03
     def test_the_summing_up_turn_asks_nothing_new(self):
         from app.agent.modes import CHECK_QUESTIONS, TutorMode, check
 
@@ -67,6 +69,7 @@ class ChatModeTest(ChatTestBase):
             prepared = await service.prepare(db, self.learner, request, key)
         return prepared, [event async for event in service.stream(self.learner, prepared)]
 
+    # TC-AI-02-02
     async def test_a_mode_belongs_to_the_lesson_player_only(self):
         from app.core.problem import ProblemDetailException
 
@@ -74,6 +77,7 @@ class ChatModeTest(ChatTestBase):
             await self.mode_turn(self.service([]), "EXPLAIN", placement="home")
         self.assertEqual((raised.exception.status, raised.exception.code), (400, "MODE_NOT_ALLOWED"))
 
+    # TC-AI-02-01
     async def test_a_mode_pins_the_tutor_and_gives_the_model_its_rules(self):
         from app.sessions.entities import AgentTurn
 

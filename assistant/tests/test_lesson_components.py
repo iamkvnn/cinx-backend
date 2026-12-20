@@ -243,6 +243,7 @@ class ComponentsPatchTest(StyleToolsBase):
         self.assertIn("no art direction yet", self.told(seen))
         self.assertIn("design_course_art", self.told(seen))
 
+    # TC-AIS-13-07
     async def test_a_course_on_its_template_is_not_touched(self):
         await self.prime(artDirection=copy.deepcopy(ARTFUL))
         self.learning.source = "TEMPLATE"

@@ -8,7 +8,7 @@ import com.cinx.learning.community.api.dto.response.CourseQnAStatisticsResponse;
 import com.cinx.learning.community.api.dto.response.ReportStatisticsOverviewResponse;
 import com.cinx.learning.community.api.dto.response.ReviewStatisticsResponse;
 import com.cinx.learning.community.application.ISocialStatisticsService;
-import com.cinx.learning.community.domain.StatisticsGroupBy;
+import com.cinx.learning.shared.domain.StatisticsGroupBy;
 import com.cinx.learning.shared.application.LearningAuthorizationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;

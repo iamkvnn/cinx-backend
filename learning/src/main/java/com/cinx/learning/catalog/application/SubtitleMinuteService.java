@@ -30,15 +30,15 @@ public class SubtitleMinuteService {
 
     /** Why a job was not given minutes; the job records it so the Studio can say so. */
     public enum Refusal {
-        NOT_IN_PLAN, VIDEO_TOO_LONG, NO_MINUTES, UNKNOWN_LENGTH
+        NOT_IN_PLAN, NO_MINUTES
     }
 
     /**
-     * Holds the job's minutes in the caller's transaction; null when held. An automatic job also needs a known
-     * length within the plan's longest video; a manual one with no known length holds that longest video.
+     * Holds the job's minutes in the caller's transaction; null when held. A job with no known length holds the
+     * plan's longest video.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Refusal hold(String courseId, String jobId, Integer durationSeconds, boolean automatic) {
+    public Refusal hold(String courseId, String jobId, Integer durationSeconds) {
         String owner = catalogLookup.course(courseId).map(CourseInfo::getInstructorId).orElse(null);
         LocalDateTime now = LocalDateTime.now(clock);
         Optional<Long> limit = owner == null ? Optional.empty() : features.allowance(owner, MINUTES, now);
@@ -47,17 +47,10 @@ public class SubtitleMinuteService {
         }
         long longest = features.allowance(owner, MAX_VIDEO_MINUTES, now).orElse(0L);
         if (durationSeconds == null || durationSeconds <= 0) {
-            if (automatic) {
-                return Refusal.UNKNOWN_LENGTH;
-            }
             long hold = Math.min(longest, limit.get());
             return reserve(owner, jobId, hold < 1 ? 1 : hold, limit.get(), now);
         }
-        long minutes = minutes(durationSeconds);
-        if (automatic && longest != Long.MAX_VALUE && minutes > longest) {
-            return Refusal.VIDEO_TOO_LONG;
-        }
-        return reserve(owner, jobId, minutes, limit.get(), now);
+        return reserve(owner, jobId, minutes(durationSeconds), limit.get(), now);
     }
 
     /** The job finished: charge what subtitle-ai measured, or what was held when it did not say. */

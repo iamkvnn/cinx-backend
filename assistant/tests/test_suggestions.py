@@ -1,6 +1,7 @@
 """Background suggestions: one per event, gated before any model call, one quota unit per suggestion made."""
 
 import json
+from datetime import datetime, timezone
 import unittest
 from types import SimpleNamespace
 
@@ -83,6 +84,7 @@ class SuggestionGateTest(unittest.IsolatedAsyncioTestCase):
             await produce(self.sessions, row.id, reservation, model_resolver=model)
         return await self.row(row.id)
 
+    # TC-AIR-08-01
     async def test_a_redelivered_event_makes_one_suggestion(self):
         first = await self.event("ev-1")
         again = await self.event("ev-1")
@@ -260,6 +262,24 @@ class GradingOutputTest(unittest.TestCase):
 class SuggestionApiTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.sessions = await support.memory_store(self)
+
+    # TC-AI-08-01
+    async def test_only_a_ready_suggestion_takes_an_outcome(self):
+        from app.api.suggestions import OutcomeRequest, record_outcome
+
+        reviewer = RequestUser("a1", "t", frozenset(), frozenset({"learning.course.review.any"}), False)
+        async with self.sessions() as db:
+            db.add(AiSuggestion(id="sg-pending", kind="COURSE_CHECK", subject_type="COURSE", subject_id="c1", course_id="c1", status="PENDING", credits=0, source_event_id="ev-pending", created_at=datetime.now(timezone.utc), updated_at=datetime.now(timezone.utc)))
+            db.add(AiSuggestion(id="sg-ready", kind="COURSE_CHECK", subject_type="COURSE", subject_id="c1", course_id="c1", status="READY", credits=0, source_event_id="ev-ready", created_at=datetime.now(timezone.utc), updated_at=datetime.now(timezone.utc)))
+            await db.commit()
+        async with self.sessions() as db:
+            with self.assertRaises(ProblemDetailException) as refused:
+                await record_outcome("sg-pending", OutcomeRequest(outcome="ACCEPTED"), db=db, user=reviewer)
+        self.assertEqual(refused.exception.code, "SUGGESTION_NOT_READY")
+        async with self.sessions() as db:
+            self.assertIsNone((await db.get(AiSuggestion, "sg-pending")).outcome)
+            await record_outcome("sg-ready", OutcomeRequest(outcome="DISMISSED"), db=db, user=reviewer)
+            self.assertEqual((await db.get(AiSuggestion, "sg-ready")).outcome, "DISMISSED")
 
     async def test_a_course_check_needs_the_review_permission(self):
         from app.api.suggestions import latest_suggestion

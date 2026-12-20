@@ -153,7 +153,7 @@ class LabDraftService:
         # a spent plan is told now, not after a queued job finds no credits
         credits = await CreditService(self.db).remaining(user.user_id)
         if not credits["unlimited"] and (credits["limit"] or 0) - credits["used"] <= 0:
-            raise ProblemDetailException(429, "QUOTA_EXCEEDED", "No AI credits left in this period")
+            raise ProblemDetailException(429, "QUOTA_EXCEEDED", f"No AI credits left in this period; they come back on {credits['resetsAt']}")
         stamp = now()
         draft = LabDraft(id=str(uuid.uuid4()), user_id=user.user_id, course_id=course_id, lesson_id=lesson_id,
                          prompt=description, runtime_id=runtime_id, mode=mode, status="QUEUED", credits=0,

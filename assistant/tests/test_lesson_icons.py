@@ -83,6 +83,7 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(self.lib.clean(["t:filter", "t:ghost", None, "x:y"]), ["t:filter", None, None, None])
         self.assertIsNone(self.lib.clean(None))
 
+    # TC-AIS-09-03
     def test_several_packs_and_a_broken_file_do_not_stop_the_library(self):
         other = pack("o", [("star", "x", ["sao"], ["star"])])
         with tempfile.TemporaryDirectory() as folder:
@@ -93,6 +94,9 @@ class LibraryTest(unittest.TestCase):
             lib = load_dir(Path(folder))
         self.assertTrue(lib.exists("t:filter") and lib.exists("o:star"))
         self.assertEqual(len(lib.icons), len(TEST_PACK["icons"]) + 1)
+        # the new pack's icon is found by a writer's text and kept when a scene names it
+        self.assertEqual(lib.search("sao", 1)[0].id, "o:star")
+        self.assertEqual(lib.clean(["o:star", "o:ghost"]), ["o:star", None])
 
     def test_a_folder_without_packs_is_an_empty_library(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -119,6 +123,7 @@ class SceneIconsTest(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
+    # TC-AIS-11-01
     def test_the_beats_carry_the_icons_and_an_unknown_id_is_dropped(self):
         part = {"points": [{"line": "Lọc theo cột", "say": "Ta lọc theo cột.", "icon": "t:filter"},
                            {"line": "Tìm kiếm nhanh", "say": "Tìm kiếm nhanh hơn.", "icon": "t:ghost"},

@@ -6,7 +6,7 @@ from pydantic_ai import ModelRetry, RunContext
 
 from app.agent.deps import AgentDeps
 from app.knowledge.embedder import EmbeddingError
-from app.tools.http import LEARNING, ToolHttpError
+from app.tools.http import COMMERCE, LEARNING, ToolHttpError, Upstream
 
 
 MATERIAL_SOURCE = "MATERIAL"
@@ -22,11 +22,23 @@ def course_on_screen(ctx: RunContext[AgentDeps]) -> str:
 
 async def call_learning(ctx: RunContext[AgentDeps], method: str, path: str, **kwargs) -> Any:
     """Learning re-checks the instructor's role on the course; a refusal is said plainly, never worked around."""
+    return await _call(ctx, LEARNING, method, path, **kwargs)
+
+
+async def call_commerce(ctx: RunContext[AgentDeps], method: str, path: str, **kwargs) -> Any:
+    """The instructor's own order figures; commerce answers only for the caller's courses."""
+    return await _call(ctx, COMMERCE, method, path, **kwargs)
+
+
+async def _call(ctx: RunContext[AgentDeps], upstream: Upstream, method: str, path: str, **kwargs) -> Any:
     try:
-        return await ctx.deps.client.request(LEARNING, method, path, ctx.deps.user.token, **kwargs)
+        return await ctx.deps.client.request(upstream, method, path, ctx.deps.user.token, **kwargs)
     except ToolHttpError as exc:
-        if exc.status in (403, 404):
+        if exc.status == 403:
             return {"error": f"{exc.code}: the instructor's role on this course does not allow this. Say so."}
+        if exc.status == 404:
+            return {"error": f"{exc.code}: nothing like that exists here (for example the lesson has no such content). Say what is missing; "
+                             "do not claim a permission problem."}
         if exc.retryable:
             return {"error": exc.for_model()}
         raise ModelRetry(exc.for_model()) from exc

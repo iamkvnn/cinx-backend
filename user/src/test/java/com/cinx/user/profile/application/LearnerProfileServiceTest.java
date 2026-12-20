@@ -1,6 +1,7 @@
 package com.cinx.user.profile.application;
 
 import com.cinx.common.exception.BadRequestException;
+import com.cinx.common.exception.ErrorCode;
 import com.cinx.common.exception.NotFoundException;
 import com.cinx.user.profile.application.command.LearnerProfileAnswers;
 import com.cinx.user.profile.application.command.SaveLearnerProfileCommand;
@@ -14,6 +15,7 @@ import com.cinx.user.profile.domain.LearningGoal;
 import com.cinx.user.profile.domain.User;
 import com.cinx.user.profile.domain.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -68,6 +70,7 @@ class LearnerProfileServiceTest {
     }
 
     @Test
+    @Tag("TC-LRN-10-03")
     void savingCompletesTheProfileAndPublishesItWithTheNewTopics() {
         learnerExists();
         doReturn(Optional.empty()).when(profiles).findByUserId("u1");
@@ -149,12 +152,35 @@ class LearnerProfileServiceTest {
     }
 
     @Test
-    void tooManyTopicsAreRefused() {
+    @Tag("TC-LRN-10-01")
+    void twentyTopicsAreAcceptedAndMoreAreABadRequest() {
         learnerExists();
+        savesWhatItGets();
+        List<String> twenty = IntStream.rangeClosed(1, LearnerProfile.MAX_CATEGORIES).mapToObj(i -> "c" + i).toList();
         List<String> many = IntStream.rangeClosed(1, LearnerProfile.MAX_CATEGORIES + 1).mapToObj(i -> "c" + i).toList();
 
+        assertThat(service.save("u1", new SaveLearnerProfileCommand(null, null, null, null, twenty, null, null)).categoryIds()).hasSize(20);
         assertThatThrownBy(() -> service.save("u1", new SaveLearnerProfileCommand(null, null, null, null, many, null, null)))
-                .isInstanceOf(BadRequestException.class);
+                .isInstanceOf(BadRequestException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.BAD_REQUEST);
+    }
+
+    /** Defect candidate D-LRN-10-02: a privacy-only save clears the stored answers (the service replaces them with the command's nulls). */
+    @Test
+    @Tag("TC-LRN-10-02")
+    void aPrivacySwitchSavesTheFlagAndKeepsTheStoredAnswers() {
+        learnerExists();
+        LearnerProfile answered = profile(LearnerProfileStatus.COMPLETED, List.of("c1"), true).toBuilder()
+                .goal(LearningGoal.SKILL_UP).minutesPerDay(30).build();
+        doReturn(Optional.of(answered)).when(profiles).findByUserId("u1");
+        savesWhatItGets();
+
+        LearnerProfileView view = service.save("u1", new SaveLearnerProfileCommand(null, null, null, null, null, false, null));
+
+        assertThat(view.personalizationConsent()).isFalse();
+        assertThat(view.goal()).isEqualTo(LearningGoal.SKILL_UP);
+        assertThat(view.minutesPerDay()).isEqualTo(30);
+        assertThat(view.categoryIds()).containsExactly("c1");
     }
 
     @Test

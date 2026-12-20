@@ -11,6 +11,7 @@ import com.cinx.common.exception.BadRequestException;
 import com.cinx.common.exception.ConflictException;
 import com.cinx.common.exception.NotFoundException;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -48,6 +49,7 @@ class CartServiceTest {
     }
 
     @Test
+    @Tag("TC-COM-02-01")
     void addingASellableCourseStoresItWithTheCurrentTime() {
         when(courses.findSellable("c1")).thenReturn(Optional.of(course("c1", true)));
         when(purchases.paidCourseIds("user-1")).thenReturn(Set.of());
@@ -64,6 +66,7 @@ class CartServiceTest {
     }
 
     @Test
+    @Tag("TC-COM-02-01")
     void aCourseThatIsNotOnSaleCannotBeAdded() {
         when(courses.findSellable("c1")).thenReturn(Optional.empty());
 
@@ -72,6 +75,7 @@ class CartServiceTest {
     }
 
     @Test
+    @Tag("TC-COM-02-01")
     void aCourseTheLearnerAlreadyBoughtCannotBeAdded() {
         when(courses.findSellable("c1")).thenReturn(Optional.of(course("c1", true)));
         when(purchases.paidCourseIds("user-1")).thenReturn(Set.of("c1"));
@@ -81,6 +85,7 @@ class CartServiceTest {
     }
 
     @Test
+    @Tag("TC-COM-02-01")
     void aCourseAlreadyInTheCartCannotBeAddedTwice() {
         when(courses.findSellable("c1")).thenReturn(Optional.of(course("c1", true)));
         when(purchases.paidCourseIds("user-1")).thenReturn(Set.of());
@@ -90,6 +95,7 @@ class CartServiceTest {
     }
 
     @Test
+    @Tag("TC-COM-02-02")
     void theCartMarksOwnedCoursesAndCoursesWithoutAProjectionInsteadOfFailing() {
         LocalDateTime added = NOW.minusHours(1);
         when(repository.findAllByUserId("user-1")).thenReturn(List.of(

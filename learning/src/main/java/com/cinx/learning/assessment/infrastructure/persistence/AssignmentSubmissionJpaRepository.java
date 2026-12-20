@@ -15,6 +15,8 @@ interface AssignmentSubmissionJpaRepository extends JpaRepository<AssignmentSubm
 
     List<AssignmentSubmissionJpaEntity> findAllByAssignmentId(String assignmentId);
 
+    boolean existsByAssignmentIdAndScoreIsNotNull(String assignmentId);
+
     /** Ungraded submissions of these assignments, grouped per assignment: count and oldest submission time. */
     @Query("""
         SELECT s.assignmentId AS assignmentId, COUNT(s) AS waiting, MIN(s.submissionTime) AS oldest

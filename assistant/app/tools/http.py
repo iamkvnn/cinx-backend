@@ -22,6 +22,7 @@ class Upstream:
 LEARNING = Upstream("learning", settings.LEARNING_SERVICE_BASE_URL, "cinx-api")
 RECOMMENDATION = Upstream("recommendation", settings.RECOMMENDATION_SERVICE_BASE_URL, "cinx-api")
 USER = Upstream("user", settings.USER_SERVICE_BASE_URL, "cinx-api")
+COMMERCE = Upstream("commerce", settings.COMMERCE_SERVICE_BASE_URL, "cinx-api")
 
 
 class ToolHttpError(Exception):

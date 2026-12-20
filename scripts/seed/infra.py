@@ -75,7 +75,7 @@ RESET = {
         ("payment", _in("order_id", "commerce_order", "user_id")), ("payment_attempt", _in("order_id", "commerce_order", "user_id")),
         ("commerce_order_item", f"{_seed('course_id')} OR {_in('order_id', 'commerce_order', 'user_id')}"),
         ("commerce_order", _seed("user_id")),
-        ("voucher_target_rule", _seed("voucher_id")), ("voucher", _seed("id")),
+        ("voucher", _seed("id")),
         ("cart_item", _seed("user_id", "course_id")), ("wishlist_item", _seed("user_id", "course_id")),
         ("current_subject_subscription", _in("subject_id", "subscription_subject", "subject_reference")),
         ("commerce_subscription", _in("subject_id", "subscription_subject", "subject_reference")),

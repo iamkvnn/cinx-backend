@@ -10,8 +10,8 @@ public class UpdateQuizLessonRequest {
     @Min(1)
     @Schema(example = "15")
     private Integer numberOfQuestionPerQuizSession;
-    @Min(1)
-    @Schema(example = "5")
+    @Min(0)
+    @Schema(example = "5", description = "Zero clears the attempt limit. Omit to keep it.")
     private Integer maxAttempt;
     @Min(0)
     @Schema(example = "3600")

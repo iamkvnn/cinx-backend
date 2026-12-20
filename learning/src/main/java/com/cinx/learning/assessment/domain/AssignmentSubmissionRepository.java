@@ -12,6 +12,8 @@ public interface AssignmentSubmissionRepository {
 
     List<AssignmentSubmission> findAllByAssignmentId(String assignmentId);
 
+    boolean existsByAssignmentIdAndScoreIsNotNull(String assignmentId);
+
     /** Ungraded submissions of these assignments, grouped per assignment: count and oldest submission time. */
     List<UngradedGroup> findUngradedGroups(Collection<String> assignmentIds);
 

@@ -9,13 +9,8 @@ import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.HashSet;
-import java.util.Set;
 
-/**
- * A discount code: what it takes off, how often and by whom it may be used, when it is valid and which courses it covers.
- * The target rules are part of it.
- */
+/** Discount terms and usage limits for an order. */
 @Getter
 @Setter
 @Builder
@@ -36,16 +31,9 @@ public class Voucher {
     private LocalDateTime validFrom;
     private LocalDateTime validTo;
     private boolean active;
-    @Builder.Default
-    private Set<VoucherTargetRule> targetRules = new HashSet<>();
 
     /** One more use of the voucher has been consumed by an order. */
     public void recordUse() {
         usedCount++;
-    }
-
-    /** Swaps every target rule for the given ones. */
-    public void replaceTargetRules(Set<VoucherTargetRule> replacement) {
-        targetRules = new HashSet<>(replacement);
     }
 }

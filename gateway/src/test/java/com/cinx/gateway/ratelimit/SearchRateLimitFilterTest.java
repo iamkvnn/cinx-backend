@@ -1,7 +1,9 @@
 package com.cinx.gateway.ratelimit;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
@@ -15,6 +17,7 @@ import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.lang.reflect.Constructor;
 import java.net.InetSocketAddress;
 import java.time.Clock;
 import java.time.Instant;
@@ -53,6 +56,7 @@ class SearchRateLimitFilterTest {
     }
 
     @Test
+    @Tag("TC-COM-01-03")
     void aGuestGetsTheGuestLimitThen429WithRetryAfter() {
         for (int i = 0; i < 3; i++) run(guest("203.0.113.7"));
         ServerWebExchange refused = guest("203.0.113.7");
@@ -76,6 +80,7 @@ class SearchRateLimitFilterTest {
     }
 
     @Test
+    @Tag("TC-COM-01-03")
     void aSignedInUserIsCountedBySubWithTheUserLimit() {
         for (int i = 0; i < 6; i++) run(user("u1", "203.0.113.7"));
 
@@ -97,6 +102,7 @@ class SearchRateLimitFilterTest {
     }
 
     @Test
+    @Tag("TC-COM-01-03")
     void redisDownLetsTheSearchThrough() {
         when(redis.execute(any(RedisScript.class), anyList(), anyList())).thenReturn(Flux.error(new RedisConnectionFailureException("down")));
 
@@ -114,6 +120,32 @@ class SearchRateLimitFilterTest {
 
         assertThat(passed).hasValue(2);
         assertThat(counters).isEmpty();
+    }
+
+    @Test
+    @Tag("TC-COM-01-03")
+    void theShippedLimitsAreThirtyAGuestAndOneTwentyASignedInUserPerMinute() throws Exception {
+        SearchRateLimitFilter shipped = new SearchRateLimitFilter(redis, 30, 120, false, "test-key", CLOCK);
+        for (int i = 0; i < 30; i++) shipped.filter(guest("203.0.113.7"), chain).block();
+        ServerWebExchange guestRefused = guest("203.0.113.7");
+        shipped.filter(guestRefused, chain).block();
+        assertThat(guestRefused.getResponse().getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        assertThat(passed).hasValue(30);
+
+        passed.set(0);
+        for (int i = 0; i < 120; i++) shipped.filter(user("u2", "203.0.113.8"), chain).block();
+        ServerWebExchange userRefused = user("u2", "203.0.113.8");
+        shipped.filter(userRefused, chain).block();
+        assertThat(userRefused.getResponse().getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        assertThat(passed).hasValue(120);
+
+        // the same numbers as the @Value defaults in the production constructor
+        Constructor<SearchRateLimitFilter> production = SearchRateLimitFilter.class.getDeclaredConstructor(
+                ReactiveStringRedisTemplate.class, int.class, int.class, boolean.class, String.class);
+        Value guestDefault = production.getParameters()[1].getAnnotation(Value.class);
+        Value userDefault = production.getParameters()[2].getAnnotation(Value.class);
+        assertThat(guestDefault.value()).endsWith(":30}");
+        assertThat(userDefault.value()).endsWith(":120}");
     }
 
     private void run(ServerWebExchange exchange) {

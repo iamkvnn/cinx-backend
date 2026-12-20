@@ -170,6 +170,7 @@ class BeatsTest(unittest.TestCase):
         # the scene still fits: a line with nothing said comes in at the start
         self.assertEqual(content["cues"], [0, None])
 
+    # TC-AIS-05-02
     def test_a_code_walk_types_its_lines_on_its_own_sentence_and_highlights_after(self):
         part = {"intro": "Xem câu lệnh.", "notice": {"line": "Chú ý WHERE", "say": "Chú ý mệnh đề WHERE."},
                 "code": CODE + "\n",
@@ -183,6 +184,8 @@ class BeatsTest(unittest.TestCase):
                                             {"action": "type", "line": 2, "cue": 3}, {"action": "type", "line": 3, "cue": 3},
                                             {"action": "focus", "line": 2, "text": "day = 1", "label": "điều kiện lọc",
                                              "cue": 4}])
+        # no result table or run output is stored with a code scene
+        self.assertFalse({"result", "output", "table", "rows"} & set(content))
         Scene.model_validate({"id": "s1", "kind": "code", "heading": "H", **content, "columns": None})
 
     def test_a_short_or_backward_walk_is_finished_and_reported(self):

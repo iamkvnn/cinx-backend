@@ -94,8 +94,7 @@ public class OrderService implements IOrderService {
             discount = applied.discountAmount();
             order.snapshotVoucher(applied.code(), applied.discountType(), applied.discountValue());
         }
-        Set<String> discounted = applied == null ? Set.of() : applied.discountedCourseIds();
-        OrderLineShares.allocate(items, discounted, discount, platformFeePercent);
+        OrderLineShares.allocate(items, discount, platformFeePercent);
         order.setItems(new ArrayList<>(items));
         order.setOriginalAmount(original);
         order.setDiscountAmount(discount);

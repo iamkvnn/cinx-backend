@@ -23,6 +23,7 @@ import com.cinx.common.exception.ErrorCode;
 import com.cinx.common.exception.ForbiddenException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -152,6 +153,7 @@ class SubscriptionServiceTest {
         assertThat(created.get().getResponseReference()).isEqualTo("https://pay.example/session");
     }
 
+    @Tag("TC-PLAN-08-05")
     @Test
     void customerForGivesTheCustomerStoredForTheAccount() {
         ReflectionTestUtils.setField(service, "billingEnabled", true);

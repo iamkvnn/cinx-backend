@@ -134,6 +134,7 @@ class ProbeTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["ok"], False)
         self.assertIn("tool", result["reason"])
 
+    # TC-MODEL-01-03
     async def test_a_providers_refusal_is_reported_without_the_key(self):
         from app.models.probe import probe_model
 

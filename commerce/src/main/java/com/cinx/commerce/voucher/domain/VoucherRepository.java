@@ -5,7 +5,7 @@ import com.cinx.common.paging.PageResult;
 
 import java.util.Optional;
 
-/** Port: where vouchers, with their target rules, are stored. */
+/** Port: where vouchers are stored. */
 public interface VoucherRepository {
     Optional<Voucher> findById(String id);
 

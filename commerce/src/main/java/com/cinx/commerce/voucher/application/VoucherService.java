@@ -8,7 +8,6 @@ import com.cinx.commerce.order.application.PurchaseHistory;
 import com.cinx.commerce.shared.domain.DiscountType;
 import com.cinx.commerce.voucher.application.command.CreateVoucherCommand;
 import com.cinx.commerce.voucher.application.command.UpdateVoucherCommand;
-import com.cinx.commerce.voucher.application.command.VoucherTargetRuleCommand;
 import com.cinx.commerce.voucher.application.query.VoucherPreview;
 import com.cinx.commerce.voucher.application.query.VoucherView;
 import com.cinx.commerce.voucher.domain.Voucher;
@@ -16,7 +15,6 @@ import com.cinx.commerce.voucher.domain.VoucherCalculation;
 import com.cinx.commerce.voucher.domain.VoucherRedemption;
 import com.cinx.commerce.voucher.domain.VoucherRedemptionRepository;
 import com.cinx.commerce.voucher.domain.VoucherRepository;
-import com.cinx.commerce.voucher.domain.VoucherTargetRule;
 import com.cinx.common.exception.AlreadyExistException;
 import com.cinx.common.exception.BadRequestException;
 import com.cinx.common.exception.ErrorCode;
@@ -29,13 +27,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Locale;
-import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -60,7 +55,6 @@ public class VoucherService implements IVoucherService, VoucherCheckout {
                 .totalUsageLimit(command.totalUsageLimit()).usedCount(0L).perUserLimit(command.perUserLimit())
                 .firstPurchaseOnly(command.firstPurchaseOnly()).validFrom(command.validFrom()).validTo(command.validTo())
                 .active(true).build();
-        voucher.replaceTargetRules(rules(command.targetRules()));
         return VoucherView.of(repository.save(voucher));
     }
 
@@ -80,15 +74,11 @@ public class VoucherService implements IVoucherService, VoucherCheckout {
     @Transactional(readOnly = true)
     public VoucherPreview preview(String userId, String code, List<String> courseIds) {
         Voucher voucher = detailed(code);
-        if (redemptions.countByVoucherIdAndUserId(voucher.getId(), userId) >= voucher.getPerUserLimit())
-            throw new BadRequestException(ErrorCode.VOUCHER_INVALID, "Voucher per-user limit has been reached");
-        if (voucher.isFirstPurchaseOnly() && (redemptions.existsFirstPurchaseClaim(userId) || purchases.hasPaidOrder(userId)))
-            throw new BadRequestException(ErrorCode.VOUCHER_INVALID, "Voucher is only valid for a first purchase");
+        requireUsableBy(voucher, userId);
         List<SellableCourseView> cartCourses = cartCourses(userId, courseIds);
-        BigDecimal original = cartCourses.stream().map(SellableCourseView::price).reduce(BigDecimal.ZERO, BigDecimal::add);
         VoucherCalculation result = policy.calculate(voucher, cartCourses);
         return new VoucherPreview(voucher.getCode(), result.eligibleSubtotal(), result.discountAmount(),
-                original.subtract(result.discountAmount()));
+                result.eligibleSubtotal().subtract(result.discountAmount()));
     }
 
     @Override
@@ -109,7 +99,6 @@ public class VoucherService implements IVoucherService, VoucherCheckout {
         voucher.setFirstPurchaseOnly(command.firstPurchaseOnly());
         voucher.setValidFrom(command.validFrom());
         voucher.setValidTo(command.validTo());
-        voucher.replaceTargetRules(rules(command.targetRules()));
         return VoucherView.of(repository.save(voucher));
     }
 
@@ -125,17 +114,10 @@ public class VoucherService implements IVoucherService, VoucherCheckout {
     @Transactional
     public AppliedVoucher apply(String userId, String code, List<SellableCourseView> cartCourses) {
         Voucher voucher = repository.lockByCode(code).orElseThrow(() -> new NotFoundException("Voucher not found"));
-        if (redemptions.countByVoucherIdAndUserId(voucher.getId(), userId) >= voucher.getPerUserLimit())
-            throw new BadRequestException(ErrorCode.VOUCHER_INVALID, "Voucher per-user limit has been reached");
-        if (voucher.isFirstPurchaseOnly()) {
-            if (purchases.hasPaidOrder(userId) || redemptions.existsFirstPurchaseClaim(userId))
-                throw new BadRequestException(ErrorCode.VOUCHER_INVALID, "Voucher is only valid for a first purchase");
-        }
+        requireUsableBy(voucher, userId);
         VoucherCalculation calculation = policy.calculate(voucher, cartCourses);
-        Set<String> discounted = cartCourses.stream().filter(course -> policy.appliesTo(voucher, course))
-                .map(SellableCourseView::courseId).collect(Collectors.toSet());
         return new AppliedVoucher(voucher.getId(), voucher.getCode(), voucher.getDiscountType(), voucher.getDiscountValue(),
-                calculation.eligibleSubtotal(), calculation.discountAmount(), discounted, voucher.isFirstPurchaseOnly());
+                calculation.eligibleSubtotal(), calculation.discountAmount(), voucher.isFirstPurchaseOnly());
     }
 
     @Override
@@ -164,12 +146,12 @@ public class VoucherService implements IVoucherService, VoucherCheckout {
         return cartCourses;
     }
 
-    private Set<VoucherTargetRule> rules(Set<VoucherTargetRuleCommand> commands) {
-        Set<VoucherTargetRule> rules = new HashSet<>();
-        if (commands == null) return rules;
-        commands.forEach(rule -> rules.add(VoucherTargetRule.builder().id(UUID.randomUUID().toString())
-                .targetType(rule.targetType()).matchType(rule.matchType()).targetId(rule.targetId()).build()));
-        return rules;
+    /** The per-user limit and the first-purchase rule, shared by the preview and the real application. */
+    private void requireUsableBy(Voucher voucher, String userId) {
+        if (redemptions.countByVoucherIdAndUserId(voucher.getId(), userId) >= voucher.getPerUserLimit())
+            throw new BadRequestException(ErrorCode.VOUCHER_INVALID, "Voucher per-user limit has been reached");
+        if (voucher.isFirstPurchaseOnly() && (purchases.hasPaidOrder(userId) || redemptions.existsFirstPurchaseClaim(userId)))
+            throw new BadRequestException(ErrorCode.VOUCHER_INVALID, "Voucher is only valid for a first purchase");
     }
 
     private void validate(DiscountType type, BigDecimal value, BigDecimal max, long total, long perUser,

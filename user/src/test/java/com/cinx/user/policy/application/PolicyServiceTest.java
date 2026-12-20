@@ -16,6 +16,7 @@ import com.cinx.user.policy.domain.PolicySection;
 import com.cinx.user.policy.domain.PolicyStatus;
 import com.cinx.user.policy.domain.PolicyType;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -106,10 +107,12 @@ class PolicyServiceTest {
     // ---- updating a draft
 
     @Test
+    @Tag("TC-ADM-08-02")
     void onlyADraftCanBeUpdated() {
         for (PolicyStatus status : List.of(PolicyStatus.PUBLISHED, PolicyStatus.ARCHIVED)) {
             when(repository.findById("doc-" + status)).thenReturn(Optional.of(document("doc-" + status, "terms", status, 1)));
-            assertThatThrownBy(() -> service.updateDraft("doc-" + status, update(null))).as(status.name()).isInstanceOf(BadRequestException.class);
+            assertThatThrownBy(() -> service.updateDraft("doc-" + status, update(null))).as(status.name()).isInstanceOf(BadRequestException.class)
+                    .hasMessageContaining("Only draft policies");
         }
         verify(repository, never()).save(any());
     }
@@ -151,6 +154,7 @@ class PolicyServiceTest {
     // ---- publishing
 
     @Test
+    @Tag("TC-ADM-08-01")
     void publishingArchivesTheOlderPublishedVersionsAndAnnouncesTheNewOneWithFlattenedContent() {
         PolicyDocument draft = document("doc-3", "terms", PolicyStatus.DRAFT, 3);
         draft.setTitle("Terms of use");
@@ -176,10 +180,12 @@ class PolicyServiceTest {
     }
 
     @Test
+    @Tag("TC-ADM-08-02")
     void onlyADraftCanBePublished() {
         when(repository.findById("doc-1")).thenReturn(Optional.of(document("doc-1", "terms", PolicyStatus.PUBLISHED, 1)));
 
-        assertThatThrownBy(() -> service.publish("doc-1")).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> service.publish("doc-1")).isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("Only draft policies");
         verify(repository, never()).save(any());
         verify(events, never()).publishPolicyPublished(anyString(), anyString(), anyString(), anyString(), any(), any());
     }

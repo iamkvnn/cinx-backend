@@ -15,6 +15,8 @@ class AgentSession(Base):
     persona: Mapped[str] = mapped_column(String(20))
     placement: Mapped[str] = mapped_column(String(40))
     title: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    # the course an instructor conversation is about, so each course reopens its own
+    course_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # The next turn starts with this capability loaded; the agent may still switch.
     last_capability_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
     # The earlier turns, folded into a summary the model reads instead; turns after summary_turn_id stay verbatim.

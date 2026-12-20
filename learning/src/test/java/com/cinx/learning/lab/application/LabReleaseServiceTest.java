@@ -25,6 +25,7 @@ import com.cinx.learning.lab.domain.LabSignature;
 import com.cinx.learning.lab.domain.LabTestCase;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
@@ -169,6 +170,7 @@ class LabReleaseServiceTest {
     }
 
     @Test
+    @Tag("TC-LAB-02-02")
     void aStarterThatPassesEveryTestFailsTheCheck() {
         LabLesson lab = lab();
         service.startCheck(lab, USER);
@@ -184,7 +186,10 @@ class LabReleaseServiceTest {
         LabCheckView check = service.latestCheck(LESSON);
         assertThat(check.status()).isEqualTo(LabCheckStatus.FAILED);
         assertThat(check.languages()).filteredOn(l -> l.runtimeId().equals("cpp-gcc14")).singleElement()
-                .satisfies(l -> assertThat(l.starter().ok()).isFalse());
+                .satisfies(l -> {
+                    assertThat(l.starter().ok()).isFalse();
+                    assertThat(l.starter().passed()).isEqualTo(l.starter().total());
+                });
         assertThat(check.languages()).filteredOn(l -> l.runtimeId().equals("java-21")).singleElement()
                 .satisfies(l -> assertThat(l.solution().failures()).extracting(LabCheck.Failure::caseId).containsExactly("t2"));
         assertThat(releases.all().getFirst().getStatus()).isEqualTo(LabReleaseStatus.REJECTED);

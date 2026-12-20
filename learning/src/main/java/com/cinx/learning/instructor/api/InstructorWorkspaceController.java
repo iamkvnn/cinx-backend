@@ -76,8 +76,9 @@ public class InstructorWorkspaceController {
     @GetMapping(value = "/overview.csv", produces = "text/csv")
     public ResponseEntity<byte[]> overviewCsv(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        String csv = overviewService.overviewCsv(AuthenticationUtil.extractUserId(), from, to);
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) String courseId) {
+        String csv = overviewService.overviewCsv(AuthenticationUtil.extractUserId(), from, to, courseId);
         return ResponseEntity.ok()
                 .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"cinx-overview-" + from + "-" + to + ".csv\"")

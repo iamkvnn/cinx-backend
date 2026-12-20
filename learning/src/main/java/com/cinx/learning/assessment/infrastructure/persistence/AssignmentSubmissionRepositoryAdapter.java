@@ -21,6 +21,11 @@ class AssignmentSubmissionRepositoryAdapter implements AssignmentSubmissionRepos
     private final AssignmentSubmissionPersistenceMapper mapper;
 
     @Override
+    public boolean existsByAssignmentIdAndScoreIsNotNull(String assignmentId) {
+        return jpa.existsByAssignmentIdAndScoreIsNotNull(assignmentId);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public PageResult<AssignmentSubmission> findAllByAssignmentId(String assignmentId, PageQuery pageable) {
         return Pages.result(jpa.findAllByAssignmentId(assignmentId, Pages.pageable(pageable)), pageable, mapper::toDomain);

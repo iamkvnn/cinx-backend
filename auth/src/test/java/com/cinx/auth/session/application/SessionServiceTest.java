@@ -15,6 +15,7 @@ import com.cinx.auth.token.application.TokenSettings;
 import com.cinx.auth.token.infrastructure.FileSigningKeys;
 import com.nimbusds.jwt.SignedJWT;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
@@ -120,6 +121,22 @@ class SessionServiceTest {
         service.logout(first.refreshToken());
         assertThat(sessions.byId.get(first.sessionId()).isActive(clock.instant())).isFalse();
         assertThatThrownBy(() -> service.refresh(first.refreshToken())).isInstanceOf(AuthException.class);
+    }
+
+    @Test
+    @Tag("TC-OA-05-01")
+    void aRevokedDeviceFailsItsNextRefreshWhileItsAccessTokenRunsToItsFifteenMinutes() throws Exception {
+        IssuedTokens phone = signIn("a1", Client.MOBILE);
+        IssuedTokens web = signIn("a1", Client.WEB);
+        service.revoke("a1", phone.sessionId());
+
+        assertThatThrownBy(() -> service.refresh(phone.refreshToken()))
+                .isInstanceOfSatisfying(AuthException.class, e -> assertThat(e.status().value()).isEqualTo(401));
+        var claims = SignedJWT.parse(phone.accessToken()).getJWTClaimsSet();
+        assertThat(claims.getExpirationTime().toInstant().getEpochSecond() - claims.getIssueTime().toInstant().getEpochSecond())
+                .isEqualTo(900);
+        assertThat(claims.getExpirationTime().toInstant()).isAfter(clock.instant());
+        assertThat(service.refresh(web.refreshToken()).sessionId()).isEqualTo(web.sessionId());
     }
 
     @Test

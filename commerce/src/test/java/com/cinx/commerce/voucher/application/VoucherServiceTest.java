@@ -7,20 +7,17 @@ import com.cinx.commerce.order.application.PurchaseHistory;
 import com.cinx.commerce.shared.domain.DiscountType;
 import com.cinx.commerce.voucher.application.command.CreateVoucherCommand;
 import com.cinx.commerce.voucher.application.command.UpdateVoucherCommand;
-import com.cinx.commerce.voucher.application.command.VoucherTargetRuleCommand;
 import com.cinx.commerce.voucher.application.query.VoucherPreview;
 import com.cinx.commerce.voucher.application.query.VoucherView;
-import com.cinx.commerce.voucher.domain.MatchType;
-import com.cinx.commerce.voucher.domain.TargetType;
 import com.cinx.commerce.voucher.domain.Voucher;
 import com.cinx.commerce.voucher.domain.VoucherRedemption;
 import com.cinx.commerce.voucher.domain.VoucherRedemptionRepository;
 import com.cinx.commerce.voucher.domain.VoucherRepository;
-import com.cinx.commerce.voucher.domain.VoucherTargetRule;
 import com.cinx.common.exception.AlreadyExistException;
 import com.cinx.common.exception.BadRequestException;
 import com.cinx.common.exception.NotFoundException;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -32,11 +29,9 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -74,7 +69,6 @@ class VoucherServiceTest {
         assertThat(view.code()).isEqualTo("SAVE10");
         assertThat(view.usedCount()).isZero();
         assertThat(view.active()).isTrue();
-        assertThat(view.targetRules()).containsExactly(new VoucherView.TargetRuleView(TargetType.COURSE, MatchType.ALLOW, "c1"));
     }
 
     @Test
@@ -87,6 +81,8 @@ class VoucherServiceTest {
     }
 
     @Test
+    @Tag("TC-ADM-07-01.1")
+    @Tag("TC-ADM-07-01")
     void theTermsOfAVoucherAreValidated() {
         // percent needs a ceiling and at most 100, fixed must not have a ceiling, the window must run forward, per-user <= total
         assertThatThrownBy(() -> service.create(create("a", DiscountType.PERCENT, "10", null, 100, 1))).hasMessageContaining("maxDiscountAmount");
@@ -94,12 +90,14 @@ class VoucherServiceTest {
         assertThatThrownBy(() -> service.create(create("a", DiscountType.FIXED, "10000", "5000", 100, 1))).hasMessageContaining("Fixed voucher");
         assertThatThrownBy(() -> service.create(create("a", DiscountType.FIXED, "10000", null, 5, 6))).hasMessageContaining("Per-user");
         CreateVoucherCommand backwards = new CreateVoucherCommand("a", DiscountType.FIXED, BigDecimal.TEN, null, BigDecimal.ZERO, 0, 10, 1, false,
-                NOW.plusDays(1), NOW, Set.of());
+                NOW.plusDays(1), NOW);
         assertThatThrownBy(() -> service.create(backwards)).hasMessageContaining("date range");
         verify(repository, never()).save(any());
     }
 
     @Test
+    @Tag("TC-ADM-07-02.1")
+    @Tag("TC-ADM-07-02")
     void aRedeemedVoucherCanOnlyBeDeactivated() {
         Voucher voucher = voucher("v1", "SAVE10", DiscountType.FIXED, "10000", null);
         when(repository.findByCode("SAVE10")).thenReturn(Optional.of(voucher));
@@ -111,10 +109,22 @@ class VoucherServiceTest {
     }
 
     @Test
-    void updatingAnUnredeemedVoucherReplacesItsTermsAndRules() {
+    @Tag("TC-ADM-07-02")
+    void aRedeemedVoucherStillAcceptsDeactivation() {
         Voucher voucher = voucher("v1", "SAVE10", DiscountType.FIXED, "10000", null);
-        voucher.replaceTargetRules(Set.of(VoucherTargetRule.builder().id("old").targetType(TargetType.COURSE)
-                .matchType(MatchType.ALLOW).targetId("c9").build()));
+        when(repository.findByCode("SAVE10")).thenReturn(Optional.of(voucher));
+        when(repository.save(voucher)).thenReturn(voucher);
+
+        VoucherView view = service.setActive("save10", false);
+
+        assertThat(view.active()).isFalse();
+        assertThat(view.discountValue()).isEqualByComparingTo("10000");
+        verify(repository).save(voucher);
+    }
+
+    @Test
+    void updatingAnUnredeemedVoucherReplacesItsTerms() {
+        Voucher voucher = voucher("v1", "SAVE10", DiscountType.FIXED, "10000", null);
         when(repository.findByCode("SAVE10")).thenReturn(Optional.of(voucher));
         when(redemptions.existsByVoucherId("v1")).thenReturn(false);
         when(repository.save(voucher)).thenReturn(voucher);
@@ -124,7 +134,6 @@ class VoucherServiceTest {
         assertThat(view.discountType()).isEqualTo(DiscountType.PERCENT);
         assertThat(view.discountValue()).isEqualByComparingTo("20");
         assertThat(view.maxDiscountAmount()).isEqualByComparingTo("30000");
-        assertThat(view.targetRules()).containsExactly(new VoucherView.TargetRuleView(TargetType.CATEGORY, MatchType.DENY, "cat1"));
         assertThat(view.code()).isEqualTo("SAVE10");
     }
 
@@ -150,6 +159,7 @@ class VoucherServiceTest {
     // ---- preview
 
     @Test
+    @Tag("TC-COM-03-01")
     void previewShowsWhatTheVoucherTakesOffTheCurrentCart() {
         Voucher voucher = voucher("v1", "SAVE10", DiscountType.FIXED, "30000", null);
         when(repository.findByCode("SAVE10")).thenReturn(Optional.of(voucher));
@@ -190,7 +200,6 @@ class VoucherServiceTest {
         when(repository.findByCode("FIRST")).thenReturn(Optional.of(first));
         when(redemptions.countByVoucherIdAndUserId("v1", "user-1")).thenReturn(1L);
         when(redemptions.countByVoucherIdAndUserId("v2", "user-1")).thenReturn(0L);
-        when(redemptions.existsFirstPurchaseClaim("user-1")).thenReturn(false);
         when(purchases.hasPaidOrder("user-1")).thenReturn(true);
 
         assertThatThrownBy(() -> service.preview("user-1", "used")).hasMessageContaining("per-user limit");
@@ -208,10 +217,8 @@ class VoucherServiceTest {
     // ---- checkout
 
     @Test
-    void applyingLocksTheVoucherChecksTheLearnerAndReportsWhichCoursesTheDiscountCovers() {
+    void applyingLocksTheVoucherChecksTheLearnerAndUsesAllSelectedCourses() {
         Voucher voucher = voucher("v1", "SAVE10", DiscountType.FIXED, "30000", null);
-        voucher.replaceTargetRules(Set.of(VoucherTargetRule.builder().id("r1").targetType(TargetType.COURSE)
-                .matchType(MatchType.ALLOW).targetId("c1").build()));
         when(repository.lockByCode("SAVE10")).thenReturn(Optional.of(voucher));
         when(redemptions.countByVoucherIdAndUserId("v1", "user-1")).thenReturn(0L);
 
@@ -220,9 +227,8 @@ class VoucherServiceTest {
         assertThat(applied.voucherId()).isEqualTo("v1");
         assertThat(applied.code()).isEqualTo("SAVE10");
         assertThat(applied.discountType()).isEqualTo(DiscountType.FIXED);
-        assertThat(applied.eligibleSubtotal()).isEqualByComparingTo("100000");
+        assertThat(applied.eligibleSubtotal()).isEqualByComparingTo("150000");
         assertThat(applied.discountAmount()).isEqualByComparingTo("30000");
-        assertThat(applied.discountedCourseIds()).containsExactly("c1");
     }
 
     @Test
@@ -260,7 +266,7 @@ class VoucherServiceTest {
         voucher.setFirstPurchaseOnly(true);
         when(repository.findById("v1")).thenReturn(Optional.of(voucher));
         AppliedVoucher applied = new AppliedVoucher("v1", "FIRST", DiscountType.FIXED, new BigDecimal("1000"),
-                new BigDecimal("5000"), new BigDecimal("1000"), Set.of("c1"), true);
+                new BigDecimal("5000"), new BigDecimal("1000"), true);
 
         service.consume(applied, "user-1", "order-1", NOW);
 
@@ -279,14 +285,12 @@ class VoucherServiceTest {
 
     private static CreateVoucherCommand create(String code, DiscountType type, String value, String max, long total, long perUser) {
         return new CreateVoucherCommand(code, type, new BigDecimal(value), max == null ? null : new BigDecimal(max), BigDecimal.ZERO, 0,
-                total, perUser, false, NOW.minusDays(1), NOW.plusDays(30),
-                Set.of(new VoucherTargetRuleCommand(TargetType.COURSE, MatchType.ALLOW, "c1")));
+                total, perUser, false, NOW.minusDays(1), NOW.plusDays(30));
     }
 
     private static UpdateVoucherCommand update(DiscountType type, String value, String max) {
         return new UpdateVoucherCommand(type, new BigDecimal(value), max == null ? null : new BigDecimal(max), BigDecimal.ZERO, 0,
-                100, 1, false, NOW.minusDays(1), NOW.plusDays(30),
-                new HashSet<>(Set.of(new VoucherTargetRuleCommand(TargetType.CATEGORY, MatchType.DENY, "cat1"))));
+                100, 1, false, NOW.minusDays(1), NOW.plusDays(30));
     }
 
     private static Voucher voucher(String id, String code, DiscountType type, String value, String max) {

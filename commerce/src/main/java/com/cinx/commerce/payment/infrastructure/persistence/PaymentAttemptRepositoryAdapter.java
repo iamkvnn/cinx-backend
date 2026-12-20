@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import com.cinx.commerce.payment.domain.PaymentClient;
 import java.util.Optional;
 
 @Component
@@ -25,9 +26,10 @@ class PaymentAttemptRepositoryAdapter implements PaymentAttemptRepository {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<PaymentAttempt> findLiveAttempt(String orderId, PaymentProviderName provider, LocalDateTime now) {
-        return jpa.findFirstByOrderIdAndProviderAndStatusAndExpiresAtAfterOrderByCreatedAtDesc(
-                orderId, provider, PaymentAttemptStatus.CREATED, now).map(mapper::toDomain);
+    public Optional<PaymentAttempt> findLiveAttempt(String orderId, PaymentProviderName provider, PaymentClient client,
+                                                    LocalDateTime now) {
+        return jpa.findFirstByOrderIdAndProviderAndClientAndStatusAndExpiresAtAfterOrderByCreatedAtDesc(
+                orderId, provider, client, PaymentAttemptStatus.CREATED, now).map(mapper::toDomain);
     }
 
     @Override

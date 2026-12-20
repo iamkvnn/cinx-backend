@@ -21,7 +21,7 @@ test("the word filter covers texts longer than a chat line", () => {
   assert.equal(maskWords("Shakespeare là ai"), "Shakespeare là ai");
 });
 
-test("who may enter a club", () => {
+test("TC-CMP-03-02 who may enter a club", () => {
   const pub = { ownerId: "o", privacy: "public" }, priv = { ownerId: "o", privacy: "private" };
   assert.equal(mayEnter(pub, "u", false, false), true);
   assert.equal(mayEnter(pub, "u", false, true), false);
@@ -35,7 +35,7 @@ test("a join code is eight unambiguous characters", () => {
   for (let i = 0; i < 50; i++) assert.match(newCode(), /^[A-HJ-NP-Z2-9]{8}$/);
 });
 
-test("a daily quota counts per Vietnam day, a monthly one per Vietnam month", () => {
+test("TC-CMP-04-01 a daily quota counts per Vietnam day, a monthly one per Vietnam month", () => {
   const night = new Date("2026-11-30T20:00:00Z"); // 03:00 on 1 December in Vietnam
   assert.equal(periodOf(night, "day"), "2026-12-01");
   assert.equal(periodOf(night), "2026-12");

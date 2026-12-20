@@ -20,7 +20,7 @@ test("non-numeric or infinite targets are rejected", () => {
   assert.equal(acceptTeleport(undefined, { x: 0, z: Infinity }, 0, PLAZA_BOUNDS), null);
 });
 
-test("a second teleport within 2 s is refused, after 2 s it is accepted", () => {
+test("TC-CMP-01-03 a second teleport within 2 s is refused, after 2 s it is accepted", () => {
   assert.equal(acceptTeleport(1000, { x: 1, z: 1 }, 1000 + TELEPORT_GAP_MS - 1, PLAZA_BOUNDS), null);
   assert.deepEqual(acceptTeleport(1000, { x: 1, z: 1 }, 1000 + TELEPORT_GAP_MS, PLAZA_BOUNDS), { x: 1, z: 1 });
 });

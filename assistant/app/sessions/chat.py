@@ -8,7 +8,7 @@ from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from functools import partial
-from typing import Any
+from typing import Any, Literal
 
 import anyio
 from pydantic import BaseModel, Field
@@ -70,6 +70,8 @@ class ChatRequest(BaseModel):
     approve: str | None = Field(default=None, max_length=24)
     # the model to run this conversation on from now: auto, platform:<entry> or own:<entry>; omitted keeps the current one
     model: str | None = Field(default=None, max_length=60)
+    # how much the model reasons for this message, on a model that reasons; omitted runs it at its own level
+    effort: Literal["low", "medium", "high"] | None = None
 
 
 
@@ -205,7 +207,7 @@ class ChatService:
             tier = deps.selected.model_tier if deps.selected else ModelTier.DEFAULT
             catalog = self.catalog(db)
             try:
-                resolved = await catalog.resolve(user.user_id, ref, tier, self.model_resolver)
+                resolved = await catalog.resolve(user.user_id, ref, tier, self.model_resolver, prepared.request.effort)
             except ProblemDetailException as exc:
                 # the key was refused or removed between the request and here: nothing ran, nothing is held
                 yield await self._fail(db, prepared, exc.code, exc.detail, exc.retryable)
@@ -356,6 +358,7 @@ class ChatService:
         session = AgentSession(
             id=str(uuid.uuid4()), user_id=user.user_id, persona=persona.value, placement=request.placement.value,
             title=request.message[:120], created_at=utcnow(), updated_at=utcnow(),
+            course_id=request.context.courseId if persona is Persona.INSTRUCTOR else None,
         )
         db.add(session)
         await db.flush()

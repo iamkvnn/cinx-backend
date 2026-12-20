@@ -97,9 +97,8 @@ public class OrderPaymentService implements IOrderPaymentService {
             throw new BadRequestException("This payment method is not available for this order");
         }
         LocalDateTime now = LocalDateTime.now(clock);
-        // an attempt does not record its client, so a mobile request never reuses a link that may return to the web
-        Optional<PaymentAttempt> live = client == PaymentClient.WEB
-                ? attemptRepository.findLiveAttempt(orderId, name, now) : Optional.empty();
+        // a link is reused only by the app it was issued for, since it returns there
+        Optional<PaymentAttempt> live = attemptRepository.findLiveAttempt(orderId, name, client, now);
         if (live.isPresent()) return new Reservation(PaymentLink.of(live.get()), null, null);
         if (attemptRepository.findCreatingAttempt(orderId, name, now).isPresent()) {
             throw new ConflictException(ErrorCode.PAYMENT_IN_PROGRESS, "A payment link for this order is being created");
@@ -110,7 +109,7 @@ public class OrderPaymentService implements IOrderPaymentService {
         LocalDateTime expiresAt = now.plus(provider.lifetime());
         PaymentAttempt attempt = attemptRepository.save(PaymentAttempt.builder().id(id).orderId(orderId).provider(name)
                 .providerReference(reference).status(PaymentAttemptStatus.CREATING).amount(order.totalAmount())
-                .paymentUrl("").expiresAt(expiresAt).createdAt(now).updatedAt(now).build());
+                .paymentUrl("").client(client).expiresAt(expiresAt).createdAt(now).updatedAt(now).build());
         return new Reservation(null, attempt,
                 new OrderPaymentProvider.PaymentRequest(reference, orderId, order.totalAmount(), expiresAt, customerIp, client));
     }

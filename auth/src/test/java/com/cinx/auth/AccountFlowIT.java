@@ -16,6 +16,7 @@ import com.cinx.auth.session.application.AuthOutcome;
 import com.cinx.auth.shared.application.AuthException;
 import com.cinx.auth.shared.domain.Client;
 import java.util.UUID;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,11 +58,15 @@ class AccountFlowIT extends AbstractMySqlContainerTest {
     }
 
     @Test
+    @Tag("TC-AUTH-01-02.5")
     void registeringAVerifiedEmailAgainIsAConflict() {
         String email = verifiedAccount();
 
         assertThatThrownBy(() -> accounts.register(new RegisterCommand(email, PASSWORD, "Other", "vi")))
-                .isInstanceOfSatisfying(AuthException.class, e -> assertThat(e.code()).isEqualTo("EMAIL_TAKEN"));
+                .isInstanceOfSatisfying(AuthException.class, e -> {
+                    assertThat(e.status()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(e.code()).isEqualTo("EMAIL_TAKEN");
+                });
     }
 
     @Test

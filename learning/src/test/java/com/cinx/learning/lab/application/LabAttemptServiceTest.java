@@ -31,6 +31,7 @@ import com.cinx.learning.progress.application.query.LearningItemProgressInfo;
 import com.cinx.learning.shared.domain.LessonType;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -112,6 +113,7 @@ class LabAttemptServiceTest {
     }
 
     @Test
+    @Tag("TC-LAB-06-02")
     void theViewCountsHiddenTestsWithoutShowingThem() {
         LabLearnerView view = service.view(LEARNER, LESSON);
 
@@ -229,6 +231,7 @@ class LabAttemptServiceTest {
     }
 
     @Test
+    @Tag("TC-LAB-06-01")
     void anAttemptShowsItsVisibleTestsWholeAndHidesTheRest() {
         LabAttemptView submitted = service.submit(LEARNER, LESSON, code("x"), "k1");
         LabAttempt stored = attempts.findById(submitted.id()).orElseThrow();
@@ -262,6 +265,23 @@ class LabAttemptServiceTest {
     }
 
     @Test
+    @Tag("TC-LAB-04-01")
+    void aSubmissionKeepsItsScoreAndTheReleaseAfterANewerOneIsPublished() throws Exception {
+        LabAttemptView submitted = service.submit(LEARNER, LESSON, code("x"), "k1");
+        service.complete(submitted.id(), result(LabRunOutcome.OK, LabCaseStatus.PASSED, LabCaseStatus.WRONG_ANSWER, LabCaseStatus.PASSED));
+        published.setStatus(LabReleaseStatus.RETIRED);
+        release(2, LabReleaseStatus.PUBLISHED, "Đề mới", null);
+
+        assertThat(service.attempts(LEARNER, LESSON)).singleElement().satisfies(s -> {
+            assertThat(s.score()).isEqualByComparingTo("8.00");
+            assertThat(s.passed()).isTrue();
+        });
+        assertThat(attempts.findById(submitted.id()).orElseThrow().getReleaseId()).isEqualTo(published.getId());
+        service.run(LEARNER, LESSON, code("y"));
+        assertThat(queued.getLast().releaseId()).isEqualTo(published.getId());
+    }
+
+    @Test
     void aLearnerKeepsTheReleaseTheyStartedOn() throws Exception {
         LabAttemptView started = service.run(LEARNER, LESSON, code("x"));
         attempts.findById(started.id()).orElseThrow().setStatus(LabAttemptStatus.DONE);
@@ -280,6 +300,7 @@ class LabAttemptServiceTest {
     }
 
     @Test
+    @Tag("TC-LAB-06-02")
     void aGradedSubmissionIsScoredOnEveryTestChargedAndRecorded() {
         LabAttemptView submitted = service.submit(LEARNER, LESSON, code("x"), "k1");
 

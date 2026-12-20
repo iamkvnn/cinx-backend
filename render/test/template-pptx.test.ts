@@ -57,7 +57,7 @@ async function mapped(bytes: Uint8Array): Promise<TemplateMapping> {
   return autoMap(read.layouts, read.layoutTypes);
 }
 
-test("the output keeps the template's master, theme and layouts byte for byte and has one slide per scene on the mapped layout", async () => {
+test("TC-AIS-02-03 the output keeps the template's master, theme and layouts byte for byte and has one slide per scene on the mapped layout", async () => {
   const template = await buildTemplate({ slide: { count: 2 }, main: "application/vnd.openxmlformats-officedocument.presentationml.template.main+xml" });
   const out = await JSZip.loadAsync(await buildTemplatePptx(template, lessonOf(scenes), await mapped(template)));
   const src = await JSZip.loadAsync(template);
