@@ -17,7 +17,7 @@ function sign(claims: Record<string, unknown>, typ = "at+jwt") {
     .sign(privateKey);
 }
 
-test("a user token yields the principal, with roles from the roles claim", async () => {
+test("TC-CMP-01-01 a user token yields the principal, with roles from the roles claim", async () => {
   const who = await verifyToken(await sign({ sub: "u1", sid: "s1" }), getKey);
   assert.equal(who.userId, "u1");
   assert.deepEqual(who.roles, ["LEARNER", "INSTRUCTOR"]);

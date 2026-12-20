@@ -35,7 +35,7 @@ test("the roster leaves out someone whose connection dropped and ignores a stale
   assert.equal(roster[0].handAt, null);
 });
 
-test("a report is stored once per target and capped per connection", () => {
+test("TC-CMP-10-03 a report is stored once per target and capped per connection", () => {
   assert.equal(reportDecision(new Set(), "u1"), "store");
   assert.equal(reportDecision(new Set(["u1"]), "u1"), "repeat");
   const many = new Set(Array.from({ length: REPORTS_PER_SESSION }, (_, i) => `u${i + 10}`));

@@ -13,7 +13,7 @@ test("walkers hear each other within earshot and not beyond", () => {
   assert.deepEqual(heard("far", players), []);
 });
 
-test("a group hears only itself, and is not overheard from another group or by walkers", () => {
+test("TC-CMP-07-02 a group hears only itself, and is not overheard from another group or by walkers", () => {
   const players = room({ a: [0, 0, "quiz"], b: [3, 0, "quiz"], c: [2, 0, "lecture"], walker: [1, 0, null] });
   assert.deepEqual(heard("a", players), ["b"]);
   assert.deepEqual(heard("c", players), []);

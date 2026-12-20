@@ -108,6 +108,15 @@ export async function findEvent(id: string) {
   return row ?? null;
 }
 
+/** Changes a scheduled event's title, kind and time; a new start earns the reminder again. False if it is no longer scheduled. */
+export async function updateEvent(e: ScheduledEvent, change: Pick<ScheduledEvent, "title" | "kind" | "startsAt" | "endsAt">) {
+  const moved = change.startsAt.getTime() !== e.startsAt.getTime();
+  const [result] = await db.update(scheduledEvent)
+    .set({ ...change, ...(moved ? { reminderSentAt: null } : {}) })
+    .where(and(eq(scheduledEvent.id, e.id), eq(scheduledEvent.status, "SCHEDULED")));
+  return result.affectedRows === 1;
+}
+
 /** Cancels a scheduled event and, in the same transaction, tells whoever set a reminder. False if it was not scheduled. */
 export async function cancelEvent(e: ScheduledEvent, zoneTitle: string, now = new Date()) {
   return db.transaction(async (tx) => {

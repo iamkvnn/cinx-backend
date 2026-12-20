@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { activityRows } from "../src/activity.ts";
 
-test("each activity becomes one v1 outbox row whose eventId is the row id", () => {
+test("TC-CMP-06-01 each activity becomes one v1 outbox row whose eventId is the row id", () => {
   const now = new Date("2026-11-02T10:00:00Z");
   const rows = activityRows([
     { userId: "u-1", zoneId: "z-1", activity: "QUIZ_GAME", correct: 3, total: 5 },

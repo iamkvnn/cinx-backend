@@ -7,7 +7,7 @@ import { planOf } from "./features.js";
 import { presenceApi } from "./presence-api.js";
 import { avgQuizPlayers } from "./activity.js";
 import { courseLearnerIds, coursesOf, holdsCourseOf, learnerCountOf, learnerIdsOf, taughtVideoLessons } from "./internal.js";
-import { cancelEvent, findEvent, insertEvent, remindedAmong, removeReminder, setReminder, upcomingEvents } from "./events.js";
+import { cancelEvent, findEvent, insertEvent, updateEvent, remindedAmong, removeReminder, setReminder, upcomingEvents } from "./events.js";
 import { spend, usedThisPeriod } from "./quota.js";
 import { currentSeason, seasonView, unlocksOf } from "./seasons.js";
 import { validateEvent } from "./rooms/rules.js";
@@ -185,6 +185,18 @@ export function campusApi() {
       id: e.id, title: e.title, kind: e.kind, startsAt: e.startsAt.toISOString(), endsAt: e.endsAt.toISOString(),
       courseId: e.courseId, courseTitle: e.courseTitle,
     });
+  });
+
+  // an event that has started is not edited: its audience is already in the room
+  api.put("/events/:id", authenticate, async (req, res) => {
+    const e = await findEvent(String(req.params.id));
+    if (!e || e.ownerId !== (req as Authed).principal.userId || e.status !== "SCHEDULED") return problem(res, 404, "Not Found", "Event not found");
+    const now = new Date();
+    if (e.startsAt.getTime() <= now.getTime()) return problem(res, 409, "Conflict", "An event that has started cannot be edited");
+    const input = validateEvent(req.body ?? {}, now);
+    if ("error" in input) return problem(res, 400, "Bad Request", String(input.error));
+    if (!(await updateEvent(e, { title: input.title, kind: input.kind, startsAt: input.startsAt, endsAt: input.endsAt }))) return problem(res, 404, "Not Found", "Event not found");
+    ok(res, "Campus event updated successfully", { id: e.id, title: input.title, kind: input.kind, startsAt: input.startsAt.toISOString(), endsAt: input.endsAt.toISOString() });
   });
 
   // cancelling does not give the use back: the learners were already told
