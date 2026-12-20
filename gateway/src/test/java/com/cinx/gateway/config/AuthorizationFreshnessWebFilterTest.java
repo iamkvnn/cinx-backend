@@ -2,6 +2,7 @@ package com.cinx.gateway.config;
 
 import com.cinx.common.security.AuthorizationChangeKey;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
@@ -72,6 +73,7 @@ class AuthorizationFreshnessWebFilterTest {
     }
 
     @Test
+    @Tag("TC-AUTH-04-01")
     void aTokenIssuedBeforeTheChangeIsStale() {
         changed("u1", "ACTIVE");
         ServerWebExchange exchange = user("u1", "2026-11-14T09:59:59Z");
