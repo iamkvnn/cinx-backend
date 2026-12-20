@@ -20,7 +20,7 @@ export class S3Store implements ObjectStore {
     this.client = new S3Client({
       region: settings.region,
       endpoint: settings.endpoint || undefined,
-      forcePathStyle: false,
+      forcePathStyle: settings.pathStyle,
       // S3-compatible stores do not all accept the SDK's default trailing checksum on a streamed body
       requestChecksumCalculation: "WHEN_REQUIRED",
       credentials: settings.accessKey && settings.secretKey ? { accessKeyId: settings.accessKey, secretAccessKey: settings.secretKey } : undefined,
