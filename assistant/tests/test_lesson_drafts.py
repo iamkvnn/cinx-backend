@@ -1,5 +1,6 @@
 import json
 import unittest
+from typing import get_args
 
 import httpx
 
@@ -17,9 +18,9 @@ from app.billing.entities import CreditCounter
 from app.core.problem import ProblemDetailException
 from app.knowledge.service import Passage as KnowledgePassage
 from app.lesson_drafts.entities import LessonDraft, LessonDraftRevision
-from app.lesson_drafts.schemas import DraftPatch, UpdateScene, estimate_seconds
+from app.lesson_drafts.schemas import DraftPatch, SceneKind, UpdateScene, estimate_seconds
 from app.lesson_drafts.service import (LESSON_AUTHOR_CAPABILITY, AgentDraftAccess, LessonDraftService,
-                                       produce_first_draft, view)
+                                       produce_first_draft, unsourced, view)
 from app.lesson_drafts.writer import Passage
 from app.messaging.consumer import handle_lesson_deleted
 from app.tools.http import ServiceClient
@@ -105,6 +106,7 @@ class LessonDraftTest(unittest.IsolatedAsyncioTestCase):
             return await LessonDraftService(db, self.client).patch(
                 user or self.editor, draft_id, DraftPatch.model_validate({"version": version, "ops": ops}))
 
+    # TC-AIC-01-01
     async def test_the_first_draft_cites_only_passages_it_was_given_and_the_owner_pays(self):
         passage = KnowledgePassage("material:m1", "Giáo trình.pdf", None, "[p.118] Quy tắc tiền tố trái nhất…", 0.8)
         draft = await self.opened(passages=[passage])
@@ -114,6 +116,8 @@ class LessonDraftTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(middle["sources"], [{"materialId": "m1", "file": "Giáo trình.pdf", "locator": "p.118",
                                               "quote": "Quy tắc tiền tố trái nhất"}])
         self.assertEqual((title["sources"], title["origin"]), ([], "ai"))
+        # every scene is one of the scene library's kinds and carries its words
+        self.assertTrue(all(s["kind"] in get_args(SceneKind) and s["narration"] for s in draft.scenes))
         # two points, each with its words: the narration is both, in screen order
         self.assertEqual(middle["seconds"], estimate_seconds(f"{NARRATION} {NARRATION}"))
         body = view(draft)
@@ -122,6 +126,13 @@ class LessonDraftTest(unittest.IsolatedAsyncioTestCase):
             [counter] = (await db.scalars(select(CreditCounter))).all()
         # one call per scene, 1500 in and 500 out each
         self.assertEqual((counter.user_id, counter.used, counter.reserved), ("o1", 11, 0))
+
+    # TC-AIC-01-04
+    async def test_a_course_without_material_marks_every_ai_scene_unsourced(self):
+        draft = await self.opened(passages=[])
+        self.assertEqual(len(draft.scenes), 3)
+        self.assertTrue(all(unsourced(scene) for scene in draft.scenes))
+        self.assertEqual(view(draft)["unsourcedCount"], 3)
 
     async def test_an_invented_ref_is_dropped_and_an_empty_narration_is_retried_once_then_not_charged(self):
         draft = await self.opened(answers=script(cite="P9"))

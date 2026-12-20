@@ -21,6 +21,7 @@ from app.agent.persona import Placement
 from app.agent.turns import called
 from app.agent.registry import Capability, Persona, RiskTier, registry
 from app.capabilities.instructor.common import course_on_screen, materials_search
+from app.capabilities.instructor.lesson_content import learning_read_lesson
 from app.core.config import settings
 from app.core.problem import ProblemDetailException
 from app.lesson_drafts import style_presets as catalogue
@@ -362,7 +363,9 @@ async def propose_course_styles(
         ctx: RunContext[AgentDeps],
         options: Annotated[list[StyleChoice], Field(min_length=3, max_length=3)]) -> dict[str, Any] | ToolReturn:
     """Show the instructor three different looks for the course's lessons to pick from. Use it only when a tool result
-    tells you the course has no look yet, or when the instructor asks to see other looks. Then stop and wait.
+    tells you the course has no look yet, or when the instructor asks to see other looks. Then stop and wait. The card
+    saves the look the instructor picks before their next message arrives: a reply like "I chose the look X" means it is
+    already applied, so confirm it in one sentence and call nothing; never say the course "already had" it.
 
     Args:
         options: Exactly three, chosen only from the catalogue in your instructions. Any two differ in the palette and
@@ -452,7 +455,8 @@ async def update_course_style(ctx: RunContext[AgentDeps], changes: StyleChanges)
     palette (a catalogue id, or colours of your own), darker or lighter, the font, the corners, the backdrop, the layout
     of one kind of scene, the icons on or off for the whole course, or the style of a page part (the frame, code block,
     cards, list markers, heading accent: "a terminal-style code block", "no progress bar"). Use it only when the instructor
-    asks for such a change. The instructor sees the look before and after.
+    names such a change. When they only ask to change the look or to see other looks, call propose_course_styles
+    instead. The instructor sees the look before and after.
 
     Args:
         changes: Only what the instructor asked for; leave the rest out. `components` goes in a call of its own.
@@ -481,7 +485,7 @@ async def update_course_style(ctx: RunContext[AgentDeps], changes: StyleChanges)
             after = _spec_of(await ctx.deps.client.request(LEARNING, "POST", CHECK_PATH, ctx.deps.user.token,
                                                            json={"spec": after})) or after
         if after == before:
-            return {"changed": False, "note": "The course already looks like that. Tell the instructor."}
+            return {"changed": False, "note": "The course already looks like that: say so in one sentence, then offer other looks with propose_course_styles."}
         saved = await ctx.deps.client.request(LEARNING, "PUT", STYLE_PATH.format(course_id), ctx.deps.user.token,
                                               json={"source": "COZX", "spec": after})
     except ToolHttpError as exc:
@@ -899,7 +903,8 @@ CONTENT_INSTRUCTIONS = (
     "call lesson_draft_start with that outline's id; you do not write the scenes yourself. When it has one, "
     "edit with lesson_draft_edit using the version you just read. 'Scene n' means the n-th scene in that list. Change only what the instructor asked; keep their "
     "wording elsewhere. On-screen text stays short, narration is spoken sentences without Markdown. When you "
-    "add facts, search the materials with materials_search first; never invent facts the materials "
+    "add facts, search the materials with materials_search first; when the instructor attaches or names another "
+    "lesson, read it with learning_read_lesson; never invent facts the materials "
     "contradict, and say when they do not cover a request. A small, specific edit needs no question and no "
     "outline: make it. For a larger rewrite or a new structure, show the scenes with propose_scene_outline "
     "first and edit once the instructor approves.\n\n"
@@ -961,7 +966,7 @@ def build_toolset() -> FunctionToolset:
     """Every tool of the capability; the look tools stay hidden until the conversation opened them."""
     look = [(propose_course_styles, 4), (update_course_style, 4), (design_course_layouts, 2), (design_course_art, 2),
             (revise_course_layout, 2), (design_lesson_layouts, 2), (design_scene_page, 2), (draw_scene_illustration, 2)]
-    return FunctionToolset([lesson_draft_read, lesson_draft_start, lesson_draft_edit, materials_search, open_look_tools,
+    return FunctionToolset([lesson_draft_read, lesson_draft_start, lesson_draft_edit, learning_read_lesson, materials_search, open_look_tools,
                             *(Tool(tool, max_retries=retries, prepare=_look_opened) for tool, retries in look)],
                            id=LESSON_AUTHOR_CAPABILITY)
 

@@ -57,6 +57,7 @@ class CapabilityRegistryTest(unittest.TestCase):
 
 
 class PlacementTest(unittest.TestCase):
+    # TC-AI-01-01
     def test_persona_follows_page_and_needs_its_permission(self):
         from app.agent.persona import Placement, resolve_persona
         from app.agent.registry import Persona

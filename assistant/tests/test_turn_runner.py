@@ -72,6 +72,7 @@ class TurnRunnerTest(unittest.IsolatedAsyncioTestCase):
                          [(0, "session"), (1, "text_delta"), (2, "tool_start"), (3, "done")])
         self.assertEqual(events[1]["data"], {"delta": "Xin chào"})
 
+    # TC-AI-01-02
     async def test_a_client_that_left_resumes_after_its_last_seq_while_the_turn_runs_on(self):
         turn_id = await self.running_turn()
         gate = asyncio.Event()

@@ -129,6 +129,7 @@ async def usage(
 async def list_sessions(
     limit: int = Query(default=20, ge=1, le=50),
     placement: Placement | None = None,
+    course_id: str | None = Query(default=None, alias="courseId", max_length=64),
     db: AsyncSession = Depends(get_db),
     user: RequestUser = Depends(current_user),
 ):
@@ -143,6 +144,8 @@ async def list_sessions(
             own = (Placement.LESSON_PLAYER, Placement.LAB_PLAYER)
             query = query.where(AgentSession.placement == placement.value if placement in own
                                 else AgentSession.placement.not_in([p.value for p in own]))
+    if course_id:
+        query = query.where(AgentSession.course_id == course_id)
     rows = (await db.scalars(query.order_by(AgentSession.updated_at.desc()).limit(limit))).all()
     return {"items": [_session_view(row) for row in rows]}
 
@@ -255,6 +258,7 @@ def _session_view(session: AgentSession) -> dict:
         "persona": session.persona,
         "placement": session.placement,
         "title": session.title,
+        "courseId": session.course_id,
         "updatedAt": session.updated_at.isoformat(),
     }
 

@@ -26,6 +26,7 @@ class ResolveTest(unittest.IsolatedAsyncioTestCase):
                 return await ModelCatalog(db, Vault(support.VAULT_KEY)).resolve(
                     user_id, ref, tier or ModelTier.DEFAULT, lambda _tier: self.fallback_model)
 
+    # TC-MODEL-01-02
     async def test_an_empty_catalog_runs_on_the_configured_models(self):
         resolved = await self.resolve(None)
         self.assertIs(resolved.model, self.fallback_model)

@@ -30,6 +30,7 @@ class KeyServiceTest(unittest.IsolatedAsyncioTestCase):
         async with self.sessions() as db:
             return list((await db.scalars(select(UserModelKey))).all())
 
+    # TC-MODEL-04-01
     async def test_a_key_the_provider_accepts_is_stored_sealed_and_never_returned(self):
         secret = "sk-ant-api03-aaaaaaaaaaaaaaaaaaaawxyz"
         async with self.sessions() as db:
@@ -92,6 +93,7 @@ class KeyServiceTest(unittest.IsolatedAsyncioTestCase):
                          [("anthropic", False), ("openai", True), ("google", False)])
         self.assertEqual(listing["items"][1]["last4"], "abcd")
 
+    # TC-MODEL-04-03
     async def test_deleting_removes_the_row_and_its_models(self):
         from app.models.service import ModelCatalog
 

@@ -28,6 +28,8 @@ AUTO = "auto"
 CREDITS, OWN_KEY = "credits", "own_key"
 PLATFORM_OWNER = "platform"
 THINKING = ("off", "on", "low", "medium", "high")
+# the levels a user may pick per message, on a model whose entry thinks at all
+EFFORTS = ("low", "medium", "high")
 TIERS = tuple(tier.value for tier in ModelTier)
 
 
@@ -124,8 +126,11 @@ class ModelCatalog:
             raise ProblemDetailException(409, "MODEL_KEY_INVALID", "Your API key was refused by the provider. Replace it, or pick another model.")
         return Choice(f"own:{entry.id}", entry.label, OWN_KEY)
 
-    async def resolve(self, user_id: str, ref: str | None, tier: ModelTier, fallback: Callable[[ModelTier], Model]) -> Resolved:
-        """The model to call. `fallback` serves auto when no entry is assigned to the tier (the configured models)."""
+    async def resolve(self, user_id: str, ref: str | None, tier: ModelTier, fallback: Callable[[ModelTier], Model],
+                      effort: str | None = None) -> Resolved:
+        """The model to call. `fallback` serves auto when no entry is assigned to the tier (the configured models).
+
+        `effort` is the reasoning level the user picked for this message; only an entry that thinks takes it."""
         choice = await self.choose(user_id, ref)
         source, entry_id = parse(choice.ref)
         if source == AUTO:
@@ -134,16 +139,16 @@ class ModelCatalog:
                 model = fallback(tier)
                 return Resolved(model, None, getattr(model, "model_name", "unknown"), choice)
             entry, provider = assigned
-            return self._built(entry, provider, self._platform_key(provider), choice)
+            return self._built(entry, provider, self._platform_key(provider), choice, effort=effort)
         entry, provider = await self._entry(entry_id)
         if source == "platform":
-            return self._built(entry, provider, self._platform_key(provider), choice)
+            return self._built(entry, provider, self._platform_key(provider), choice, effort=effort)
         key = await self._key(user_id, provider.kind)
         try:
             secret = self.vault.open(key.key_cipher, user_id, provider.kind)
         except VaultError as exc:
             raise ProblemDetailException(409, "MODEL_KEY_INVALID", "Your stored API key can no longer be read. Add it again.") from exc
-        return self._built(entry, provider, secret, choice, key_id=key.id)
+        return self._built(entry, provider, secret, choice, key_id=key.id, effort=effort)
 
     async def _tier_entry(self, tier: ModelTier) -> tuple[ModelEntry, ModelProvider] | None:
         entry = (await self.db.scalars(select(ModelEntry).where(ModelEntry.serves_tier == tier.value))).first()
@@ -163,10 +168,16 @@ class ModelCatalog:
     def _platform_key(self, provider: ModelProvider) -> str | None:
         return self.vault.open(provider.key_cipher, PLATFORM_OWNER, provider.id) if provider.key_cipher else None
 
+    @staticmethod
+    def thinks(entry: ModelEntry) -> bool:
+        """The entry reasons (its thinking is on or a level), so the user may pick how much per message."""
+        return entry.thinking in THINKING[1:]
+
     def _built(self, entry: ModelEntry, provider: ModelProvider, secret: str | None, choice: Choice,
-               key_id: str | None = None) -> Resolved:
-        model = build(provider.kind, entry.model_name, secret, provider.base_url, self.http_client, entry.thinking)
-        return Resolved(model, entry_settings(provider.kind, entry.thinking, entry.max_output_tokens), entry.model_name, choice,
+               key_id: str | None = None, effort: str | None = None) -> Resolved:
+        thinking = effort if effort in EFFORTS and self.thinks(entry) else entry.thinking
+        model = build(provider.kind, entry.model_name, secret, provider.base_url, self.http_client, thinking)
+        return Resolved(model, entry_settings(provider.kind, thinking, entry.max_output_tokens), entry.model_name, choice,
                         weights=TokenWeights(entry.input_weight, entry.output_weight), context_window=entry.context_window,
                         provider_kind=provider.kind, key_id=key_id)
 
@@ -182,11 +193,17 @@ class ModelCatalog:
         for entry, provider in rows:
             if self._platform_ready(entry, provider):
                 items.append({"ref": f"platform:{entry.id}", "label": entry.label, "provider": provider.kind, "source": CREDITS,
-                              "weights": {"input": entry.input_weight, "output": entry.output_weight}})
+                              "weights": {"input": entry.input_weight, "output": entry.output_weight}, **self._efforts(entry)})
         for entry, provider in rows:
             if entry.own_key_enabled and provider.kind in keys:
-                items.append({"ref": f"own:{entry.id}", "label": entry.label, "provider": provider.kind, "source": OWN_KEY})
+                items.append({"ref": f"own:{entry.id}", "label": entry.label, "provider": provider.kind, "source": OWN_KEY, **self._efforts(entry)})
         return items
+
+    def _efforts(self, entry: ModelEntry) -> dict[str, Any]:
+        """The levels the picker offers on this model and the one it runs at when the user picks none."""
+        if not self.thinks(entry):
+            return {}
+        return {"efforts": list(EFFORTS), "effort": entry.thinking if entry.thinking in EFFORTS else "medium"}
 
     # -- the user's last pick ---------------------------------------------------------------------------------
 

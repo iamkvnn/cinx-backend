@@ -66,6 +66,7 @@ class IllustrationCheckTest(unittest.TestCase):
     def test_the_contracts_example_passes(self):
         self.assertEqual(check_illustration(flow()), [])
 
+    # TC-AIS-11-04
     def test_the_node_limit_is_the_metrics(self):
         many = [node("circle", cx=50, cy=50, r=2, fill="brand")] * 80
         self.assertEqual(check_illustration({"nodes": many}), [])
@@ -73,6 +74,8 @@ class IllustrationCheckTest(unittest.TestCase):
         self.assertTrue(check_illustration({"nodes": []}))
         self.assertEqual(allowed_for(2), 0)
         self.assertEqual((allowed_for(3), allowed_for(8), allowed_for(40)), (1, 2, 13))
+        # a lesson of ten scenes has at most three illustrations
+        self.assertEqual(allowed_for(10), 3)
 
     def test_only_shapes_and_palette_roles_and_never_text_or_markup(self):
         self.assertTrue(any("not a shape" in p for p in self.problems(node("text", x=1, y=2, fill="ink"))))
@@ -566,6 +569,7 @@ class LessonToolsTest(StyleToolsBase):
         self.assertIn("the lesson keeps the layouts it has", self.told(seen))
         self.assertIsNone((await self.stored(draft.id)).layout_set)
 
+    # TC-AIS-10-03
     async def test_the_scene_page_is_written_to_the_scene_with_a_card(self):
         draft = await self.opened()
         _, events, seen = await self.design([("design_scene_page", {"scene_id": "s2", "request": "mỗi ý một thẻ"}), "Xong."],
@@ -582,6 +586,12 @@ class LessonToolsTest(StyleToolsBase):
         self.assertIn("THE SCENE", self.layout_prompts[0])
         self.assertIn("Cột lọc đứng đầu", self.layout_prompts[0])
         self.assertIn("own page is saved", self.told(seen))
+        # undo: the card's before is null, so saving it removes the scene's page and leaves the others alone
+        async with self.sessions() as db:
+            undone, _ = await LessonDraftService(db, self.client).patch(
+                self.editor, draft.id, DraftPatch.model_validate({"version": card["version"], "ops": [
+                    {"op": "update", "sceneId": "s2", "page": None}]}))
+        self.assertEqual([s.get("page") for s in undone.scenes], [None, None, None])
 
     async def test_a_page_with_an_illustration_region_for_a_scene_without_one_is_sent_back(self):
         draft = await self.opened()
