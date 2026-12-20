@@ -288,8 +288,10 @@ never be included by a human role or `PLATFORM_ADMIN`.
 - `PLATFORM_ADMIN` SHOULD use phishing-resistant WebAuthn when operationally
   possible; auth has no WebAuthn yet.
 
-`mfaRequired: true` in the authorization matrix is a runtime step-up rule, not
-documentation only:
+No controller currently asks for step-up: `@cinxMfaVerifier.requireSatisfied` left every
+`@PreAuthorize` when admin MFA moved to sign-in only. The verifier and
+`POST /api/v1/auth/step-up` remain for a rule that needs a fresh code later. Such a rule
+would check:
 
 ```text
 acr       = urn:cinx:loa:2
@@ -847,7 +849,7 @@ wrong resource state         -> documented denial
 
 - Refresh rotates the token; a used refresh token revokes its session.
 - Five wrong passwords lock the account with a growing wait; a correct one resets it.
-- A staff account without TOTP gets `MFA_SETUP_REQUIRED`; step-up returns a level-2 token.
+- A staff account without TOTP gets `MFA_SETUP_REQUIRED`; a confirmed TOTP is asked at sign-in only.
 - Suspend and ban revoke every session; reactivate allows sign-in again.
 - A token issued before `changed_at` (to the second) gets
   `401 TOKEN_AUTHORIZATION_STALE`; a renewed token passes (see the known gap in section 18).

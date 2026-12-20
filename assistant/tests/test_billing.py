@@ -150,6 +150,7 @@ class CreditServiceTest(unittest.IsolatedAsyncioTestCase):
             await self.reserve()
         self.assertEqual(raised.exception.code, "FEATURE_NOT_ENTITLED")
 
+    # TC-AI-06-01
     async def test_settle_charges_actual_use_and_frees_the_rest(self):
         await support.grant_credits(self.sessions, "u1", limit=350)
         await self.reserve(amount=60)
@@ -216,6 +217,7 @@ class CreditServiceTest(unittest.IsolatedAsyncioTestCase):
         reservation = await self.reserve()
         self.assertEqual(reservation.period_key, "SP:2026-09-20T00:00:00")
 
+    # TC-AIR-06-02
     async def test_remaining_says_when_the_period_resets(self):
         # NOW is in October 2026, so a calendar-month plan resets on 1 November, 00:00 in Vietnam (17:00 UTC the day before).
         await support.grant_credits(self.sessions, "u1", limit=350)

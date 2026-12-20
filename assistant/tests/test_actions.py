@@ -75,6 +75,7 @@ class ActionServiceTest(unittest.IsolatedAsyncioTestCase):
         async with self.sessions() as db:
             self.assertEqual((await db.get(PendingAction, note.id)).status, "PENDING")
 
+    # TC-AI-03-01
     async def test_propose_stores_pending_with_versioned_key_and_audit(self):
         from app.actions.entities import ActionAudit
 
@@ -85,6 +86,7 @@ class ActionServiceTest(unittest.IsolatedAsyncioTestCase):
         async with self.sessions() as db:
             events = [a.event for a in (await db.scalars(select(ActionAudit))).all()]
         self.assertEqual(events, ["PROPOSED"])
+        self.assertEqual(self.runs, [], "a proposal must not reach the business service")
 
     async def test_propose_rejects_type_the_capability_does_not_declare(self):
         from app.actions.service import ActionService
@@ -113,6 +115,7 @@ class ActionServiceTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(raised.exception.status, 404)
         self.assertEqual(self.runs, [])
 
+    # TC-AI-03-01.1
     async def test_approve_runs_with_the_approvers_token(self):
         from app.actions.service import ActionService
 
@@ -159,6 +162,7 @@ class ActionServiceTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(event.payload["status"], "REJECTED")
         self.assertEqual(event.payload["decidedBy"], "u1")
 
+    # TC-AI-03-02
     async def test_expired_action_cannot_be_approved_and_is_marked(self):
         from app.actions.entities import PendingAction
         from app.actions.service import ActionService
@@ -175,6 +179,25 @@ class ActionServiceTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(raised.exception.code, "ACTION_EXPIRED")
         async with self.sessions() as db:
             self.assertEqual((await db.get(PendingAction, action.id)).status, "EXPIRED")
+
+    # TC-AI-03-02
+    async def test_an_action_whose_capability_was_switched_off_is_refused_and_expired(self):
+        import app.capabilities  # noqa: F401  registers the capabilities the governance switch reads
+        from app.actions.entities import PendingAction
+        from app.actions.service import ActionService
+        from app.core.problem import ProblemDetailException
+        from app.governance.service import GovernanceService
+
+        action = await self.propose()
+        async with self.sessions() as db:
+            await GovernanceService(db).set_enabled("learner.learning_path", False, "admin-1", "test")
+        async with self.sessions() as db:
+            with self.assertRaises(ProblemDetailException) as raised:
+                await ActionService(db, self.runner, self.types).approve(action.id, support.user("u1"), 1)
+        self.assertEqual(raised.exception.code, "CAPABILITY_DISABLED")
+        async with self.sessions() as db:
+            self.assertEqual((await db.get(PendingAction, action.id)).status, "EXPIRED")
+        self.assertEqual(self.runs, [])
 
     async def test_expire_due_only_touches_past_pending_actions(self):
         from app.actions.entities import PendingAction

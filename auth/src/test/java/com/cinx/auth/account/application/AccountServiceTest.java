@@ -23,6 +23,7 @@ import com.cinx.auth.shared.domain.Client;
 import com.cinx.auth.testsupport.InMemoryStores;
 import com.cinx.auth.testsupport.MutableClock;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -41,6 +42,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -167,6 +169,22 @@ class AccountServiceTest {
     }
 
     // verify email
+
+    @Test
+    @Tag("TC-OA-02-01")
+    void anUnverifiedLoginGetsNoTokenUntilTheLatestMailedCodeSignsIn() {
+        service.register(new RegisterCommand("an@example.com", PASSWORD, "An", "vi"));
+        clock.advance(Duration.ofSeconds(61));
+        AuthException refused = capture(() -> service.login(login("an@example.com", PASSWORD)));
+        assertThat(refused.code()).isEqualTo("EMAIL_NOT_VERIFIED");
+        verify(sessions, never()).start(any());
+
+        IssuedTokens tokens = service.verifyEmail(new VerifyEmailCommand("an@example.com",
+                mails.get(mails.size() - 1).code(), Client.WEB, "Chrome"));
+        assertThat(tokens.sessionId()).isEqualTo("sid-1");
+        assertThat(accounts.findByEmailNormalized("an@example.com").orElseThrow().getStatus()).isEqualTo(AccountStatus.ACTIVE);
+        verify(sessions).start(any());
+    }
 
     @Test
     void theRightCodeActivatesTheAccountAndStartsASession() {
@@ -360,11 +378,19 @@ class AccountServiceTest {
     }
 
     @Test
+    @Tag("TC-ADM-01-01.2")
     void aStaffAccountWithoutTotpMustSetItUp() {
         activeAccount("admin@example.com", PASSWORD, "LEARNER", "PLATFORM_ADMIN");
         AuthOutcome outcome = service.login(login("admin@example.com", PASSWORD));
         assertThat(outcome).isInstanceOfSatisfying(AuthOutcome.Challenged.class,
                 c -> assertThat(c.kind()).isEqualTo(MfaChallenge.Kind.MFA_SETUP_REQUIRED));
+        verify(sessions, never()).start(any());
+
+        // once TotpService has confirmed the secret (its own test), the next password login asks for the code
+        facts = new AccountSecurityLookup.Facts(false, true, 10);
+        AuthOutcome next = service.login(login("admin@example.com", PASSWORD));
+        assertThat(next).isInstanceOfSatisfying(AuthOutcome.Challenged.class,
+                c -> assertThat(c.kind()).isEqualTo(MfaChallenge.Kind.MFA_REQUIRED));
         verify(sessions, never()).start(any());
     }
 
@@ -377,6 +403,7 @@ class AccountServiceTest {
     // reset and change
 
     @Test
+    @Tag("TC-OA-04-01")
     void resetSetsTheNewPasswordRevokesEverySessionAndSignsInHere() {
         Account account = activeAccount("an@example.com", PASSWORD);
         account.recordFailedLogin(clock.instant());
@@ -388,6 +415,16 @@ class AccountServiceTest {
         assertThat(stored(account).getPasswordHash()).isEqualTo("h:a brand new password");
         assertThat(stored(account).getFailedLoginCount()).isZero();
         verify(sessions).revokeOthers(account.getId(), null);
+
+        // a TOTP account gets the MFA_REQUIRED challenge instead of a token on the next reset
+        facts = new AccountSecurityLookup.Facts(false, true, 10);
+        clock.advance(Duration.ofSeconds(61));
+        service.forgotPassword("an@example.com", "vi");
+        AuthOutcome second = service.resetPassword(new ResetPasswordCommand("an@example.com",
+                mails.get(mails.size() - 1).code(), "another new password", Client.WEB, "Chrome"));
+        assertThat(second).isInstanceOfSatisfying(AuthOutcome.Challenged.class,
+                c -> assertThat(c.kind()).isEqualTo(MfaChallenge.Kind.MFA_REQUIRED));
+        verify(sessions, times(1)).start(any());
     }
 
     @Test

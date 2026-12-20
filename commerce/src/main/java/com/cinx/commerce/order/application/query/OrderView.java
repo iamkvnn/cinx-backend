@@ -17,7 +17,8 @@ public record OrderView(String id, BigDecimal originalAmount, BigDecimal discoun
     public record VoucherSnapshot(String code, DiscountType type, BigDecimal value) {
     }
 
-    public record Item(String courseId, String title, BigDecimal price) {
+    /** {@code price} is the list price at purchase; {@code paidAmount} is what the line cost after the voucher share. */
+    public record Item(String courseId, String title, BigDecimal price, BigDecimal paidAmount) {
     }
 
     public static OrderView of(CommerceOrder order) {
@@ -25,7 +26,8 @@ public record OrderView(String id, BigDecimal originalAmount, BigDecimal discoun
                 : new VoucherSnapshot(order.getVoucherCode(), order.getVoucherDiscountType(), order.getVoucherDiscountValue());
         return new OrderView(order.getId(), order.getOriginalAmount(), order.getDiscountAmount(), order.getTotalAmount(), voucher,
                 order.getStatus(), order.getPaidAt(),
-                order.getItems().stream().map(item -> new Item(item.getCourseId(), item.getTitleSnapshot(), item.getPriceSnapshot())).toList(),
+                order.getItems().stream().map(item -> new Item(item.getCourseId(), item.getTitleSnapshot(), item.getPriceSnapshot(),
+                        item.getAllocatedAmount() != null ? item.getAllocatedAmount() : item.getPriceSnapshot())).toList(),
                 order.getCreatedAt(), order.getCancelledAt());
     }
 }

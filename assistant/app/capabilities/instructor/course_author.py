@@ -18,6 +18,7 @@ from app.capabilities.instructor.common import (
     learning_get_draft_curriculum,
     materials_search,
 )
+from app.capabilities.instructor.lesson_content import learning_read_lesson
 from app.tools.http import LEARNING, ServiceClient, ToolHttpError
 
 
@@ -170,7 +171,7 @@ def _grounded(turn, deps) -> str | None:
 
 
 toolset = FunctionToolset(
-    [learning_get_course_draft, learning_get_draft_curriculum, materials_search, course_propose_summary,
+    [learning_get_course_draft, learning_get_draft_curriculum, learning_read_lesson, materials_search, course_propose_summary,
      course_propose_outline],
     id="instructor.course_author",
 )
@@ -191,7 +192,8 @@ course_author = registry.register(
             "reviews and approves it in the panel, and can edit it there first. Check the draft curriculum first so "
             "an outline does not repeat sections that exist. Before you propose, if the goal, audience or size of the "
             "course is open, ask with ask_user (see your rules); the proposal itself is the approval step, so never "
-            "describe the sections in text instead of proposing them."
+            "describe the sections in text instead of proposing them. When the instructor attaches or names a lesson, read it "
+            "with learning_read_lesson before answering."
         ),
         toolset=toolset,
         placements=frozenset({Placement.INSTRUCTOR_COURSE.value}),

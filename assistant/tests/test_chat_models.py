@@ -53,6 +53,8 @@ class ChatOnChosenModelTest(ChatTestBase):
         async with self.sessions() as db:
             return list((await db.scalars(select(CreditReservation))).all())
 
+    # TC-MODEL-03-01
+    # TC-MODEL-04-02
     async def test_a_turn_on_the_users_own_key_holds_and_charges_no_credits(self):
         from app.sessions.entities import AgentTurn
 
@@ -96,6 +98,7 @@ class ChatOnChosenModelTest(ChatTestBase):
         _, events = await self.turn(service, caller=support.user("u9"), model="own:e1")
         self.assertEqual(events[-1]["event"], "done")
 
+    # TC-MODEL-05-01
     async def test_a_refused_key_ends_the_turn_and_never_falls_back_to_the_platform(self):
         from app.models.entities import UserModelKey
 
@@ -118,6 +121,7 @@ class ChatOnChosenModelTest(ChatTestBase):
             await self.turn(service, key="k2")
         self.assertEqual(raised.exception.code, "MODEL_KEY_INVALID")
 
+    # TC-MODEL-05-02
     async def test_an_account_out_of_funds_is_told_apart_from_a_bad_key(self):
         from app.models.entities import UserModelKey
 
@@ -130,6 +134,7 @@ class ChatOnChosenModelTest(ChatTestBase):
         async with self.sessions() as db:
             self.assertEqual((await db.scalars(select(UserModelKey))).one().status, "VALID")
 
+    # TC-MODEL-03-02
     async def test_a_model_that_is_gone_runs_on_auto_and_says_so_once(self):
         from app.models.entities import UserModelKey
 

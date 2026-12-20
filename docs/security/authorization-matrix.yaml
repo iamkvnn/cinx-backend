@@ -58,7 +58,7 @@ authorityMapping:
     claim: scope
     prefix: SCOPE_
   notes:
-    - ROLE_* and PERM_* definitions come from auth's role -> permission matrix (V8__role_permissions.sql); service permissions from V9__service_clients.sql.
+    - ROLE_* and PERM_* definitions come from auth's role -> permission matrix (V8__role_permissions.sql, flattened onto the single PLATFORM_ADMIN role by V13__single_admin_role.sql); service permissions from V9__service_clients.sql.
     - User-to-role grants and account status are authored in the auth database.
     - tokenKind is not a claim: a user token carries sid; a service token has sub == client_id and no sid.
     - SCOPE_* is OAuth protocol scope, not a replacement for application permission.
@@ -1056,7 +1056,7 @@ operations:
       relationship: null
       attributes:
         - "{kind} is one of paths, courses, reviews"
-        - reads need the permission only; writes also need a satisfied MFA step-up
+        - reads and writes need the permission only
         - featured paths and courses accept published courses only
       entitlement: null
       quota: null
@@ -1102,7 +1102,7 @@ operations:
       permissionsAll: [learning.featured.manage.any]
       relationship: null
       attributes:
-        - reads need the permission only; writes also need a satisfied MFA step-up
+        - reads and writes need the permission only
         - only the active flag and a SEASON item's dates change; the catalog itself ships with releases
       entitlement: null
       quota: null

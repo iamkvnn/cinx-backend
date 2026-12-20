@@ -7,6 +7,7 @@ import com.cinx.auth.account.domain.ExternalIdentityRepository;
 import com.cinx.auth.account.domain.RoleCatalog;
 import com.cinx.auth.testsupport.InMemoryStores;
 import com.cinx.auth.testsupport.MutableClock;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -51,6 +52,7 @@ class ExternalAccountServiceTest {
     }
 
     @Test
+    @Tag("TC-OA-03-01")
     void anActiveAccountWithTheSameEmailGetsLinkedAndKeepsItsPassword() {
         Account account = existing("an@example.com", true, "h:x");
 

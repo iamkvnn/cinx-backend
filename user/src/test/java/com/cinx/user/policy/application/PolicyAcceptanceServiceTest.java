@@ -7,6 +7,7 @@ import com.cinx.user.policy.domain.PolicyAcceptance;
 import com.cinx.user.policy.domain.PolicyAcceptanceRepository;
 import com.cinx.user.policy.domain.PolicyStatus;
 import com.cinx.user.policy.domain.PolicyType;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -58,6 +59,7 @@ class PolicyAcceptanceServiceTest {
     }
 
     @Test
+    @Tag("TC-AUTH-02-04")
     void aPublishedRequiredTypeThatWasNotAgreedToIsRefusedByName() {
         when(policyQueries.findPublishedSummaries()).thenReturn(List.of(published("terms-1", PolicyType.TERMS, 1), published("privacy-1", PolicyType.PRIVACY, 1)));
 

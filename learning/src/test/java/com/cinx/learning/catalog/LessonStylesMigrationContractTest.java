@@ -44,9 +44,9 @@ class LessonStylesMigrationContractTest {
     @Test
     void isTheNextVersionAfterTheHighestOneBefore() throws Exception {
         try (var files = Files.list(Path.of("src", "main", "resources", "db", "migration"))) {
-            int highest = files.map(path -> path.getFileName().toString()).filter(name -> name.matches("V\\d+__.*\\.sql"))
-                    .mapToInt(name -> Integer.parseInt(name.substring(1, name.indexOf("__")))).max().orElseThrow();
-            assertThat(highest).isEqualTo(49);
+            var versions = files.map(path -> path.getFileName().toString()).filter(name -> name.matches("V\\d+__.*\\.sql"))
+                    .map(name -> Integer.parseInt(name.substring(1, name.indexOf("__")))).toList();
+            assertThat(versions).doesNotHaveDuplicates().contains(48, 49);
         }
     }
 }

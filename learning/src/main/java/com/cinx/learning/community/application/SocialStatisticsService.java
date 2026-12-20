@@ -1,8 +1,10 @@
 package com.cinx.learning.community.application;
 
+import com.cinx.learning.shared.application.StatisticsDateRange;
+import com.cinx.learning.shared.application.StatisticsRangeResolver;
 import com.cinx.common.paging.PageQuery;
 
-import com.cinx.learning.community.domain.StatisticsGroupBy;
+import com.cinx.learning.shared.domain.StatisticsGroupBy;
 
 import com.cinx.learning.community.application.query.CourseQnAStatisticsView;
 import com.cinx.learning.community.application.query.ReportStatisticsOverviewView;

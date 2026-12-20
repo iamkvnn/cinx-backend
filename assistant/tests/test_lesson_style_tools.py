@@ -161,6 +161,7 @@ class ProposeTest(StyleToolsBase):
             body = await session_messages(prepared.session_id, db=db, user=self.editor)
         self.assertEqual([e["event"] for e in body["turns"][0]["events"]], ["style_options"])
 
+    # TC-AIS-03-01.1
     async def test_an_owner_with_a_ready_template_gets_it_as_the_third_option(self):
         self.learning.template = True
         _, events, _ = await self.turn([("propose_course_styles", {"options": THREE}), "x"])
@@ -265,12 +266,16 @@ class UpdateTest(StyleToolsBase):
         self.assertEqual(self.named(events, "style_changed"), [])
         self.assertIn("did not accept the change", self.told(seen))
 
+    # TC-AIS-04-02
     async def test_a_font_outside_the_catalogue_is_refused_by_the_shape(self):
         await self.prime()
         _, events, seen = await self.turn([("update_course_style", {"changes": {"font": "comic-sans"}}),
                                            ("update_course_style", {"changes": {"font": "noto-sans"}}), "x"])
         self.assertEqual(len(self.named(events, "style_changed")), 1)
-        self.assertIn("font", str(seen[1][-1].parts[0].content))
+        refusal = str(seen[1][-1].parts[0].content)
+        # the refusal names the font and lists the catalogue, so the model can offer the nearest one
+        self.assertIn("font", refusal)
+        self.assertIn("noto-serif", refusal)
 
     async def test_an_empty_change_is_sent_back(self):
         await self.prime()
@@ -396,7 +401,8 @@ class CatalogueTest(unittest.TestCase):
     def test_the_prompt_lists_the_catalogue_and_the_two_occasions(self):
         from app.capabilities.instructor.lesson_author import LOOK_INSTRUCTIONS as text
 
-        for word in ("bien-xanh", "noto-serif", "sharp", "spotlight", "Never change the look on your own"):
+        for word in ("bien-xanh", "noto-serif", "sharp", "spotlight", "Never change the look on your own",
+                     "say so and offer the nearest one"):
             self.assertIn(word, text)
 
 

@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -44,6 +45,7 @@ class CampusActivityServiceTest {
     }
 
     @Test
+    @Tag("TC-CMP-06-01.2")
     void creditAwardsXpAndCountsTheDay() {
         assertThat(service.credit("u-1", "LECTURE", null, 15)).isEqualTo(15);
 

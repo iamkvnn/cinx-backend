@@ -73,6 +73,8 @@ export const config = {
     endpoint: (env.AWS_S3_ENDPOINT ?? "").trim(),
     bucket: (env.AWS_S3_BUCKET ?? "").trim(),
     region: (env.AWS_REGION ?? "us-east-1").trim(),
+    /** True for a local S3-compatible store; Spaces in production uses virtual-hosted addressing. */
+    pathStyle: (env.AWS_S3_PATH_STYLE ?? "").trim() === "true",
     accessKey: env.AWS_ACCESS_KEY ?? "",
     secretKey: env.AWS_SECRET_KEY ?? "",
     /** Empty keeps the object private: an unreviewed draft must not be readable by anyone with the URL. */

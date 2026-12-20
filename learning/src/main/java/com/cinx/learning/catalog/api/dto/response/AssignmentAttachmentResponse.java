@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public record AssignmentAttachmentResponse(
         @Schema(example = "att_123")
         String id,
+        String fileKey,
         @Schema(example = "spring-boot-project.zip")
         String fileName,
         @Schema(example = "application/zip")

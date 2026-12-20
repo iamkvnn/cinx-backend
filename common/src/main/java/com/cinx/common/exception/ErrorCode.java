@@ -65,6 +65,7 @@ public enum ErrorCode {
     CART_ITEM_ALREADY_EXISTS("Cart item already exists"),
     ALREADY_UPVOTED("Already upvoted"),
     ASSIGNMENT_ALREADY_SUBMITTED("Assignment already submitted"),
+    CRITERIA_LOCKED("Criteria are locked after the first grade"),
     CRITERIA_TOTAL_NOT_10("Assignment criteria must add up to 10 points"),
     SUBMISSION_ALREADY_GRADED("Submission was graded by someone else"),
     GRADE_TOTAL_OUT_OF_RANGE("Grade total out of range"),

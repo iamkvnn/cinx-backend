@@ -1,6 +1,8 @@
 package com.cinx.learning.assessment.application;
 
 import com.cinx.common.exception.NotFoundException;
+import com.cinx.common.exception.ConflictException;
+import com.cinx.learning.assessment.application.command.SaveCriteriaCommand;
 import com.cinx.learning.assessment.application.query.AssignmentGradingView;
 import com.cinx.learning.assessment.domain.AssignmentCriterionRepository;
 import com.cinx.learning.assessment.domain.AssignmentSubmissionRepository;
@@ -37,6 +39,14 @@ class AssignmentGradingServiceTest {
     private AssignmentCriterionRepository criterionRepository;
     @InjectMocks
     private AssignmentGradingService service;
+
+    @Test
+    void cannotRemoveCriteriaAfterGrading() {
+        when(submissionRepository.existsByAssignmentIdAndScoreIsNotNull("a1")).thenReturn(true);
+        assertThatThrownBy(() -> service.saveCriteria("teacher", "a1", new SaveCriteriaCommand(List.of())))
+                .isInstanceOf(ConflictException.class);
+        org.mockito.Mockito.verifyNoInteractions(criterionRepository);
+    }
 
     @Test
     void anAssignmentOfACourseNotPublishedYetCanStillBeOpenedForGrading() {

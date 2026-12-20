@@ -12,6 +12,7 @@ import com.cinx.auth.session.application.ISessionService;
 import com.cinx.common.exception.BadRequestException;
 import com.cinx.common.exception.NotFoundException;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -72,6 +73,7 @@ class IdentityServiceTest {
     }
 
     @Test
+    @Tag("TC-AUTH-04-03")
     void instructorGrantAddsTheRoleThenAuditsAndAnnouncesIt() {
         when(accounts.lockById("user-1")).thenReturn(Optional.of(account(IdentityStatus.ACTIVE, null)));
         when(roles.directRoles("user-1")).thenReturn(Set.of("LEARNER"));
@@ -125,6 +127,8 @@ class IdentityServiceTest {
     }
 
     @Test
+    @Tag("TC-ADM-05-01.2")
+    @Tag("TC-ADM-05-01")
     void suspensionRecordsTheBanAndEndsEverySession() {
         when(accounts.lockById("user-1")).thenReturn(Optional.of(account(IdentityStatus.ACTIVE, null)));
 
@@ -155,6 +159,7 @@ class IdentityServiceTest {
     }
 
     @Test
+    @Tag("TC-ADM-05-01.1")
     void aReasonWithAMaximumNeedsOneToThatManyDays() {
         for (Integer days : new Integer[]{null, 0, 8}) {
             assertThatThrownBy(() -> service.ban("user-1", new BanUserCommand(BanReasonType.SPAM, "links", days)))
@@ -220,6 +225,7 @@ class IdentityServiceTest {
     }
 
     @Test
+    @Tag("TC-ADM-05-02")
     void reactivationClearsTheBan() {
         IdentityAccount banned = account(IdentityStatus.BANNED, NOW.minusDays(1));
         banned.setBanReason("SPAM");

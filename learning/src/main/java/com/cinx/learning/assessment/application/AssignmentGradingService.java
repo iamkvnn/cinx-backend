@@ -144,6 +144,9 @@ public class AssignmentGradingService implements IAssignmentGradingService {
     @Transactional
     public List<AssignmentGradingView.Criterion> saveCriteria(String currentUserId, String lessonId, SaveCriteriaCommand request) {
         authorizationService.requireLessonInstructor(currentUserId, lessonId);
+        if (submissionRepository.existsByAssignmentIdAndScoreIsNotNull(lessonId)) {
+            throw new ConflictException(ErrorCode.CRITERIA_LOCKED, "Criteria are locked after the first grade");
+        }
         List<SaveCriteriaCommand.CriterionInput> inputs = request.criteria();
         double total = 0;
         for (SaveCriteriaCommand.CriterionInput input : inputs) {
@@ -169,7 +172,6 @@ public class AssignmentGradingService implements IAssignmentGradingService {
             kept.add(criterion);
         }
         if (!byId.isEmpty()) {
-            scoreRepository.deleteAllByCriterionIdIn(byId.keySet());
             criterionRepository.deleteAll(byId.values());
         }
         return criterionRepository.saveAll(kept).stream().map(AssignmentGradingService::toCriterion).toList();

@@ -1,6 +1,7 @@
-package com.cinx.learning.community.domain;
+package com.cinx.learning.shared.domain;
 
 public enum StatisticsGroupBy {
     MONTH,
     DAY
 }
+

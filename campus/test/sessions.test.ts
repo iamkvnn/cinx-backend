@@ -10,7 +10,7 @@ const opened = (s: Sessions, member: string, title = "Ôn chương 3") => {
   return r.session;
 };
 
-test("anyone opens a session with a filtered title; one session per person", () => {
+test("TC-CMP-11-01 anyone opens a session with a filtered title; one session per person", () => {
   const s = new Sessions();
   const a = opened(s, "a", "  Ôn   shit chương 3 ");
   assert.equal(a.title, "Ôn **** chương 3");
@@ -28,7 +28,7 @@ test("a room holds twenty public sessions", () => {
   assert.equal(s.list().length, SESSIONS_PER_ROOM);
 });
 
-test("joining lists the member; a second session or an unknown one is refused", () => {
+test("TC-CMP-11-01 joining lists the member; a second session or an unknown one is refused", () => {
   const s = new Sessions();
   const a = opened(s, "a");
   assert.ok(s.join("b", a.id).ok);
@@ -68,7 +68,7 @@ test("the owner or the host closes a session and removes a member; nobody else",
   assert.deepEqual(s.list(), []);
 });
 
-test("five lessons at most, none twice; the pinner, the owner or the host takes one down", () => {
+test("TC-CMP-11-02 five lessons at most, none twice; the pinner, the owner or the host takes one down", () => {
   const s = new Sessions();
   const a = opened(s, "a");
   s.join("b", a.id);
@@ -100,7 +100,7 @@ test("session chat is filtered, capped at 300 characters, paced, and keeps the l
   assert.equal(a.chat.at(-1)?.text, `dòng ${SESSION_CHAT_KEEP + 9}`);
 });
 
-test("an accepted invite opens an unlisted session of two; nobody joins it and the host cannot close it", () => {
+test("TC-CMP-11-05 an accepted invite opens an unlisted session of two; nobody joins it and the host cannot close it", () => {
   const s = new Sessions();
   assert.ok(s.invite("a", "b", 0).ok);
   assert.deepEqual(s.invite("a", "b", 1000), { ok: false, reason: "duplicate" });
@@ -117,7 +117,7 @@ test("an accepted invite opens an unlisted session of two; nobody joins it and t
   assert.deepEqual(s.invite("a", "c", 6000), { ok: false, reason: "in-session" });
 });
 
-test("an invite lapses after thirty seconds, is used once, and a decline opens nothing", () => {
+test("TC-CMP-11-05 an invite lapses after thirty seconds, is used once, and a decline opens nothing", () => {
   const s = new Sessions();
   s.invite("a", "b", 0);
   assert.deepEqual(s.answer("b", "a", true, INVITE_TTL_MS + 1), { ok: false, reason: "expired" });

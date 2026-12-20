@@ -2,6 +2,7 @@ package com.cinx.gateway.config;
 
 import com.cinx.common.security.AuthorizationChangeKey;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.data.redis.core.ReactiveValueOperations;
@@ -67,10 +68,12 @@ class AuthorizationFreshnessChainTest {
     }
 
     @Test
+    @Tag("TC-AUTH-04-01")
     void aTokenIssuedBeforeAReactivationIsRefused() {
         changed("ACTIVE");
 
-        call("before").expectStatus().isUnauthorized();
+        call("before").expectStatus().isUnauthorized()
+                .expectBody().jsonPath("$.code").isEqualTo("TOKEN_AUTHORIZATION_STALE");
     }
 
     @Test

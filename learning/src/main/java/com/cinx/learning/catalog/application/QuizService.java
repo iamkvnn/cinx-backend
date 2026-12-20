@@ -83,9 +83,15 @@ public class QuizService implements IQuizService {
 
         QuizLesson quizLesson = quizMapper.toModel(request);
         quizLesson.setLessonId(lessonId);
+        normalizeLimits(quizLesson);
         QuizLesson saved = quizLessonRepository.save(quizLesson);
 
         quizQuestionService.addQuestions(saved.getLessonId(), request.getQuestions());
+    }
+
+    private static void normalizeLimits(QuizLesson quiz) {
+        if (Integer.valueOf(0).equals(quiz.getDuration())) quiz.setDuration(null);
+        if (Integer.valueOf(0).equals(quiz.getMaxAttempt())) quiz.setMaxAttempt(null);
     }
 
     @Transactional
@@ -107,6 +113,7 @@ public class QuizService implements IQuizService {
         }
 
         quizMapper.partialUpdate(existing, request);
+        normalizeLimits(existing);
 
         if (scoringModeChanged) {
             courseEventProducer.publishScoringModeChangedEvent(

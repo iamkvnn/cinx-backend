@@ -282,3 +282,17 @@ test("the style given to a build is not changed by serving its images", async ()
   await runBuild(slidesRequest({ style: { ...style, template: { ...style.template!, sourceKey: undefined } }, scenes: [scene()] }), deps);
   assert.equal(JSON.stringify(style), before);
 });
+
+test("TC-AIS-07-05 a course's layout set reaches the VIDEO props and the slides and reading PDF payloads unchanged, so the three draw one set", async () => {
+  const style = example("sheet-art.json");
+  const scenes = [scene({ id: "s1", kind: "title", layout: "sh-cell", narration: "One." }), scene({ id: "s2", kind: "bullets", layout: "sh-tiles", lines: ["a"], narration: "Two." })];
+  const video = fakeDeps();
+  assert.equal((await runBuild(videoRequest({ scenes, style }), video.deps)).type, "completed");
+  assert.deepEqual(video.jobs[0].inputProps.style!.layoutSet, style.layoutSet, "video");
+  for (const kind of ["READING_PDF", "SLIDES"] as const) {
+    const { deps, rendered } = fakeDeps();
+    const request = kind === "SLIDES" ? slidesRequest({ style, scenes }) : { ...baseRequest, style, scenes };
+    assert.equal((await runBuild(request, deps)).type, "completed", kind);
+    assert.deepEqual((rendered[0] as { style: LessonStyle }).style.layoutSet, style.layoutSet, kind);
+  }
+});

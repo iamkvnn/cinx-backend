@@ -1,6 +1,6 @@
-package com.cinx.learning.community.application;
+package com.cinx.learning.shared.application;
 
-import com.cinx.learning.community.domain.StatisticsGroupBy;
+import com.cinx.learning.shared.domain.StatisticsGroupBy;
 
 import com.cinx.common.exception.BadRequestException;
 import com.cinx.common.exception.ErrorCode;
@@ -81,3 +81,4 @@ public class StatisticsRangeResolver {
         }
     }
 }
+

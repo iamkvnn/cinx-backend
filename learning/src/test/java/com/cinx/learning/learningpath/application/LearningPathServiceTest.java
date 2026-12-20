@@ -2,7 +2,10 @@ package com.cinx.learning.learningpath.application;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.cinx.common.exception.BadRequestException;
+import com.cinx.common.exception.ErrorCode;
 import com.cinx.common.dto.ApiResponse;
+import com.cinx.learning.learningpath.application.command.LearningPathItemsUpdateCommand;
+import org.junit.jupiter.api.Tag;
 import com.cinx.learning.enrollment.application.EnrollmentAccess;
 import com.cinx.learning.enrollment.application.query.CheckEnrollmentStatus;
 import com.cinx.learning.learningpath.application.command.LearningPathCommand;
@@ -34,6 +37,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -157,6 +161,22 @@ class LearningPathServiceTest {
 
     private LearningPathItemCommand phasedItem(String courseId, String lessonId, String phase) {
         return LearningPathItemCommand.builder().courseId(courseId).lessonId(lessonId).phase(phase).isSuggested(false).build();
+    }
+
+    @Test
+    @Tag("TC-PATHR-07-03")
+    void aCompletedOrDroppedPathCannotHaveItsItemsReplaced() {
+        for (LearningPathStatus status : List.of(LearningPathStatus.COMPLETED, LearningPathStatus.DROPPED)) {
+            UserLearningPath path = new UserLearningPath();
+            path.setUserId("user-1");
+            path.setStatus(status);
+            when(pathRepository.findById("path-1")).thenReturn(Optional.of(path));
+
+            assertThatThrownBy(() -> learningPathService.replaceItems("user-1", "path-1", new LearningPathItemsUpdateCommand()))
+                    .isInstanceOfSatisfying(BadRequestException.class,
+                            e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_FAILED));
+        }
+        verify(pathRepository, never()).save(any());
     }
 
     private void stubCreate(List<LearningItemProgressInfo> completed) {

@@ -5,19 +5,17 @@ import com.cinx.commerce.order.domain.CommerceOrderItem;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
-import java.util.Set;
 
 /**
- * Splits an order's discount across the lines it applied to, in proportion to their list price, rounded HALF_UP to
- * the cent; the last eligible line takes the rounding remainder so the shares add up to the discount exactly.
+ * Splits an order's discount across all order lines, in proportion to their list price, rounded HALF_UP to
+ * the cent; the last line takes the rounding remainder so the shares add up to the discount exactly.
  */
 public final class OrderLineShares {
     private OrderLineShares() {
     }
 
-    static void allocate(List<CommerceOrderItem> items, Set<String> eligibleCourseIds, BigDecimal discount, BigDecimal feePercent) {
-        List<CommerceOrderItem> eligible = items.stream().filter(i -> eligibleCourseIds.contains(i.getCourseId())).toList();
-        BigDecimal subtotal = eligible.stream().map(CommerceOrderItem::getPriceSnapshot).reduce(BigDecimal.ZERO, BigDecimal::add);
+    static void allocate(List<CommerceOrderItem> items, BigDecimal discount, BigDecimal feePercent) {
+        BigDecimal subtotal = items.stream().map(CommerceOrderItem::getPriceSnapshot).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal remaining = discount == null ? BigDecimal.ZERO : discount;
         for (CommerceOrderItem item : items) {
             item.setPlatformFeePercent(feePercent);
@@ -27,9 +25,9 @@ public final class OrderLineShares {
             return;
         }
         BigDecimal total = remaining;
-        for (int i = 0; i < eligible.size(); i++) {
-            CommerceOrderItem item = eligible.get(i);
-            BigDecimal share = i == eligible.size() - 1
+        for (int i = 0; i < items.size(); i++) {
+            CommerceOrderItem item = items.get(i);
+            BigDecimal share = i == items.size() - 1
                     ? remaining
                     : total.multiply(item.getPriceSnapshot()).divide(subtotal, 2, RoundingMode.HALF_UP);
             share = share.min(item.getPriceSnapshot()).min(remaining);

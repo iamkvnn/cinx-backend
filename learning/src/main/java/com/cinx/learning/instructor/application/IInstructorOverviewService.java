@@ -8,5 +8,5 @@ public interface IInstructorOverviewService {
     OverviewView overview(String instructorId, LocalDate from, LocalDate to, String courseId);
 
     /** The per-course table of the overview as CSV. */
-    String overviewCsv(String instructorId, LocalDate from, LocalDate to);
+    String overviewCsv(String instructorId, LocalDate from, LocalDate to, String courseId);
 }

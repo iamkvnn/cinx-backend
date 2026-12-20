@@ -263,7 +263,7 @@ class LessonDraftService:
         # the owner's plan pays (BR-AIC-05): a spent plan is told now, not after a queued job finds no credits
         credits = await CreditService(self.db).remaining(owner_id)
         if not credits["unlimited"] and (credits["limit"] or 0) - credits["used"] <= 0:
-            raise ProblemDetailException(429, "QUOTA_EXCEEDED", "No AI credits left in this period")
+            raise ProblemDetailException(429, "QUOTA_EXCEEDED", f"No AI credits left in this period; they come back on {credits['resetsAt']}")
         text = (brief or "").strip() or f"{lesson['section']} · {lesson['title']}".strip(" ·")
         stamp = now()
         draft = LessonDraft(id=str(uuid.uuid4()), course_id=course_id, lesson_id=lesson_id,
@@ -331,7 +331,7 @@ class LessonDraftService:
             raise ProblemDetailException(409, "CONFLICT", "Only a draft that failed can be written again")
         balance = await CreditService(self.db).remaining(draft.owner_id)
         if not balance["unlimited"] and (balance["limit"] or 0) - balance["used"] <= 0:
-            raise ProblemDetailException(429, "QUOTA_EXCEEDED", "No AI credits left in this period")
+            raise ProblemDetailException(429, "QUOTA_EXCEEDED", f"No AI credits left in this period; they come back on {balance['resetsAt']}")
         draft.status, draft.error, draft.reason, draft.updated_at = "DRAFTING", None, None, now()
         await self.db.commit()
         await (starter or _retry_job)(draft.id)

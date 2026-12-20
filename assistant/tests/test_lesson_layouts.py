@@ -727,6 +727,7 @@ class ToolsTest(StyleToolsBase):
                          (before, draft.version, []))
         self.assertEqual(self.named(events, "artifact"), [])
 
+    # TC-AIS-07-03
     async def test_a_course_on_its_template_gets_no_layout_set(self):
         self.learning.source, self.learning.version = "TEMPLATE", 2
         _, events, seen = await self.design([good_answer()])
@@ -746,12 +747,14 @@ class ToolsTest(StyleToolsBase):
         self.assertEqual(self.named(events, "style_changed"), [])
         self.assertIn("Only the course owner or a manager can change the look", self.told(seen))
 
+    # TC-AIS-07-04
     async def test_a_caller_learning_refuses_outright_costs_no_model_call(self):
         self.learning.forbid = True
         _, events, seen = await self.design([good_answer()])
         self.assertEqual((self.named(events, "style_changed"), self.layout_prompts), ([], []))
         self.assertIn("Only the course owner or a manager", self.told(seen))
 
+    # TC-AIS-07-02
     async def test_a_set_that_never_passes_leaves_the_course_as_it_was_and_says_why(self):
         _, events, seen = await self.design([broken_set(), broken_set(), broken_set()])
         self.assertEqual((self.named(events, "style_changed"), self.puts(self.learning)), ([], []))

@@ -254,7 +254,7 @@ def _create_voucher(api: Api):
             "code": VOUCHER, "discountType": "PERCENT", "discountValue": 100, "maxDiscountAmount": 10000000,
             "minimumEligibleAmount": 0, "minimumEligibleItems": 0, "totalUsageLimit": 100, "perUserLimit": 20,
             "firstPurchaseOnly": False, "validFrom": (now - dt.timedelta(days=1)).isoformat(),
-            "validTo": (now + dt.timedelta(days=30)).isoformat(), "targetRules": []})
+            "validTo": (now + dt.timedelta(days=30)).isoformat()})
         print(f"voucher {VOUCHER} created (100%, valid 30 days)")
     except RuntimeError as e:
         print(f"voucher {VOUCHER}: {str(e)[:400]}")

@@ -119,8 +119,8 @@ public class InstructorOverviewService implements IInstructorOverviewService {
     }
 
     @Override
-    public String overviewCsv(String instructorId, LocalDate from, LocalDate to) {
-        OverviewView overview = overview(instructorId, from, to, null);
+    public String overviewCsv(String instructorId, LocalDate from, LocalDate to, String courseId) {
+        OverviewView overview = overview(instructorId, from, to, courseId);
         StringBuilder csv = new StringBuilder("courseId,title,learners,newLearners,completionPercent,rating,waiting\n");
         for (OverviewView.CourseRow row : overview.courses()) {
             csv.append(row.courseId()).append(',')

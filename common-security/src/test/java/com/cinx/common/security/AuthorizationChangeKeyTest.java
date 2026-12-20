@@ -1,5 +1,6 @@
 package com.cinx.common.security;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -36,6 +37,7 @@ class AuthorizationChangeKeyTest {
     }
 
     @Test
+    @Tag("TC-AUTH-04-01")
     void anActiveAccountAdmitsTokensFromTheSecondOfTheChangeOn() {
         var change = new AuthorizationChangeKey.Change("ACTIVE", CHANGE);
 
@@ -44,6 +46,7 @@ class AuthorizationChangeKeyTest {
     }
 
     @Test
+    @Tag("TC-AUTH-04-01")
     void anInactiveAccountAdmitsNoToken() {
         var change = new AuthorizationChangeKey.Change("BANNED", CHANGE);
 

@@ -14,6 +14,7 @@ import com.cinx.auth.token.infrastructure.FileSigningKeys;
 import com.cinx.common.security.CinxMfaVerifier;
 import com.nimbusds.jwt.SignedJWT;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -88,6 +89,7 @@ class SessionStepUpTest {
     }
 
     @Test
+    @Tag("TC-ADM-01-03")
     void aSessionThatFinishedWithOtpCarriesLevelTwoFromTheStart() throws Exception {
         IssuedTokens issued = service.start(new StartSessionCommand("a1", Client.ADMIN, "Mac", AccessTokenSpec.ACR_LEVEL_2,
                 List.of("google", "otp")));

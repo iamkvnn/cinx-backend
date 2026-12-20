@@ -20,7 +20,7 @@ test("every refusal key is a lowercase word a client can switch on", () => {
   }
 });
 
-test("the removal close code is private and not one Colyseus uses", () => {
+test("TC-CMP-10-02 the removal close code is private and not one Colyseus uses", () => {
   assert.ok(REMOVED_CLOSE >= 4000 && REMOVED_CLOSE <= 4999);
   assert.ok(!(Object.values(CloseCode) as number[]).includes(REMOVED_CLOSE));
 });

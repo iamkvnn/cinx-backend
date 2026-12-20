@@ -16,7 +16,6 @@ import com.cinx.common.exception.BadRequestException;
 import com.cinx.common.exception.NotFoundException;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -65,7 +64,7 @@ class CheckoutFlowIT extends AbstractMySqlContainerTest {
         String code = "IT" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
         var now = LocalDateTime.now();
         vouchers.create(new CreateVoucherCommand(code, DiscountType.PERCENT, new BigDecimal("25"), new BigDecimal("500000"), BigDecimal.ZERO, 0,
-                100, 1, false, now.minusDays(1), now.plusDays(30), Set.of()));
+                100, 1, false, now.minusDays(1), now.plusDays(30)));
 
         var order = orders.checkout(user, id("key"), new CheckoutCommand(code, null));
 

@@ -272,3 +272,16 @@ test("a deck without any new field is drawn as before: the glyph, pattern and em
   assert.ok(!xml[0].includes(`val="${accent}"`) && !/wrap="none"/.test(xml[0]));
   assert.ok(svgs.every((x) => !x.includes(`stroke-width="${metrics.pattern.stroke * 1000}"`)), "no pattern picture");
 });
+
+test("TC-AISR-12-06 the course motif is drawn on every page of the PPTX that carries one: title, tiles, code and takeaway", async () => {
+  const scenes = [
+    sceneOf("title", "sh-cell"),
+    sceneOf("bullets", "sh-tiles", { lines: ["a"] }),
+    sceneOf("code", "sh-code-cell", { code: "SELECT 1;" }),
+    sceneOf("takeaway", "sh-recap-tiles"),
+  ];
+  const { xml } = await slides(scenes, art);
+  assert.equal(xml.length, scenes.length);
+  const idea = art.artDirection!.motif!.idea ?? "motif";
+  xml.forEach((page, i) => assert.ok(page.includes(`descr="${idea}"`), `page ${i + 1} has the motif`));
+});

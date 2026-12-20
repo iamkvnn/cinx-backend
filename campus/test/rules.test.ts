@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { acceptMove, clampTo, MAX_SPEED, PLAZA_BOUNDS, PLAZA_RADIUS, sanitizeChat, sanitizeLook, withinEarshot, ZONE_BOUNDS } from "../src/rooms/rules.ts";
 
-test("a step reachable at walking speed is accepted", () => {
+test("TC-CMP-01-03 a step reachable at walking speed is accepted", () => {
   assert.deepEqual(acceptMove({ x: 0, z: 0, at: 1000 }, { x: 0.5, z: 0 }, 1100), { x: 0.5, z: 0 });
 });
 
@@ -55,7 +55,7 @@ test("an unknown look falls back to the defaults", () => {
   assert.deepEqual(sanitizeLook({ shape: "bun", color: "#ec6a5c", hat: "cap" }), { ...fallback, top: "#ec6a5c", accessory: "cap" });
 });
 
-test("pads split the arena in quarters around the podium", async () => {
+test("TC-CMP-04-04 pads split the arena in quarters around the podium", async () => {
   const { padAt, ARENA } = await import("../src/rooms/rules.ts");
   assert.equal(padAt(ARENA.x, ARENA.z), -1);
   assert.equal(padAt(ARENA.x + 3, ARENA.z + 3), 0);
@@ -76,7 +76,7 @@ test("the host's questions are validated and trimmed", async () => {
   assert.equal(sanitizeQuiz(Array(11).fill(q)), null);
 });
 
-test("seats sit beside their tables and in rows before the screen", async () => {
+test("TC-CMP-05-03 seats sit beside their tables and in rows before the screen", async () => {
   const { ZONE_SEATS } = await import("../src/rooms/rules.ts");
   assert.equal(Object.values(ZONE_SEATS).filter((s) => s.kind === "lecture").length, 15);
   assert.equal(Object.values(ZONE_SEATS).filter((s) => s.kind === "study").length, 12);
@@ -93,7 +93,7 @@ test("slides must be http(s) images from the allowed origins", async () => {
   assert.equal(sanitizeSlides(Array(31).fill(`${origin}/a.png`), [origin]), null);
 });
 
-test("an event needs a kind, a title, a near future start and a sane length", async () => {
+test("TC-CMP-08-01 an event needs a kind, a title, a near future start and a sane length", async () => {
   const { validateEvent } = await import("../src/rooms/rules.ts");
   const now = new Date("2026-11-02T10:00:00Z");
   const ok = validateEvent({ title: " Quiz tuần 4 ", kind: "quiz", startsAt: "2026-11-02T12:00:00Z", durationMinutes: 45 }, now);

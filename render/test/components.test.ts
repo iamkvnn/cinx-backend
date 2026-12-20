@@ -389,3 +389,31 @@ test("number heading: the scene number in a brand-coloured square before the tex
   assert.match(badge, new RegExp(`<a:ext cx="${side}" cy="${side}"/></a:xfrm><a:prstGeom prst="roundRect">(?:(?!</p:sp>).)*<a:srgbClr val="${hex("brand")}"/>`, "s"), "a square of the badge size, brand fill");
   assert.ok(offsetOf(boxWith(xml, "Hello world")).x > offsetOf(badge).x, "the heading after the badge");
 });
+
+// ---------------------------------------------------------------- logo corner and picked kinds (TC-AIS-13)
+
+const LOGO_PNG = Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAYAAAB/qH1jAAAAEklEQVR4nGP8z8Dwn4EIwDiqEAAmpAMSdjTg5QAAAABJRU5ErkJggg==", "base64"));
+
+test("TC-AIS-13-04 the minimal frame with a logo puts the logo in the bottom right of every page", async () => {
+  const built = await deck(four("bullets", "sh-rows"), picked({ frame: "minimal" }), { logos: { light: LOGO_PNG } });
+  assert.equal(built.xml.length, 4);
+  built.xml.forEach((xml, i) => {
+    const logo = xml.match(/<p:pic>(?:(?!<\/p:pic>).)*<\/p:pic>/gs)!.find((p) => p.includes(`descr="${art.name}"`));
+    assert.ok(logo, `page ${i + 1} has the logo`);
+    const [x, y, cx] = logo!.match(/<a:off x="(\d+)" y="(\d+)"\/>\s*<a:ext cx="(\d+)"/)!.slice(1).map(Number);
+    assert.ok(y > emu(H * 0.7), `page ${i + 1}: in the bottom band`);
+    assert.ok(x + cx > emu(7) && x + cx < emu(9.5), `page ${i + 1}: its right edge is at the right, not the left`);
+  });
+});
+
+test("TC-AIS-13-06 the frame and heading picked in a request are drawn on every page of the PPTX", async () => {
+  const style = parseRequest(requestBody({ style: picked({ frame: "minimal", heading: "bar" }) })).style!;
+  const built = await deck(four("bullets", "sh-rows"), style);
+  assert.equal(built.xml.length, 4);
+  const barW = emu(library.heading.numbers.bar.width * H);
+  const bars = new RegExp(`<a:ext cx="${barW}" cy="\\d+"/></a:xfrm><a:prstGeom prst="rect"><a:avLst></a:avLst></a:prstGeom><a:solidFill><a:srgbClr val="${hex("brand")}"/>`, "g");
+  built.xml.forEach((xml, i) => {
+    assert.ok(!/<a:t>Lesson title<\/a:t>/.test(xml), `page ${i + 1}: the minimal frame shows no lesson title`);
+    assert.ok(count(xml, bars) >= 1, `page ${i + 1}: the bar heading`);
+  });
+});

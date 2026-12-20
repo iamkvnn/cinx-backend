@@ -52,7 +52,7 @@ test("reminder and cancellation notices carry the contract's fields", () => {
   assert.equal(cancelledRows(event, "Z", [], now).length, 0);
 });
 
-test("the reminder is due from 15 minutes before the start until the start", () => {
+test("TC-CMP-08-02 the reminder is due from 15 minutes before the start until the start", () => {
   assert.equal(reminderDue(minutes(16), now), false);
   assert.equal(reminderDue(minutes(15), now), true);
   assert.equal(reminderDue(minutes(1), now), true);
@@ -60,7 +60,7 @@ test("the reminder is due from 15 minutes before the start until the start", () 
   assert.equal(reminderDue(minutes(-5), now), false);
 });
 
-test("the bell can be rung until the event starts or its reminder has gone out", () => {
+test("TC-CMP-08-02 the bell can be rung until the event starts or its reminder has gone out", () => {
   assert.equal(reminderOpen({ startsAt: minutes(10), reminderSentAt: null }, now), true);
   assert.equal(reminderOpen({ startsAt: minutes(10), reminderSentAt: now }, now), false);
   assert.equal(reminderOpen({ startsAt: now, reminderSentAt: null }, now), false);

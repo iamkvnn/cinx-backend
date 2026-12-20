@@ -1,6 +1,8 @@
 package com.cinx.learning.progress.application;
 
 import com.cinx.common.dto.ApiResponse;
+import com.cinx.common.exception.BadRequestException;
+import com.cinx.common.exception.ErrorCode;
 import com.cinx.common.paging.PageQuery;
 import com.cinx.common.paging.PageResult;
 import com.cinx.learning.assessment.application.InVideoAssessments;
@@ -16,6 +18,7 @@ import com.cinx.learning.progress.domain.VideoLessonTrackingHistory;
 import com.cinx.learning.progress.domain.VideoLessonTrackingHistoryRepository;
 import com.cinx.learning.shared.domain.DailyGoalType;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -131,6 +134,7 @@ class VideoServiceTest {
     }
 
     @Test
+    @Tag("TC-LRN-05-02")
     void videoCompletesAtEightyPercentWithAllQuestionsCorrect() {
         VideoLessonView lesson = videoLesson(100, true, 1);
         VideoLessonTrackingHistory history = trackingHistory("[[0,80]]");
@@ -157,6 +161,7 @@ class VideoServiceTest {
     }
 
     @Test
+    @Tag("TC-LRN-05-03")
     void anIncorrectAnswerIsNotRecorded() {
         when(courseService.getVideoLessonById("course-1", "video-1"))
                 .thenReturn(new ApiResponse<>(true, "ok", videoLesson(100, true, 1)));
@@ -165,7 +170,8 @@ class VideoServiceTest {
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> videoService.submitVideoQuestionAnswer(
                         "course-1", "video-1", "user-1", new SubmitVideoQuestionCommand("assessment-1", "wrong")))
-                .isInstanceOf(com.cinx.common.exception.BadRequestException.class);
+                .isInstanceOfSatisfying(BadRequestException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.VIDEO_QUESTION_ANSWER_INCORRECT));
 
         verify(inVideoAssessments, never()).recordAnswer(any(), any(), any(), any());
     }
@@ -194,6 +200,23 @@ class VideoServiceTest {
                 new SubmitVideoQuestionCommand("assessment-1", "answer"));
 
         verify(dailyGoalService, never()).recordProgress("user-1", DailyGoalType.VIDEOS_COMPLETED, 1);
+    }
+
+    @Test
+    @Tag("TC-LRN-05-01")
+    void aHeartbeatAfterALongGapCreditsAtMostFiveMinutes() {
+        VideoLessonTrackingHistory history = trackingHistory("[[0,10]]");
+        history.setCurrentPosition(10);
+        history.setLastTrackingTime(LocalDateTime.now().minusSeconds(1000));
+        when(courseService.getVideoLessonById("course-1", "video-1"))
+                .thenReturn(new ApiResponse<>(true, "ok", videoLesson(2000, false, 0)));
+        when(videoLessonTrackingHistoryRepository.findForUpdateByUserIdAndVideoLessonId("user-1", "video-1"))
+                .thenReturn(Optional.of(history));
+
+        videoService.trackVideoProgress("course-1", "video-1", "user-1", new TrackingVideoLessonCommand(1000));
+
+        assertEquals("[[0,310]]", history.getWatchedRanges());
+        verify(learningActivityService).recordActivity("user-1", "course-1", 300);
     }
 
     private VideoLessonView videoLesson(Integer duration, Boolean hasQuestions, Integer questionCount) {
