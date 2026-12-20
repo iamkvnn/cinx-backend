@@ -14,8 +14,14 @@ class VideoOptionRepositoryAdapter implements VideoOptionRepository {
 
     @Override
     @Transactional
-    public void deleteAll(Iterable<VideoOption> entities) {
-        entities.forEach(entity -> { if (entity.getId() != null) jpa.deleteById(entity.getId()); });
+    public void updateAll(Iterable<VideoOption> entities) {
+        entities.forEach(entity -> {
+            if (entity.getId() == null) return;
+            jpa.findById(entity.getId()).ifPresent(stored -> {
+                mapper.update(stored, entity);
+                jpa.save(stored);
+            });
+        });
     }
 
     /** Inserts a new VideoOption, or writes the changes onto the stored row and leaves the lock version to the store. */

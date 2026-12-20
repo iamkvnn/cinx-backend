@@ -9,8 +9,8 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * campus.event.scheduled, campus.event.reminder.due, campus.event.cancelled and campus.thread.replied v1 share this
- * shape; the routing key says which. {@code eventId} is the campus event's id: the message's own id is the AMQP message id.
+ * campus.event.scheduled, campus.event.reminder.due, campus.event.changed, campus.event.cancelled and
+ * campus.thread.replied v1 share this shape; the routing key says which. {@code eventId} is the campus event's id: the message's own id is the AMQP message id.
  */
 @Data
 @Builder

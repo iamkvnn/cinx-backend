@@ -39,6 +39,10 @@ public class NotificationFormatter {
         return learning.certificateRequested(requestId, studentName, courseId, courseTitle);
     }
 
+    public NotificationMessage instructorWork(String kind, String courseId, String courseTitle, String lessonTitle) {
+        return learning.instructorWork(kind, courseId, courseTitle, lessonTitle);
+    }
+
     public NotificationMessage certificateApproved(String requestId, String userName, String courseId, String courseTitle, String certificateUrl) {
         return learning.certificateApproved(requestId, userName, courseId, courseTitle, certificateUrl);
     }
@@ -105,6 +109,11 @@ public class NotificationFormatter {
     public NotificationMessage campusEventReminder(String eventId, String zoneId, String zoneTitle,
             String eventTitle, String kind, Instant startsAt) {
         return campus.campusEventReminder(eventId, zoneId, zoneTitle, eventTitle, kind, startsAt);
+    }
+
+    public NotificationMessage campusEventChanged(String eventId, String zoneId, String zoneTitle,
+            String eventTitle, String kind, Instant startsAt) {
+        return campus.campusEventChanged(eventId, zoneId, zoneTitle, eventTitle, kind, startsAt);
     }
 
     public NotificationMessage campusEventCancelled(String eventId, String zoneId, String zoneTitle, String eventTitle, Instant startsAt) {

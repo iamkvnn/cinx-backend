@@ -19,5 +19,6 @@ public interface ICertificateService {
     CertificateRequestView getCertificate(String userId, String courseId);
     List<CertificateRequestView> getMyCertificates(String userId);
     CertificateConditionsView getConditions(String currentUserId, String courseId);
+    CertificateConditionsView.Impact previewConditions(String currentUserId, String courseId, CertificateConditionsCommand request);
     CertificateConditionsView.Saved saveConditions(String currentUserId, String courseId, CertificateConditionsCommand request);
 }

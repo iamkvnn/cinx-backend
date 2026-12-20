@@ -259,6 +259,27 @@ public class CertificateServiceImpl implements ICertificateService {
         return toResponse(eligibilityService.conditionsOf(courseId));
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public CertificateConditionsView.Impact previewConditions(String currentUserId, String courseId, CertificateConditionsCommand request) {
+        authorizationService.requireCourseInstructor(currentUserId, courseId);
+        CourseCertificateConditions proposed = conditionsRepository.findByCourseId(courseId)
+                .orElseGet(() -> CourseCertificateConditions.defaults(courseId));
+        proposed.setMinCompletionPercent(request.minCompletionPercent());
+        proposed.setMinQuizScore(request.minQuizScore());
+        proposed.setMinAssignmentScore(request.minAssignmentScore());
+        proposed.setMinLabScore(request.minLabScore() != null ? request.minLabScore()
+                : proposed.getMinLabScore() != null ? proposed.getMinLabScore() : CourseCertificateConditions.DEFAULT_MIN_LAB_SCORE);
+        proposed.setAutoApprove(request.autoApprove());
+
+        List<LessonInfo> lessons = eligibilityService.lessonsOf(courseId);
+        List<CertificateRequest> pending = certificateRequestRepository.findAllByCourseIdAndStatus(courseId, CertificateStatus.PENDING);
+        int eligible = (int) pending.stream()
+                .filter(requestRow -> eligibilityService.evaluate(requestRow.getUserId(), courseId, proposed, lessons).eligible())
+                .count();
+        return new CertificateConditionsView.Impact(pending.size(), eligible);
+    }
+
     /**
      * Saves the conditions and re-checks the course's pending requests; with auto-approve on, those that now pass are
      * approved at once, as the caller. The conditions commit first; each certificate is then rendered outside any

@@ -126,16 +126,22 @@ public class VideoQuestionService implements IVideoQuestionService {
         }
 
         videoQuestionMapper.partialUpdate(question, request);
-        videoOptionRepository.deleteAll(question.getOptions());
-        question.getOptions().clear();
-
-        List<VideoOption> newOptions = request.options().stream().map(optionRequest -> {
-            VideoOption option = videoOptionMapper.toModel(optionRequest);
-            option.setVideoQuestionId(question.getId());
-            return option;
-        }).toList();
-
-        question.getOptions().addAll(newOptions);
+        if (request.options() != null) {
+            List<VideoOption> currentOptions = question.getOptions() == null ? List.of() : question.getOptions();
+            var existingById = currentOptions.stream()
+                    .filter(option -> option.getId() != null)
+                    .collect(Collectors.toMap(VideoOption::getId, option -> option));
+            List<VideoOption> updatedOptions = request.options().stream().map(optionRequest -> {
+                VideoOption option = optionRequest.id() == null ? null : existingById.get(optionRequest.id());
+                if (option == null) option = new VideoOption();
+                option.setOptionText(optionRequest.optionText());
+                option.setIsCorrect(optionRequest.isCorrect());
+                option.setVideoQuestionId(question.getId());
+                return option;
+            }).toList();
+            videoOptionRepository.updateAll(updatedOptions);
+            question.setOptions(updatedOptions);
+        }
 
         VideoQuestion updatedQuestion = videoQuestionRepository.save(question);
         return videoQuestionMapper.toDto(updatedQuestion);

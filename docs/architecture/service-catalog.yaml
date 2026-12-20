@@ -511,6 +511,7 @@ services:
           - learning.course.completed
           - learning.study-reminder.due
           - learning.subtitle.job.finished
+          - learning.instructor-work.created
           - learning.certificate.requested
           - learning.certificate.approved
           - learning.lab.run.requested
@@ -640,6 +641,7 @@ services:
           - learning.reminder.due
           - learning.study-reminder.due
           - learning.subtitle.job.finished
+          - learning.instructor-work.created
           - learning.certificate.requested
           - learning.certificate.approved
           - learning.lab.session.ready
@@ -663,7 +665,7 @@ services:
         routingKeys: [commerce.subscription.entitlements.changed]
       - exchange: cinx.domain.events
         queue: notification.campus.queue
-        routingKeys: [campus.event.scheduled, campus.event.reminder.due, campus.event.cancelled, campus.thread.replied]
+        routingKeys: [campus.event.scheduled, campus.event.reminder.due, campus.event.changed, campus.event.cancelled, campus.thread.replied]
     externalDependencies:
       - { target: firebase-cloud-messaging, purpose: push delivery }
       - { target: smtp, purpose: "email delivery (Mailpit in compose and on the host)" }
@@ -936,7 +938,7 @@ services:
         version: 1
         delivery: "outbox table written with the activity, relay with publisher confirms, bounded retry (8 attempts) then FAILED"
       - exchange: cinx.domain.events
-        routingKeys: [campus.event.scheduled, campus.event.reminder.due, campus.event.cancelled, campus.thread.replied]
+        routingKeys: [campus.event.scheduled, campus.event.reminder.due, campus.event.changed, campus.event.cancelled, campus.thread.replied]
         version: 1
         delivery: "same outbox and relay; at most 500 recipients per message; the reminder from a 60 s timer that claims each event once"
     consumes: []

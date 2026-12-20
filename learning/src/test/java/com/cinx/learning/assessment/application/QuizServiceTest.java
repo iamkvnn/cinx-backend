@@ -5,6 +5,8 @@ import com.cinx.common.exception.BadRequestException;
 import com.cinx.common.exception.ErrorCode;
 import com.cinx.common.paging.PageQuery;
 import com.cinx.common.paging.PageResult;
+import com.cinx.learning.notificationprojection.application.InstructorWorkKind;
+import com.cinx.learning.notificationprojection.application.InstructorWorkNotifier;
 import com.cinx.learning.assessment.application.command.ChooseQuizAnswerCommand;
 import com.cinx.learning.assessment.application.command.SubmitQuizSessionCommand;
 import com.cinx.learning.assessment.application.evaluator.QuestionEvaluatorFactory;
@@ -55,6 +57,8 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class QuizServiceTest {
+    @Mock
+    private InstructorWorkNotifier instructorWork;
     @Mock
     private QuizScoreAggregator quizScoreAggregator;
     @Mock
@@ -107,6 +111,7 @@ class QuizServiceTest {
 
         verify(reviews).recordQuizResults("user-1", "course-1", "quiz-1",
                 List.of(new QuizQuestionResult("q-1", 0.0), new QuizQuestionResult("q-2", 0.5)));
+        verify(instructorWork).notify(InstructorWorkKind.QUIZ_ESSAY_SUBMITTED, "course-1", null);
     }
 
     @Test

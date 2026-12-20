@@ -22,8 +22,8 @@ public class S3Service implements FileStorage {
     @Value("${aws.s3.bucket}")
     private String bucketName;
 
-    @Value("${aws.s3.endpoint}")
-    private String endpoint;
+    @Value("${aws.s3.cdn-url}")
+    private String cdnUrl;
 
     public S3Service(S3Presigner s3Presigner, S3Client s3Client) {
         this.s3Presigner = s3Presigner;
@@ -57,11 +57,11 @@ public class S3Service implements FileStorage {
 
         s3Client.putObject(objectRequest, RequestBody.fromBytes(content));
 
-        // Returns public accessible url
-        if (endpoint.endsWith("/")) {
-             return endpoint + bucketName + "/" + objectKey;
-        } else {
-             return endpoint + "/" + bucketName + "/" + objectKey;
-        }
+        return publicUrl(objectKey);
+    }
+
+    /** The CDN address a browser can read; the S3 API endpoint answers anonymous requests with an authorization error. */
+    String publicUrl(String objectKey) {
+        return cdnUrl.endsWith("/") ? cdnUrl + objectKey : cdnUrl + "/" + objectKey;
     }
 }

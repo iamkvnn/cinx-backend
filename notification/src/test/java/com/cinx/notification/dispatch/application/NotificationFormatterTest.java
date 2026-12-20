@@ -61,9 +61,29 @@ class NotificationFormatterTest {
 
         assertThat(formatter.campusEventReminder("ev-1", "z-1", "Khu của thầy Minh", "Hỏi đáp AI", "meetup", startsAt).message())
                 .isEqualTo("Buổi giao lưu \"Hỏi đáp AI\" ở Khu của thầy Minh bắt đầu lúc 00:30 thứ Hai 16/11. Vào khu thôi!");
+        NotificationMessage changed = formatter.campusEventChanged("ev-1", "z-1", "Khu của thầy Minh", "Hỏi đáp AI", "meetup", startsAt);
+        assertThat(changed.type()).isEqualTo("CAMPUS_EVENT_CHANGED");
+        assertThat(changed.message())
+                .isEqualTo("Buổi giao lưu \"Hỏi đáp AI\" ở Khu của thầy Minh nay diễn ra lúc 00:30 thứ Hai 16/11. Nhắc hẹn của bạn vẫn còn.");
         NotificationMessage cancelled = formatter.campusEventCancelled("ev-1", "z-1", "Khu của thầy Minh", "Hỏi đáp AI", startsAt);
         assertThat(cancelled.type()).isEqualTo("CAMPUS_EVENT_CANCELLED");
         assertThat(cancelled.message()).isEqualTo("Sự kiện \"Hỏi đáp AI\" ở Khu của thầy Minh lúc 00:30 thứ Hai 16/11 đã bị hủy.");
+    }
+
+    @Test
+    void instructorWorkNamesTheCourseAndOpensTheInbox() {
+        NotificationMessage assignment = formatter.instructorWork("ASSIGNMENT_SUBMITTED", "c1", "SQL <cơ bản>", "Thiết kế lược đồ");
+        assertThat(assignment.type()).isEqualTo("ASSIGNMENT_SUBMITTED");
+        assertThat(assignment.message())
+                .isEqualTo("Một học viên vừa nộp bài \"Thiết kế lược đồ\" trong khóa học \"SQL <cơ bản>\". Vào hộp việc để chấm.");
+        assertThat(assignment.actionUrl()).isEqualTo("/instructor/inbox");
+        assertThat(assignment.htmlBody()).contains("SQL &lt;cơ bản&gt;");
+
+        assertThat(formatter.instructorWork("ASSIGNMENT_SUBMITTED", "c1", null, null).message())
+                .isEqualTo("Một học viên vừa nộp bài trong khóa học \"khóa học của bạn\". Vào hộp việc để chấm.");
+        assertThat(formatter.instructorWork("QUIZ_ESSAY_SUBMITTED", "c1", "SQL", null).type()).isEqualTo("QUIZ_ESSAY_SUBMITTED");
+        assertThat(formatter.instructorWork("COURSE_REJECTED", "c1", "SQL", null).title()).isEqualTo("Khóa học chưa được duyệt");
+        assertThat(formatter.instructorWork("SOMETHING_ELSE", "c1", "SQL", null)).isNull();
     }
 
     @Test

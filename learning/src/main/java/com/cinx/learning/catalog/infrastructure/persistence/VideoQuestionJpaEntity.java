@@ -20,6 +20,7 @@ import java.util.List;
 @AllArgsConstructor
 public class VideoQuestionJpaEntity extends BaseEntity {
     
+    @Column(length = 2000)
     private String questionText;
     
     @Enumerated(EnumType.STRING)

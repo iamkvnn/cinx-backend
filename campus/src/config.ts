@@ -1,6 +1,16 @@
 /** Settings from the environment; local defaults match the host profile of the Java services (`application-local.yaml`). */
 const env = process.env;
 
+export const DEFAULT_EARSHOT = 16;
+/** Players farther than this are not in a client's view at all (`INTEREST_ADD`), so nobody can be heard beyond it. */
+const MAX_EARSHOT = 30;
+
+/** The metres within which players chat and hear each other: `CAMPUS_EARSHOT`, or the default when unset or not a sane number. */
+export function parseEarshot(raw: string | undefined) {
+  const n = Number(raw);
+  return raw !== undefined && raw.trim() !== "" && Number.isFinite(n) && n > 0 ? Math.min(n, MAX_EARSHOT) : DEFAULT_EARSHOT;
+}
+
 export const config = {
   port: Number(env.CAMPUS_PORT ?? 2567),
   auth: {
@@ -34,6 +44,7 @@ export const config = {
   plaza: {
     capacity: Number(env.CAMPUS_PLAZA_CAPACITY ?? 150),
   },
+  hearing: { earshot: parseEarshot(env.CAMPUS_EARSHOT) },
   /** LiveKit for voice: `url` is what the browser dials, `apiUrl` what campus calls. An empty `url` turns voice off. */
   voice: {
     url: (env.LIVEKIT_URL ?? "").trim(),

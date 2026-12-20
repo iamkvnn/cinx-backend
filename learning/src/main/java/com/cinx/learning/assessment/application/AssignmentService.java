@@ -1,5 +1,7 @@
 package com.cinx.learning.assessment.application;
 
+import com.cinx.learning.notificationprojection.application.InstructorWorkKind;
+import com.cinx.learning.notificationprojection.application.InstructorWorkNotifier;
 import com.cinx.learning.shared.application.Paging;
 import com.cinx.common.paging.PageQuery;
 import com.cinx.common.paging.PageResult;
@@ -7,6 +9,7 @@ import com.cinx.common.paging.PageResult;
 import com.cinx.common.exception.BadRequestException;
 import com.cinx.common.exception.ErrorCode;
 import com.cinx.common.exception.NotFoundException;
+import com.cinx.learning.shared.domain.LessonType;
 import com.cinx.learning.shared.domain.DailyGoalType;
 import com.cinx.learning.assessment.application.command.CreateAssignmentSubmissionCommand;
 import com.cinx.learning.assessment.application.command.GradeSubmissionCommand;
@@ -41,6 +44,7 @@ public class AssignmentService implements IAssignmentService {
     private final AssessmentAuthorization assessmentAuthorization;
     private final InstructorCourseLookup courseLookup;
     private final AssignmentEvents assignmentEvents;
+    private final InstructorWorkNotifier instructorWork;
     private final Clock clock;
 
     @Value("${aws.s3.cdn-url}")
@@ -63,6 +67,13 @@ public class AssignmentService implements IAssignmentService {
     @Transactional
     @Override
     public void submitAssignment(String userId, String assignmentId, CreateAssignmentSubmissionCommand request) {
+        InstructorCourseLookup.LessonRef lesson = courseLookup.lessonsByStableId(List.of(assignmentId)).get(assignmentId);
+        if (lesson != null) {
+            if (lesson.type() != LessonType.ASSIGNMENT) {
+                throw new NotFoundException("Assignment not found");
+            }
+            assessmentAuthorization.requireCourseParticipant(userId, lesson.courseId());
+        }
         if (assignmentSubmissionRepository.findByUserIdAndAssignmentId(userId, assignmentId).isPresent()) {
             throw new BadRequestException(ErrorCode.ASSIGNMENT_ALREADY_SUBMITTED, "You have already submitted this assignment");
         }
@@ -90,8 +101,6 @@ public class AssignmentService implements IAssignmentService {
 
         dailyGoalService.recordProgress(userId, DailyGoalType.ASSIGNMENTS_SUBMITTED, 1);
 
-        // the assignment id is its lesson's stable id; a lesson the catalog no longer knows has no course to charge
-        InstructorCourseLookup.LessonRef lesson = courseLookup.lessonsByStableId(List.of(assignmentId)).get(assignmentId);
         if (lesson != null) {
             assignmentEvents.publishSubmissionCreated(AssignmentSubmissionCreatedEvent.builder()
                     .eventId(UUID.randomUUID().toString())
@@ -101,6 +110,7 @@ public class AssignmentService implements IAssignmentService {
                     .courseId(lesson.courseId())
                     .occurredAt(Instant.now(clock))
                     .build());
+            instructorWork.notify(InstructorWorkKind.ASSIGNMENT_SUBMITTED, lesson.courseId(), lesson.title());
         }
     }
 

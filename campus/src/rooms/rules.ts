@@ -1,3 +1,4 @@
+import { config } from "../config.js";
 /** Room rules kept free of Colyseus so they can be tested on their own. */
 
 /** The character look the web app offers (cinx-web `scene/look.ts`); anything else falls back to the default. */
@@ -16,7 +17,7 @@ export const EMOTES = ["👋", "🎉", "👏", "❓", "😄", "🔥", "💡", "�
 export const PLAZA_RADIUS = 40;
 /** Walking speed is 5.4 m/s on the client; the margin absorbs jitter between two move messages. */
 export const MAX_SPEED = 8;
-export const EARSHOT = 8;
+export const EARSHOT = config.hearing.earshot;
 export const CHAT_MAX = 120;
 export const CHAT_GAP_MS = 700;
 /** A new look at most this often; the look sheet saves once per edit. */

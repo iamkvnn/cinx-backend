@@ -17,6 +17,7 @@ import lombok.experimental.SuperBuilder;
 @AllArgsConstructor
 public class VideoOptionJpaEntity extends BaseEntity {
 
+    @Column(length = 2000)
     private String optionText;
     private Boolean isCorrect;
 

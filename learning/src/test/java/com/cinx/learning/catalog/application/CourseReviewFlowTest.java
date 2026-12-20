@@ -13,6 +13,8 @@ import com.cinx.common.dto.ApiResponse;
 import com.cinx.common.exception.BadRequestException;
 import com.cinx.common.exception.ErrorCode;
 import com.cinx.common.exception.ForbiddenException;
+import com.cinx.learning.notificationprojection.application.InstructorWorkNotifier;
+import com.cinx.learning.notificationprojection.application.InstructorWorkKind;
 import com.cinx.learning.catalog.application.command.CreateCourseCommand;
 import com.cinx.learning.catalog.application.command.RejectCourseCommand;
 import com.cinx.learning.catalog.application.mapper.CourseMapper;
@@ -45,13 +47,14 @@ class CourseReviewFlowTest {
     private final ICourseAccessService access = mock(ICourseAccessService.class);
     private final CourseMapper mapper = mock(CourseMapper.class);
     private final CourseEvents events = mock(CourseEvents.class);
+    private final InstructorWorkNotifier instructorWork = mock(InstructorWorkNotifier.class);
     private CourseService service;
 
     @BeforeEach
     void setUp() {
         service = new CourseService(courses, rejectReasons, notes, mock(CategoryRepository.class), drafts, readiness, directory,
                 access, mapper, events, mock(CourseRecommendationPublisher.class), mock(ICourseCollaborationService.class),
-                Clock.fixed(Instant.parse("2026-12-20T03:00:00Z"), ZoneOffset.UTC));
+                instructorWork, Clock.fixed(Instant.parse("2026-12-20T03:00:00Z"), ZoneOffset.UTC));
         lenient().when(directory.getInstructorsByIds(any())).thenReturn(new ApiResponse<>(true, "ok", List.of()));
         lenient().when(courses.save(any(Course.class))).thenAnswer(call -> call.getArgument(0));
     }
@@ -106,6 +109,7 @@ class CourseReviewFlowTest {
 
         assertThat(course.getPublishStatus()).isEqualTo(CoursePublishStatus.REJECTED);
         verify(notes).send("c1", List.of("n1"));
+        verify(instructorWork).notify(InstructorWorkKind.COURSE_REJECTED, "c1", null);
     }
 
     @Test
