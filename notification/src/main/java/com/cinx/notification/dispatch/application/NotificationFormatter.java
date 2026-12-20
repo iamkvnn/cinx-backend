@@ -39,6 +39,10 @@ public class NotificationFormatter {
         return learning.certificateRequested(requestId, studentName, courseId, courseTitle);
     }
 
+    public NotificationMessage instructorWork(String kind, String courseId, String courseTitle, String lessonTitle) {
+        return learning.instructorWork(kind, courseId, courseTitle, lessonTitle);
+    }
+
     public NotificationMessage certificateApproved(String requestId, String userName, String courseId, String courseTitle, String certificateUrl) {
         return learning.certificateApproved(requestId, userName, courseId, courseTitle, certificateUrl);
     }

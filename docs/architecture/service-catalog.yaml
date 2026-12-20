@@ -511,6 +511,7 @@ services:
           - learning.course.completed
           - learning.study-reminder.due
           - learning.subtitle.job.finished
+          - learning.instructor-work.created
           - learning.certificate.requested
           - learning.certificate.approved
           - learning.lab.run.requested
@@ -640,6 +641,7 @@ services:
           - learning.reminder.due
           - learning.study-reminder.due
           - learning.subtitle.job.finished
+          - learning.instructor-work.created
           - learning.certificate.requested
           - learning.certificate.approved
           - learning.lab.session.ready

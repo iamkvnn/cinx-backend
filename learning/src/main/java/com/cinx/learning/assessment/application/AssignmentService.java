@@ -1,5 +1,7 @@
 package com.cinx.learning.assessment.application;
 
+import com.cinx.learning.notificationprojection.application.InstructorWorkKind;
+import com.cinx.learning.notificationprojection.application.InstructorWorkNotifier;
 import com.cinx.learning.shared.application.Paging;
 import com.cinx.common.paging.PageQuery;
 import com.cinx.common.paging.PageResult;
@@ -41,6 +43,7 @@ public class AssignmentService implements IAssignmentService {
     private final AssessmentAuthorization assessmentAuthorization;
     private final InstructorCourseLookup courseLookup;
     private final AssignmentEvents assignmentEvents;
+    private final InstructorWorkNotifier instructorWork;
     private final Clock clock;
 
     @Value("${aws.s3.cdn-url}")
@@ -101,6 +104,7 @@ public class AssignmentService implements IAssignmentService {
                     .courseId(lesson.courseId())
                     .occurredAt(Instant.now(clock))
                     .build());
+            instructorWork.notify(InstructorWorkKind.ASSIGNMENT_SUBMITTED, lesson.courseId(), lesson.title());
         }
     }
 

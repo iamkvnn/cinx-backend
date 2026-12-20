@@ -734,6 +734,31 @@ channels:
         queue: notification.learning.queue
         bindingKey: learning.reminder.due
 
+  learningInstructorWorkCreated:
+    address: learning.instructor-work.created
+    servers:
+      - $ref: "#/servers/rabbitmq"
+    messages:
+      InstructorWorkCreated:
+        $ref: "#/components/messages/InstructorWorkCreated"
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: learning.events.exchange
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: "0.3.0"
+    x-producer:
+      service: learning
+      implementation: com.cinx.learning.notificationprojection.application.InstructorWorkNotifier
+    x-consumers:
+      - service: notification
+        queue: notification.learning.queue
+        bindingKey: learning.instructor-work.created
+
   learningCertificateRequested:
     address: learning.certificate.requested
     servers:
@@ -2211,6 +2236,18 @@ operations:
     x-producer: learning
     x-consumers: [notification]
 
+  publishLearningInstructorWorkCreated:
+    action: send
+    description: >-
+      Work landed in a course's instructors' inbox: a submitted assignment, a quiz with essays to grade, or a rejected
+      course. recipientIds are the course's active instructors.
+    channel:
+      $ref: "#/channels/learningInstructorWorkCreated"
+    bindings:
+      amqp: { deliveryMode: 2, bindingVersion: "0.3.0" }
+    x-producer: learning
+    x-consumers: [notification]
+
   publishLearningCertificateRequested:
     action: send
     channel:
@@ -2837,6 +2874,15 @@ components:
       payload:
         $ref: "#/components/schemas/SubtitleJobFinishedPayload"
       x-event-type: learning.subtitle.job.finished
+      x-event-version: 1
+
+    InstructorWorkCreated:
+      name: InstructorWorkCreated
+      headers:
+        $ref: "#/components/schemas/EventHeaders"
+      payload:
+        $ref: "#/components/schemas/InstructorWorkCreatedPayload"
+      x-event-type: InstructorWorkCreated
       x-event-version: 1
 
     CertificateRequested:
@@ -3921,6 +3967,24 @@ components:
         actionUrl:
           type: string
           description: The cinx-web editor route, /instructor/courses/{courseId}/edit?lesson={lessonId}.
+        occurredAt:
+          $ref: "#/components/schemas/Timestamp"
+
+    InstructorWorkCreatedPayload:
+      type: object
+      additionalProperties: false
+      required: [kind, courseId, courseTitle, lessonTitle, recipientIds, occurredAt]
+      properties:
+        kind: { type: string, enum: [ASSIGNMENT_SUBMITTED, QUIZ_ESSAY_SUBMITTED, COURSE_REJECTED] }
+        courseId: { type: string, minLength: 1 }
+        courseTitle:
+          $ref: "#/components/schemas/NullableString"
+        lessonTitle:
+          $ref: "#/components/schemas/NullableString"
+        recipientIds:
+          type: array
+          minItems: 1
+          items: { type: string, minLength: 1 }
         occurredAt:
           $ref: "#/components/schemas/Timestamp"
 

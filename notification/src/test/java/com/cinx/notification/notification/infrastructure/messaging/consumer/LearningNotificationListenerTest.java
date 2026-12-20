@@ -186,6 +186,59 @@ class LearningNotificationListenerTest {
         verify(channel).basicAck(17L, false);
     }
 
+    private static Map<String, Object> instructorWorkPayload(String kind, List<String> recipients) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("kind", kind);
+        payload.put("courseId", "c1");
+        payload.put("courseTitle", "SQL cơ bản");
+        payload.put("lessonTitle", "Thiết kế lược đồ");
+        payload.put("recipientIds", recipients);
+        return payload;
+    }
+
+    @Test
+    void aSubmittedAssignmentTellsEveryInstructorInTheAppAndOpensTheInbox() throws Exception {
+        listener.handleGenericLearningEvent(instructorWorkPayload("ASSIGNMENT_SUBMITTED", List.of("ins-1", "ins-2")), channel, 30L,
+                "msg-30", "InstructorWorkCreated");
+
+        ArgumentCaptor<NotificationContext> captor = ArgumentCaptor.forClass(NotificationContext.class);
+        verify(dispatchService).dispatch(captor.capture());
+        NotificationContext context = captor.getValue();
+        assertThat(context.channels()).containsExactly("IN_APP");
+        assertThat(userIds(context)).containsExactly("ins-1", "ins-2");
+        assertThat(context.inAppPayload())
+                .containsEntry("type", "ASSIGNMENT_SUBMITTED")
+                .containsEntry("title", "Có bài nộp mới cần chấm")
+                .containsEntry("actionUrl", "/instructor/inbox");
+        verify(idempotencyService).markSuccess("msg-30");
+        verify(channel).basicAck(30L, false);
+    }
+
+    @Test
+    void aQuizWithEssaysAndARejectedCourseEachHaveTheirOwnTypeAndWords() throws Exception {
+        listener.handleGenericLearningEvent(instructorWorkPayload("QUIZ_ESSAY_SUBMITTED", List.of("ins-1")), channel, 31L,
+                "msg-31", "InstructorWorkCreated");
+        listener.handleGenericLearningEvent(instructorWorkPayload("COURSE_REJECTED", List.of("ins-1")), channel, 32L,
+                "msg-32", "InstructorWorkCreated");
+
+        ArgumentCaptor<NotificationContext> captor = ArgumentCaptor.forClass(NotificationContext.class);
+        verify(dispatchService, org.mockito.Mockito.times(2)).dispatch(captor.capture());
+        assertThat(captor.getAllValues().get(0).inAppPayload()).containsEntry("type", "QUIZ_ESSAY_SUBMITTED");
+        assertThat(captor.getAllValues().get(1).inAppPayload())
+                .containsEntry("type", "COURSE_REJECTED")
+                .containsEntry("title", "Khóa học chưa được duyệt");
+    }
+
+    @Test
+    void anInstructorWorkEventWithNobodyToTellOrAnUnknownKindIsAckedAndSendsNothing() throws Exception {
+        listener.handleGenericLearningEvent(instructorWorkPayload("ASSIGNMENT_SUBMITTED", List.of()), channel, 33L, "msg-33", "InstructorWorkCreated");
+        listener.handleGenericLearningEvent(instructorWorkPayload("SOMETHING_ELSE", List.of("ins-1")), channel, 34L, "msg-34", "InstructorWorkCreated");
+
+        verify(dispatchService, never()).dispatch(org.mockito.ArgumentMatchers.any());
+        verify(channel).basicAck(33L, false);
+        verify(channel).basicAck(34L, false);
+    }
+
     @Test
     void aFailedLessonBuildMapsToTheFailedType() throws Exception {
         listener.handleGenericLearningEvent(lessonBuildPayload("VIDEO", "FAILED"), channel, 18L, "lesson-build:b-1:FAILED", "LessonBuildFinished");

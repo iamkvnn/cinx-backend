@@ -9,6 +9,7 @@ import com.cinx.learning.notificationprojection.application.event.CertificateApp
 import com.cinx.learning.notificationprojection.application.event.CertificateRequestedEvent;
 import com.cinx.learning.notificationprojection.application.event.CourseCompletedEvent;
 import com.cinx.learning.notificationprojection.application.event.DailyReminderDueEvent;
+import com.cinx.learning.notificationprojection.application.event.InstructorWorkEvent;
 import com.cinx.learning.notificationprojection.application.event.StudyReminderDueEvent;
 import com.cinx.learning.notificationprojection.application.event.SubtitleJobFinishedEvent;
 import lombok.RequiredArgsConstructor;
@@ -78,6 +79,13 @@ public class NotificationPublisher implements LearningNotifications {
         publish("learning.certificate.requested", event);
         log.info("CertificateRequestedEvent published - requestId={}, instructorId={}",
                 event.getRequestId(), event.getInstructorId());
+    }
+
+    @Override
+    public void publishInstructorWork(InstructorWorkEvent event) {
+        publish("learning.instructor-work.created", event);
+        log.info("InstructorWorkEvent published - kind={}, courseId={}, recipients={}",
+                event.getKind(), event.getCourseId(), event.getRecipientIds().size());
     }
 
     public void publishCertificateApproved(CertificateApprovedEvent event) {

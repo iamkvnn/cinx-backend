@@ -4,6 +4,7 @@ import com.cinx.notification.notification.infrastructure.messaging.context.Notif
 import com.cinx.notification.notification.infrastructure.messaging.event.learning.CertificateApprovedEvent;
 import com.cinx.notification.notification.infrastructure.messaging.event.learning.CertificateRequestedEvent;
 import com.cinx.notification.notification.infrastructure.messaging.event.learning.CourseCompletedEvent;
+import com.cinx.notification.notification.infrastructure.messaging.event.learning.InstructorWorkEvent;
 import com.cinx.notification.notification.infrastructure.messaging.event.learning.LabReviewDecidedEvent;
 import com.cinx.notification.notification.infrastructure.messaging.event.learning.LabSessionEndingEvent;
 import com.cinx.notification.notification.infrastructure.messaging.event.learning.LessonBuildFinishedEvent;
@@ -46,6 +47,8 @@ public class LearningNotificationListener {
                     "learning.certificate.requested", "CertificateRequested")
             .on(CertificateApprovedEvent.class, this::handleCertificateApproved,
                     "learning.certificate.approved", "CertificateApproved")
+            .on(InstructorWorkEvent.class, this::handleInstructorWork,
+                    "learning.instructor-work.created", "InstructorWorkCreated")
             .on(CourseCompletedEvent.class, this::handleCourseCompleted, "learning.course.completed", "CourseCompleted")
             .on(DailyReminderDueEvent.class, this::handleDailyReminderDue, "learning.reminder.due", "DailyReminderDue")
             .on(StudyReminderDueEvent.class, this::handleStudyReminderDue, "learning.study-reminder.due")
@@ -126,6 +129,30 @@ public class LearningNotificationListener {
                     .build();
 
             dispatchService.dispatch(ctx);
+            return PROCESSED;
+        });
+    }
+
+    /** A submission, a quiz with essays or a rejected course: told in the app to the course's instructors. */
+    @RabbitHandler
+    public void handleInstructorWork(InstructorWorkEvent event, Channel channel,
+                                     @Header(AmqpHeaders.DELIVERY_TAG) long tag,
+                                     @Header(value = AmqpHeaders.MESSAGE_ID, required = false) String messageId) {
+        log.info("Received instructor work event kind={} courseId={}", event.getKind(), event.getCourseId());
+        AckingConsumer.consume(idempotencyService, channel, tag, messageId, "instructor work event", () -> {
+            List<String> recipients = event.getRecipientIds() == null ? List.of()
+                    : event.getRecipientIds().stream().filter(id -> id != null && !id.isBlank()).distinct().toList();
+            NotificationMessage notification = recipients.isEmpty() ? null : notificationFormatter.instructorWork(
+                    event.getKind(), event.getCourseId(), event.getCourseTitle(), event.getLessonTitle());
+            if (notification == null) {
+                log.warn("Ignoring instructor work event kind={} courseId={} without recipients or of an unknown kind",
+                        event.getKind(), event.getCourseId());
+                return PROCESSED;
+            }
+            dispatchService.dispatch(NotificationContext.builder()
+                    .channels(List.of("IN_APP"))
+                    .inAppPayload(notification.inAppPayload(recipients))
+                    .build());
             return PROCESSED;
         });
     }

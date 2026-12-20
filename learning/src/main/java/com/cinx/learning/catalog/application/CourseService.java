@@ -1,5 +1,7 @@
 package com.cinx.learning.catalog.application;
 
+import com.cinx.learning.notificationprojection.application.InstructorWorkKind;
+import com.cinx.learning.notificationprojection.application.InstructorWorkNotifier;
 import com.cinx.learning.shared.application.Text;
 import com.cinx.common.paging.PageQuery;
 import com.cinx.common.paging.PageResult;
@@ -68,6 +70,7 @@ public class CourseService implements ICourseService {
     private final CourseEvents courseEventProducer;
     private final CourseRecommendationPublisher recommendations;
     private final ICourseCollaborationService courseCollaborationService;
+    private final InstructorWorkNotifier instructorWork;
     private final Clock clock;
 
     private void publishSellability(Course course) {
@@ -417,6 +420,7 @@ public class CourseService implements ICourseService {
                         .build());
         rejectReason.setReason(reason);
         rejectCourseReasonRepository.save(rejectReason);
+        instructorWork.notify(InstructorWorkKind.COURSE_REJECTED, courseId, null);
         return toResponse(courseRepository.save(course), draft);
     }
 

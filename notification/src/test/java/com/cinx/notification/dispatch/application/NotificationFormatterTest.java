@@ -71,6 +71,22 @@ class NotificationFormatterTest {
     }
 
     @Test
+    void instructorWorkNamesTheCourseAndOpensTheInbox() {
+        NotificationMessage assignment = formatter.instructorWork("ASSIGNMENT_SUBMITTED", "c1", "SQL <cơ bản>", "Thiết kế lược đồ");
+        assertThat(assignment.type()).isEqualTo("ASSIGNMENT_SUBMITTED");
+        assertThat(assignment.message())
+                .isEqualTo("Một học viên vừa nộp bài \"Thiết kế lược đồ\" trong khóa học \"SQL <cơ bản>\". Vào hộp việc để chấm.");
+        assertThat(assignment.actionUrl()).isEqualTo("/instructor/inbox");
+        assertThat(assignment.htmlBody()).contains("SQL &lt;cơ bản&gt;");
+
+        assertThat(formatter.instructorWork("ASSIGNMENT_SUBMITTED", "c1", null, null).message())
+                .isEqualTo("Một học viên vừa nộp bài trong khóa học \"khóa học của bạn\". Vào hộp việc để chấm.");
+        assertThat(formatter.instructorWork("QUIZ_ESSAY_SUBMITTED", "c1", "SQL", null).type()).isEqualTo("QUIZ_ESSAY_SUBMITTED");
+        assertThat(formatter.instructorWork("COURSE_REJECTED", "c1", "SQL", null).title()).isEqualTo("Khóa học chưa được duyệt");
+        assertThat(formatter.instructorWork("SOMETHING_ELSE", "c1", "SQL", null)).isNull();
+    }
+
+    @Test
     void campusThreadReplyNamesTheReplierAndTheThreadAndLinksToIt() {
         NotificationMessage message = formatter.campusThreadReply("t 1", "r-1", "zone", "z-1", "Lớp Thảo", "Hỏi về <JOIN>", "Minh");
 

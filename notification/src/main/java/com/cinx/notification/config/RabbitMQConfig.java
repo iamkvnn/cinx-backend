@@ -294,6 +294,13 @@ public class RabbitMQConfig {
     }
 
     @Bean
+    public Binding learningInstructorWorkBinding() {
+        return BindingBuilder.bind(learningQueue())
+                .to(learningExchange())
+                .with("learning.instructor-work.created");
+    }
+
+    @Bean
     public Binding learningCertificateRequestedBinding() {
         return BindingBuilder.bind(learningQueue())
                 .to(learningExchange())
