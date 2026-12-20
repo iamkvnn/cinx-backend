@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { acceptMove, clampTo, MAX_SPEED, PLAZA_BOUNDS, PLAZA_RADIUS, sanitizeChat, sanitizeLook, withinEarshot, ZONE_BOUNDS } from "../src/rooms/rules.ts";
+import { DEFAULT_EARSHOT, parseEarshot } from "../src/config.ts";
+import { acceptMove, clampTo, EARSHOT, MAX_SPEED, PLAZA_BOUNDS, PLAZA_RADIUS, sanitizeChat, sanitizeLook, withinEarshot, ZONE_BOUNDS } from "../src/rooms/rules.ts";
 
 test("TC-CMP-01-03 a step reachable at walking speed is accepted", () => {
   assert.deepEqual(acceptMove({ x: 0, z: 0, at: 1000 }, { x: 0.5, z: 0 }, 1100), { x: 0.5, z: 0 });
@@ -31,9 +32,20 @@ test("positions outside a zone are pulled back inside its hedge", () => {
   assert.deepEqual(acceptMove({ x: 29, z: 0, at: 0 }, { x: 30, z: 0 }, 200, ZONE_BOUNDS), { x: 29.4, z: 0 });
 });
 
-test("earshot is eight metres", () => {
-  assert.equal(withinEarshot({ x: 0, z: 0 }, { x: 8, z: 0 }), true);
-  assert.equal(withinEarshot({ x: 0, z: 0 }, { x: 8.1, z: 0 }), false);
+test("earshot ends at the configured distance", () => {
+  assert.equal(withinEarshot({ x: 0, z: 0 }, { x: EARSHOT, z: 0 }), true);
+  assert.equal(withinEarshot({ x: 0, z: 0 }, { x: EARSHOT + 0.1, z: 0 }), false);
+});
+
+test("the earshot comes from CAMPUS_EARSHOT: 16 when unset or wrong, never above what a client can see", () => {
+  assert.equal(DEFAULT_EARSHOT, 16);
+  assert.equal(parseEarshot(undefined), 16);
+  assert.equal(parseEarshot(""), 16);
+  assert.equal(parseEarshot("abc"), 16);
+  assert.equal(parseEarshot("0"), 16);
+  assert.equal(parseEarshot("-5"), 16);
+  assert.equal(parseEarshot("24"), 24);
+  assert.equal(parseEarshot("500"), 30);
 });
 
 test("chat is trimmed, capped and masked", () => {
