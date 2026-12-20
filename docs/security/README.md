@@ -10,7 +10,7 @@ refresh tokens, `POST /oauth/token` for services); the role → permission matri
 `CinxJwtAuthenticationConverter` in `common-security`, which turns `roles`,
 `entitlements` and scopes into `ROLE_*`, `PERM_*` and `SCOPE_*` authorities
 checked with `@PreAuthorize`; separate user and service token chains with
-per-target `cinx-<service>-internal` audiences; MFA step-up (`CinxMfaVerifier`,
+per-target `cinx-<service>-internal` audiences; the unused MFA step-up check (`CinxMfaVerifier`,
 `MFA_STEP_UP_REQUIRED`); the token freshness check (gateway
 `AuthorizationFreshnessWebFilter`, reading the Redis keys auth writes after each
 change to `account.changed_at`, failing open while Redis is down); and role
