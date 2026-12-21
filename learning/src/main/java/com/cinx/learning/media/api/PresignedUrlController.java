@@ -21,9 +21,17 @@ import java.util.UUID;
 @RequestMapping("/api/v1/learning/upload")
 public class PresignedUrlController {
 
-    /** Assignment submissions accept PDF and images only; the player filters the same set. */
+    /** Assignment submissions use the same file-type policy as instructor-provided assignment attachments. */
     private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of(
-            "application/pdf", "image/png", "image/jpeg", "image/webp", "image/gif");
+            "image/png", "image/jpeg", "image/webp", "image/gif",
+            "video/mp4", "video/webm", "video/quicktime",
+            "application/pdf", "application/zip", "text/plain", "text/csv",
+            "application/msword",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/vnd.ms-powerpoint",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "application/vnd.ms-excel",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
 
     private final FileStorage s3Service;
 
@@ -40,7 +48,7 @@ public class PresignedUrlController {
 
         // Exact match: the signed Content-Type must equal the header the client sends to S3.
         if (!ALLOWED_CONTENT_TYPES.contains(contentType)) {
-            throw new BadRequestException(ErrorCode.BAD_REQUEST, "Only PDF and image uploads are allowed");
+            throw new BadRequestException(ErrorCode.BAD_REQUEST, "Unsupported assignment attachment content type: " + contentType);
         }
 
         // Generate a unique object key for learning attachments
