@@ -49,7 +49,7 @@ class CoursePayload(BaseModel):
     discountRate: Optional[int] = None
     rating: Optional[float] = None
     enrollmentCount: int = 0
-    isInSubscription: bool = False
+    isInSubscription: Optional[bool] = False
     # Additive access contract.  isInSubscription remains for the compatibility
     # window and is read only when a legacy event omits accessModel.
     accessModel: Optional[str] = None

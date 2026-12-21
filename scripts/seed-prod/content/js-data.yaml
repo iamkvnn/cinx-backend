@@ -1,0 +1,100 @@
+key: js-data
+title: "JavaScript hiện đại cho giỏ hàng và dữ liệu văn bản"
+category: Lập trình Web
+instructor: minh-tuan
+price: 329000
+certificate: true
+requires_lab: true
+description: >-
+  Bắt đầu từ một dòng văn bản lẫn tab và dấu cách, bạn sẽ viết hai chương trình Node.js cho máy bán hàng. Sau bài đếm từ, bạn dùng Map để xử lý những hóa đơn có mã trùng, giá thay đổi và hai mặt hàng cùng dẫn đầu.
+outcomes:
+  - "Đọc chuỗi và kiểm tra dữ liệu"
+  - "Gộp giỏ hàng theo mã"
+  - "Đối chiếu kết quả trước khi hiển thị"
+  - "Tạo hóa đơn có thể kiểm tra lại"
+sections:
+  - title: "Đọc chuỗi và kiểm tra dữ liệu"
+    lessons:
+      - type: article
+        title: "Đọc chuỗi và kiểm tra dữ liệu"
+        minutes: 15
+        preview: true
+        body: |
+          ## Đọc chuỗi và kiểm tra dữ liệu
+          Một đơn hàng xuất từ máy bán hàng có thể dùng tab hoặc nhiều khoảng trắng. trim bỏ khoảng trắng hai đầu. split theo nhóm khoảng trắng giúp giữ đúng ba trường. Cần kiểm tra dòng rỗng trước khi tách vì chuỗi rỗng vẫn có thể tạo ra một phần tử rỗng.
+
+          ```
+          const line = "  B12   2  45000 ";
+          const [sku, qty, price] = line.trim().split(/\s+/);
+          console.log(sku, Number(qty) * Number(price));
+          ```
+
+          ## Thử trên dữ liệu của bạn
+          Chạy với một dòng chỉ gồm dấu cách. So sánh Number("") và Number("2x"). Thêm điều kiện kiểm tra đủ ba trường và Number.isInteger cho hai cột số.
+      - type: article
+        title: "Gộp giỏ hàng theo mã"
+        minutes: 15
+        body: |
+          ## Gộp giỏ hàng theo mã
+          Mỗi dòng có đơn giá tại thời điểm mua. Hai dòng cùng mã có thể được giảm giá khác nhau. Hãy nhân số lượng với đơn giá từng dòng rồi mới cộng theo mã. Map giữ thứ tự thêm mã, kể cả khi tên mã trông giống số nguyên.
+
+          ```
+          const totals = new Map();
+          for (const amount of [12000, 9000]) {
+            totals.set("A", (totals.get("A") ?? 0) + amount);
+          }
+          console.log(totals.get("A"));
+          ```
+
+          ## Thử trên dữ liệu của bạn
+          Tạo hai mã 20 và 2 có cùng tổng tiền, lần lượt xuất hiện theo thứ tự đó. Kiểm tra thứ tự duyệt Map. Thử đổi điều kiện cập nhật người dẫn đầu từ > sang >= và ghi lại khác biệt.
+      - type: lab
+        title: "Đếm từ trong dữ liệu nhập"
+        minutes: 15
+        template: code-js-word-count
+      - type: quiz
+        title: "Kiểm tra kiến thức về đọc chuỗi và kiểm tra dữ liệu"
+        minutes: 6
+        questions:
+          - q: "Kết quả của \"2\" + \"3\" trong JavaScript là gì?"
+            options: ["5","23 dưới dạng chuỗi","NaN","Lỗi cú pháp"]
+            answer: 1
+            explain: "Hai toán hạng chuỗi được nối với nhau."
+          - q: "Mã A mua 2 món giá 7 và 1 món giá 5. Tổng đúng là bao nhiêu?"
+            options: ["15","21","19","12"]
+            answer: 2
+            explain: "Tính 2 nhân 7 rồi cộng 5."
+          - q: "Duyệt Map theo thứ tự thêm, muốn giữ mã đầu tiên khi hòa thì cập nhật lúc nào?"
+            options: ["Khi tổng mới lớn hơn","Khi tổng mới bằng","Khi tổng mới nhỏ hơn","Ở mọi vòng"]
+            answer: 0
+            explain: "Điều kiện lớn hơn nghiêm ngặt giữ nguyên mã hiện tại khi bằng điểm."
+  - title: "Đối chiếu kết quả trước khi hiển thị"
+    lessons:
+      - type: article
+        title: "Đối chiếu kết quả trước khi hiển thị"
+        minutes: 10
+        body: |
+          ## Đối chiếu kết quả trước khi hiển thị
+          Giữ số tiền ở dạng số nguyên theo đồng cho tới khi xuất giao diện. Nếu định dạng thành chuỗi quá sớm, toán tử cộng có thể nối chuỗi. Một phép kiểm tra tốt là tổng theo mã phải bằng tổng tiền của các dòng ban đầu.
+
+          ## Thử trên dữ liệu của bạn
+          Thử giỏ có mã A mua 2 món giá 10 và 1 món giá 7, mã B mua 3 món giá 9. Cả hai đều đạt 27. Kiểm tra quy tắc hòa và thử thêm một dòng số lượng bằng 0.
+      - type: lab
+        title: "Tính tổng giỏ hàng theo mã"
+        minutes: 30
+        template: js-cart
+      - type: assignment
+        title: "Tạo hóa đơn có thể kiểm tra lại"
+        minutes: 60
+        summary: "Viết hàm nhận danh sách dòng hàng, trả tổng theo mã và tổng hóa đơn. Nộp mã cùng kết quả của ba giỏ gồm dòng trống, mã trùng giá khác nhau và hai mã đồng hạng. Ghi rõ lựa chọn khi dữ liệu sai định dạng."
+        description: |
+          ## Sản phẩm cần bàn giao
+          Viết hàm nhận danh sách dòng hàng, trả tổng theo mã và tổng hóa đơn. Nộp mã cùng kết quả của ba giỏ gồm dòng trống, mã trùng giá khác nhau và hai mã đồng hạng. Ghi rõ lựa chọn khi dữ liệu sai định dạng.
+
+          ## Hình thức nộp
+          Trình bày trong PDF gồm các bước tái hiện, phần mã hoặc cấu hình liên quan, kết quả thực tế và một trường hợp từng làm bạn gặp lỗi.
+
+          ## Thang điểm
+          - 5 điểm cho kết quả đáp ứng đề bài.
+          - 3 điểm cho kiểm tra trường hợp biên và bằng chứng chạy thử.
+          - 2 điểm cho giải thích lựa chọn và hướng dẫn tái hiện.

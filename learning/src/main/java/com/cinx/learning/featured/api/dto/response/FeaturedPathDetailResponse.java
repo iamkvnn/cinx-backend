@@ -20,6 +20,7 @@ public record FeaturedPathDetailResponse(
         @Schema(example = "Đi từ nền tảng lập trình tới một hệ thống đặt hàng chạy thật.")
         String description,
         List<String> outcomes,
+        List<FeaturedPathLessonResponse> items,
         List<CourseResponse> courses
 ) {
 }

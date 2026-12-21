@@ -1,0 +1,87 @@
+format: cinx-lab-package
+version: 1
+kind: PROJECT
+lab:
+  statement: |
+    ## Trang sách của thư viện
+    Hoàn thiện BookPage nhận books, page và onPage. Hiển thị tiêu đề và tác giả từng sách.
+    Mảng rỗng hiện “Không có sách”. Nút “Trước” bị khóa tại trang 0, nút “Sau” bị khóa khi
+    trang có ít hơn hai cuốn. Bấm nút đang bật gọi onPage với chỉ số trang cần đến.
+  estimatedMinutes: 50
+  passScore: 8
+  stackId: react-vite
+  files:
+    - path: src/App.tsx
+      role: READ_ONLY
+      solution: |
+        import { useState } from "react";
+        import { BookPage } from "./BookPage";
+        const books = [
+          {id: 1, title: "Dế Mèn phiêu lưu ký", author: "Tô Hoài"},
+          {id: 2, title: "Số đỏ", author: "Vũ Trọng Phụng"},
+          {id: 3, title: "Tắt đèn", author: "Ngô Tất Tố"}
+        ];
+        export default function App() {
+          const [page, setPage] = useState(0);
+          return <BookPage page={page} books={books.slice(page*2, page*2+2)} onPage={setPage} />;
+        }
+    - path: src/BookPage.tsx
+      role: EDITABLE
+      starterEdited: true
+      starter: |
+        type Book = {id: number; title: string; author: string};
+        type Props = {books: Book[]; page: number; onPage: (n: number) => void};
+        export function BookPage(props: Props) {
+          return <main>Trang {props.page}</main>;
+        }
+      solution: |
+        type Book = {id: number; title: string; author: string};
+        type Props = {books: Book[]; page: number; onPage: (n: number) => void};
+        export function BookPage({books, page, onPage}: Props) {
+          return <main>
+            {books.length === 0 && <p>Không có sách</p>}
+            <ul>{books.map(b => <li key={b.id}>{b.title} — {b.author}</li>)}</ul>
+            <button disabled={page === 0} onClick={() => onPage(page-1)}>Trước</button>
+            <button disabled={books.length < 2} onClick={() => onPage(page+1)}>Sau</button>
+          </main>;
+        }
+    - path: tests/BookPage.test.tsx
+      role: VISIBLE_TEST
+      solution: |
+        import { cleanup, render, screen } from "@testing-library/react";
+        import userEvent from "@testing-library/user-event";
+        import { afterEach, expect, it, vi } from "vitest";
+        afterEach(cleanup);
+        import { BookPage } from "../src/BookPage";
+        const books = [{id: 1, title: "Số đỏ", author: "Vũ Trọng Phụng"}, {id: 2, title: "Vợ nhặt", author: "Kim Lân"}];
+        it("hiện sách và chuyển đến trang tiếp", async () => {
+          const go = vi.fn();
+          render(<BookPage books={books} page={0} onPage={go}/>);
+          expect(screen.getByText(/Số đỏ/)).toBeTruthy();
+          expect(screen.getByText(/Kim Lân/)).toBeTruthy();
+          await userEvent.click(screen.getByRole("button", {name: "Sau"}));
+          expect(go).toHaveBeenCalledWith(1);
+        });
+        it("có thông báo khi không có sách", () => {
+          render(<BookPage books={[]} page={0} onPage={vi.fn()}/>);
+          expect(screen.getByText("Không có sách")).toBeTruthy();
+        });
+    - path: tests/BookPage.hidden.test.tsx
+      role: HIDDEN_TEST
+      solution: |
+        import { cleanup, render, screen } from "@testing-library/react";
+        import userEvent from "@testing-library/user-event";
+        import { afterEach, expect, it, vi } from "vitest";
+        afterEach(cleanup);
+        import { BookPage } from "../src/BookPage";
+        it("khóa nút Trước ở trang 0", () => {
+          render(<BookPage books={[]} page={0} onPage={vi.fn()}/>);
+          expect((screen.getByRole("button", {name: "Trước"}) as HTMLButtonElement).disabled).toBe(true);
+        });
+        it("trang cuối lẻ cho phép quay lại", async () => {
+          const go = vi.fn();
+          render(<BookPage books={[{id: 7, title: "A", author: "B"}]} page={3} onPage={go}/>);
+          expect((screen.getByRole("button", {name: "Sau"}) as HTMLButtonElement).disabled).toBe(true);
+          await userEvent.click(screen.getByRole("button", {name: "Trước"}));
+          expect(go).toHaveBeenCalledWith(2);
+        });

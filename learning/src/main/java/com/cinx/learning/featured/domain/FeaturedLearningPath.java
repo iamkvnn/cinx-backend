@@ -26,6 +26,9 @@ public class FeaturedLearningPath extends AuditedModel {
     private Boolean active = true;
     @Builder.Default
     private List<String> courseIds = new ArrayList<>();
+    /** Published lesson stable ids curated in the same shape and order as learner path items. */
+    @Builder.Default
+    private List<FeaturedPathLesson> items = new ArrayList<>();
     private String description;
     /** "After this path you can …" lines on the public path page; lazy, read only by the detail and admin views. */
     @Builder.Default

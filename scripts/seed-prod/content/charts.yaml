@@ -1,0 +1,69 @@
+key: charts
+title: Đọc và thiết kế biểu đồ cho báo cáo tuần
+category: Dữ liệu và AI
+instructor: thu-ha
+price: 149000
+certificate: true
+description: Từ bảng đơn hàng của hai cửa hàng, chọn cách so sánh, phát hiện trục gây hiểu nhầm và trình bày một đề xuất có số liệu kiểm chứng.
+outcomes:
+  - Chọn biểu đồ phù hợp với mục tiêu báo cáo
+  - Kiểm tra trục và mẫu số khi so sánh hai cửa hàng
+  - Viết kết luận có số liệu kiểm chứng
+sections:
+  - title: Bắt đầu từ tình huống thực tế
+    lessons:
+      - type: article
+        title: "Chọn đúng phép so sánh"
+        minutes: 8
+        preview: true
+        body: |
+          ## Tình huống
+          Cửa hàng Bắc nhận 80, 100, 120 đơn trong ba tuần. Cửa hàng Nam nhận 110, 110, 105. Nếu cần biết ai dẫn đầu tuần ba, chỉ cần hai cột 120 và 105. Nếu cần biết khi nào thứ hạng đổi, hãy vẽ hai đường trên cùng trục tuần.
+
+          ## Thực hành
+          Vẽ hai đường và ghi tên cửa hàng ở cuối mỗi đường. Khoanh tuần đầu Bắc vượt Nam. Kiểm tra lại bằng hiệu Bắc trừ Nam lần lượt là -30, -10 và 15 đơn.
+      - type: article
+        title: "Đặt trục và ghi đơn vị"
+        minutes: 12
+        body: |
+          ## Tình huống
+          Trên biểu đồ cột có đáy ở 100, hai giá trị 120 và 105 cho chiều cao 20 và 5. Nhìn hình có thể tưởng doanh số gấp bốn. Thực tế số đơn chỉ chênh khoảng 14,3% so với Nam.
+
+          ## Thực hành
+          Vẽ lại cột từ 0 đến 140, mỗi vạch 20 đơn. Ghi chênh lệch tuyệt đối và nêu mẫu số nếu dùng phần trăm. Đổi mẫu số thành 120 rồi giải thích vì sao kết quả là 12,5%.
+  - title: Thực hành tổng hợp
+    lessons:
+      - type: article
+        title: "Viết kết luận có giới hạn"
+        minutes: 12
+        body: |
+          ## Tình huống
+          “Bắc vượt Nam 15 đơn ở tuần ba” nói rõ thời gian, đối tượng và quy mô. “Khuyến mãi giúp Bắc vượt Nam” cần thêm dữ liệu về chiến dịch, lượng khách và tình trạng hết hàng.
+
+          ## Thực hành
+          Soạn một trang gồm biểu đồ, tiêu đề kết luận và một câu hỏi cho tuần tới. Chẳng hạn, nếu số khách tăng nhưng tỷ lệ mua giữ nguyên, nên xem lại nguồn khách trước khi thay đổi quy trình bán.
+      - type: quiz
+        title: Kiểm tra cuối khóa bằng tình huống
+        minutes: 5
+        questions:
+          - q: "Bắc có 120 đơn, Nam có 105. Chênh lệch so với Nam gần nhất với mức nào?"
+            options: ["12,5%","14,3%","15%","25%"]
+            answer: 1
+            explain: "Lấy 15 chia 105 vì Nam là mốc đối chiếu."
+          - q: "Biểu đồ nào giúp nhận ra tuần đầu Bắc vượt Nam?"
+            options: ["Hai đường theo tuần","Một biểu đồ tròn tuần cuối","Cột tổng ba tuần","Một số trung bình"]
+            answer: 0
+            explain: "Hai đường trên cùng trục tuần cho thấy sự thay đổi thứ hạng."
+          - q: "Kết luận nào được số liệu đơn hàng trực tiếp hỗ trợ?"
+            options: ["Bắc chạy quảng cáo tốt hơn","Nam thiếu hàng","Tuần ba Bắc nhiều hơn Nam 15 đơn","Người mua thích Bắc hơn"]
+            answer: 2
+            explain: "Số liệu cho thấy chênh lệch, chưa giải thích nguyên nhân."
+discussion:
+  title: "Có cần trục tung bắt đầu từ 0?"
+  question: "Với biểu đồ đường theo tuần, em có thể thu hẹp trục để thấy biến động nhỏ không?"
+  answer: "Có thể, nếu ghi rõ các mốc và dùng cùng thang cho hai đường. Với cột, chiều dài mã hóa giá trị nên hãy giữ đáy ở 0."
+  openTitle: "So sánh hai tháng khác độ dài"
+  openQuestion: "Nếu tháng hai ít ngày hơn tháng ba thì nên so số đơn theo ngày hay theo tháng?"
+  review: "Ví dụ hai cột cao gấp bốn làm mình nhận ra lỗi ở báo cáo cũ. Mình đã sửa trục và ghi thêm đơn vị ngay dưới tiêu đề."
+  reply: "Bạn thử mở bản in đen trắng và kiểm tra xem nhãn cuối đường còn phân biệt được hai cửa hàng không nhé."
+  openReview: "Bài đổi mẫu số khá hữu ích. Mình muốn xem thêm cách thể hiện tuần bị thiếu dữ liệu."

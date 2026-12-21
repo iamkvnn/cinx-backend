@@ -1,6 +1,7 @@
 package com.cinx.learning.featured.application.command;
 
 import java.util.List;
+import com.cinx.learning.featured.domain.FeaturedPathLesson;
 
 public record UpsertFeaturedPathCommand(
         String name,
@@ -17,6 +18,8 @@ public record UpsertFeaturedPathCommand(
 
         String description,
 
-        List<  String> outcomes
+        List<  String> outcomes,
+
+        List<FeaturedPathLesson> items
 ) {
 }

@@ -12,6 +12,8 @@ import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 
 import java.time.Clock;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -25,6 +27,22 @@ class LabTemplatesTest {
     private final LabApiMapper mapper = Mappers.getMapper(LabApiMapper.class);
     private final LabStackCatalog stacks = new LabStackCatalog();
     private final LabEnvironmentCatalog environments = new LabEnvironmentCatalog();
+
+    @Test
+    void seedPackagesUseSupportedStacksAndPassDraftValidation() throws java.io.IOException {
+        Path directory = Path.of("../scripts/seed-prod/labs");
+        if (!Files.isDirectory(directory)) {
+            directory = Path.of("scripts/seed-prod/labs");
+        }
+        try (var paths = Files.list(directory)) {
+            var packages = paths.filter(p -> p.toString().endsWith(".lab.yaml")).toList();
+            assertThat(packages).isNotEmpty();
+            for (Path path : packages) {
+                var parsed = codec.read(Files.readString(path));
+                assertThatCode(() -> validate(parsed.kind(), parsed.draft())).as(path.toString()).doesNotThrowAnyException();
+            }
+        }
+    }
 
     @Test
     void sevenTemplatesTwoCodeTwoProjectThreeEnvironment() {

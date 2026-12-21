@@ -1,0 +1,69 @@
+key: ux-writing
+title: Viết nội dung giao diện cho luồng đặt lịch
+category: Thiết kế sản phẩm
+instructor: thu-ha
+price: 179000
+certificate: true
+description: Viết nhãn nút, thông báo lỗi và xác nhận đặt lịch cho một phòng tư vấn. Tự kiểm tra câu chữ bằng ba tình huống người dùng có thể gặp.
+outcomes:
+  - Viết nhãn nút đúng với hành động tiếp theo
+  - Đề xuất cách khắc phục khi khung giờ vừa hết chỗ
+  - Soạn xác nhận đủ thời gian, địa điểm và cách đổi lịch
+sections:
+  - title: Bắt đầu từ tình huống thực tế
+    lessons:
+      - type: article
+        title: "Nhãn nút nói rõ hành động"
+        minutes: 8
+        preview: true
+        body: |
+          ## Tình huống
+          Ở màn chọn giờ, bấm nút chỉ chuyển sang bước xem lại. Nhãn “Đặt lịch” khiến khách tưởng đã giữ chỗ. Dùng “Xem lại lịch” ở bước này và “Xác nhận đặt lịch” khi hệ thống thực sự ghi nhận.
+
+          ## Thực hành
+          Vẽ hai màn trên giấy. Che phần tiêu đề, chỉ đọc nhãn nút. Nếu bạn không đoán được điều gì xảy ra sau cú bấm, hãy thay động từ hoặc thêm đối tượng.
+      - type: article
+        title: "Giúp người dùng sửa lỗi"
+        minutes: 12
+        body: |
+          ## Tình huống
+          Hai người cùng chọn 9 giờ. Người thứ hai cần biết khung giờ vừa hết chỗ và có lựa chọn khác. “9 giờ vừa có người đặt. Chọn 9 giờ 30 hoặc xem giờ khác” phù hợp khi hệ thống đã kiểm tra giờ thay thế.
+
+          ## Thực hành
+          Viết lại thông báo khi chưa tải được lịch trống. Giữ các thông tin đã nhập và cho phép tải lại. Đừng hứa còn chỗ khi chưa nhận được phản hồi.
+  - title: Thực hành tổng hợp
+    lessons:
+      - type: article
+        title: "Xác nhận và đổi lịch"
+        minutes: 12
+        body: |
+          ## Tình huống
+          Một xác nhận hữu ích trả lời được khi nào, ở đâu và thay đổi bằng cách nào. Ví dụ “Đã đặt lịch lúc 10 giờ ngày 15/6 tại phòng B2. Bạn có thể đổi giờ trong mục Lịch của tôi.”
+
+          ## Thực hành
+          Đọc thử cho một người nghe rồi hỏi họ sẽ đến đâu và tìm nút đổi giờ ở đâu. Nếu họ phải đoán ngày, bổ sung năm hoặc thứ trong tuần. Với cuộc gọi quốc tế, ghi múi giờ.
+      - type: quiz
+        title: Kiểm tra cuối khóa bằng tình huống
+        minutes: 5
+        questions:
+          - q: "Khi người dùng bấm để kiểm tra trước khi đặt, nên ghi gì?"
+            options: ["Xem lại lịch","Đã đặt","Hoàn tất","Xác nhận thanh toán"]
+            answer: 0
+            explain: "Nhãn phản ánh đúng bước sắp diễn ra."
+          - q: "Khi chưa tải được giờ trống, thông báo nào phù hợp?"
+            options: ["Đã hết phòng","Còn chỗ lúc 10 giờ","Chưa tải được lịch. Thử lại","Đã hủy"]
+            answer: 2
+            explain: "Không thể suy ra tình trạng chỗ trống khi chưa có dữ liệu."
+          - q: "Chi tiết nào quan trọng khi xác nhận cuộc gọi quốc tế?"
+            options: ["Màu nút","Múi giờ","Mã giao diện","Số bước đã qua"]
+            answer: 1
+            explain: "Múi giờ giúp hai bên hiểu cùng một thời điểm."
+discussion:
+  title: "Nút lưu khi chưa có mạng"
+  question: "Ứng dụng chỉ lưu được trên máy thì có nên hiện “Đã lưu” không ạ?"
+  answer: "Hãy ghi “Đã lưu trên thiết bị” và chỉ báo đồng bộ thành công khi máy chủ xác nhận. Nếu cần thao tác lại, đặt nút Thử lại cạnh trạng thái."
+  openTitle: "Khách bấm xác nhận hai lần"
+  openQuestion: "Trong lúc chờ phản hồi, nên đổi nhãn nút thế nào để khách biết yêu cầu đang được gửi?"
+  review: "Mình dùng cách che tiêu đề để rà lại mẫu đặt lịch của câu lạc bộ. Hai nút Tiếp tục giờ đã có chức năng rõ ràng."
+  reply: "Bạn có thể thử thêm tình huống đổi lịch để kiểm tra người đọc có phân biệt được lịch cũ và lịch mới không."
+  openReview: "Mình thích bài sửa lỗi hết chỗ. Phần xác nhận sẽ dễ hình dung hơn nếu có cả ví dụ cho màn hình rất nhỏ."

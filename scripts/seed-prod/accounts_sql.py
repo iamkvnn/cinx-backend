@@ -4,7 +4,7 @@
 Accounts cannot be registered through the API without reading the mailed code, so they are written the way the old
 seed did, reusing its row layouts. Ids start with `c1c1`, never `5eed`, and emails never use @seed.example.com, so
 `scripts/seed` reset leaves them alone. Passwords are random, hashed with argon2id like auth does, and kept in
-.cache/accounts.local.csv (gitignored). Re-running the SQL changes nothing (INSERT IGNORE).
+.cache/accounts.local.csv (gitignored). Re-running is idempotent and refreshes seeded display names.
 
     python scripts/seed-prod/accounts_sql.py            # writes .cache/accounts.<db>.sql and accounts.local.csv
 """
@@ -29,7 +29,7 @@ ids.PREFIX = "c1c1"  # every id built by the old seed's sid() now carries the ne
 
 import commerce  # noqa: E402
 import people  # noqa: E402
-from sqlout import DATABASES  # noqa: E402
+from sqlout import DATABASES, literal  # noqa: E402
 from world import User, World  # noqa: E402
 
 PASSWORD_FILE = CACHE / "accounts.local.csv"
@@ -47,7 +47,7 @@ def build() -> tuple[World, dict[str, str]]:
     domain = cfg["email_domain"]
     now = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None, microsecond=0)
     w = World(seed=1, now=now, media=None, password="unused")
-    created = now - dt.timedelta(days=14)
+    created = now - dt.timedelta(days=120)  # longest sample streak is 100 days
     for kind, key in (("instructor", "instructors"), ("learner", "learners")):
         for p in cfg[key]:
             last, _, first = p["name"].partition(" ")  # Vietnamese order: family name first
@@ -112,6 +112,37 @@ def main():
         if not any(w.store.tables[db].values()):
             continue
         sql = w.store.render(db).replace("INSERT INTO", "INSERT IGNORE INTO")
+        # Existing sample accounts are inserted idempotently, but names should
+        # be repaired from the UTF-8 source if an older shell import mangled them.
+        if db == "authdb":
+            fixes = [f"UPDATE `account` SET `display_name` = {literal(u.name)} WHERE `email` = {literal(u.email)};"
+                     for u in w.users]
+        elif db == "userdb":
+            fixes = [f"UPDATE `user` SET `name` = {literal(u.name)} WHERE `user_id` = {literal(u.id)};"
+                     for u in w.users]
+            # The local seed admin is created separately from the sample learner/instructor accounts.
+            # Give that existing auth identity a user profile so the unchanged main admin shell can
+            # read its own profile. INSERT IGNORE keeps this safe to rerun and does nothing in prod
+            # when the local-only sample admin identity is absent.
+            fixes.append("""INSERT IGNORE INTO `user` (`id`, `version`, `created_at`, `updated_at`, `created_by`, `updated_by`,
+                    `email`, `name`, `gender`, `is_instructor_verified`, `avatar_file_key`, `avatar_url`, `phone_number`,
+                    `bio`, `last_access_at`, `instructor_verified_at`, `partnership_terminated_at`,
+                    `partnership_termination_reason_type`, `partnership_termination_reason_detail`,
+                    `is_receive_push_notification`, `is_partnership_terminated`, `user_id`, `cv_file_key`, `cv_url`,
+                    `instructor_application_status`, `instructor_application_submitted_at`,
+                    `instructor_application_reviewed_at`, `instructor_application_rejection_reason`,
+                    `onboarding_idempotency_key`, `onboarding_request_fingerprint`)
+                SELECT CONCAT('local-admin-profile-', a.id), 0, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6), a.id, a.id,
+                    a.email, a.display_name, 0, 0, NULL, NULL, NULL, NULL, CURRENT_TIMESTAMP(6), NULL, NULL, NULL, NULL,
+                    1, 0, a.id, NULL, NULL, 'NONE', NULL, NULL, NULL,
+                    CONCAT('local-admin-profile-', a.id), SHA2(CONCAT('local-admin-profile-', a.id), 256)
+                FROM authdb.account a
+                WHERE a.email = 'seed-admin@cinx-sample.example'
+                  AND NOT EXISTS (SELECT 1 FROM userdb.`user` p WHERE p.user_id = a.id);""")
+        else:
+            fixes = []
+        if fixes:
+            sql = sql.replace("COMMIT;", "\n".join(fixes) + "\nCOMMIT;")
         (CACHE / f"accounts.{db}.sql").write_text(sql, encoding="utf-8")
         print(f"{CACHE / f'accounts.{db}.sql'}")
     print(f"Passwords: {PASSWORD_FILE} (not committed). Run each file in its database on the server, authdb first.")

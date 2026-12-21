@@ -1,0 +1,96 @@
+key: java-stock
+title: "Java 21 qua bài toán quản lý kho sách"
+category: Lập trình Backend
+instructor: minh-tuan
+price: 399000
+certificate: true
+requires_lab: true
+description: >-
+  Một cửa hàng nhận phiếu xuất trước khi lô sách mới về. Bạn sẽ viết chương trình Java 21 đọc các phiếu theo thứ tự, từ chối giao dịch vượt tồn và in báo cáo cuối ca. Lab có các trường hợp ẩn về mã mới, số dư bằng 0 và thứ tự nhập.
+outcomes:
+  - "Đọc phiếu nhập xuất có thứ tự"
+  - "Giữ thứ tự khi tổng hợp bằng Map"
+  - "Kiểm thử quy tắc xuất kho"
+  - "Viết báo cáo đối soát cuối ca"
+sections:
+  - title: "Đọc phiếu nhập xuất có thứ tự"
+    lessons:
+      - type: article
+        title: "Đọc phiếu nhập xuất có thứ tự"
+        minutes: 15
+        preview: true
+        body: |
+          ## Đọc phiếu nhập xuất có thứ tự
+          Một hiệu sách có thể nhận hai phiếu nhập cho cùng mã trong một ngày. Mỗi phiếu gồm mã và số lượng có dấu. Đọc lần lượt để biết tại thời điểm xuất có đủ tồn hay chưa. Nếu gom cả ngày rồi mới kiểm tra, một phiếu nhập cuối ngày có thể che mất lần xuất sai trước đó.
+
+          ```
+          record Movement(String sku, int delta) {}
+          Movement first = new Movement("BK01", 4);
+          System.out.println(first.sku() + " " + first.delta());
+          ```
+
+          ## Thử trên dữ liệu của bạn
+          Thử hai thứ tự +4, -5 và -5, +4. Ghi trạng thái ngay sau mỗi phiếu. Hãy thử thêm -2, +3 để thấy kết quả cuối không thể suy ra chỉ từ tổng.
+      - type: article
+        title: "Giữ thứ tự khi tổng hợp bằng Map"
+        minutes: 15
+        body: |
+          ## Giữ thứ tự khi tổng hợp bằng Map
+          HashMap phù hợp khi chỉ cần tra cứu. Khi báo cáo phải giữ thứ tự xuất hiện, dùng LinkedHashMap với cấu hình mặc định. Đưa mã mới vào bảng ngay lần đầu gặp, kể cả khi phiếu đầu tiên bị từ chối. Đọc tồn cũ trước khi quyết định ghi giá trị mới.
+
+          ```
+          Map<String,Integer> stock = new LinkedHashMap<>();
+          stock.putIfAbsent("B", 0);
+          stock.putIfAbsent("A", 0);
+          stock.put("B", 4);
+          System.out.println(stock.keySet());
+          ```
+
+          ## Thử trên dữ liệu của bạn
+          Dự đoán kết quả rồi chạy với hai mã B và A. Kiểm tra rằng cập nhật B lần thứ hai không đổi vị trí của nó. Tách trường hợp số dư bằng 0 khỏi số dư âm.
+      - type: quiz
+        title: "Kiểm tra kiến thức về đọc phiếu nhập xuất có thứ tự"
+        minutes: 6
+        questions:
+          - q: "Map nào giữ thứ tự thêm khóa theo mặc định?"
+            options: ["TreeMap","LinkedHashMap","HashMap","WeakHashMap"]
+            answer: 1
+            explain: "LinkedHashMap mặc định duyệt theo thứ tự chèn."
+          - q: "Mã X có 2 cuốn. Sau phiếu -4 bị từ chối rồi +3, tồn là bao nhiêu?"
+            options: ["1","3","5","0"]
+            answer: 2
+            explain: "Phiếu sai không thay đổi tồn. Cộng 3 vào số dư 2."
+          - q: "Ca nào kiểm tra điều kiện biên số dư bằng 0?"
+            options: ["Có 4, xuất 4","Có 4, xuất 5","Có 4, nhập 2","Có 4, xuất 1"]
+            answer: 0
+            explain: "Xuất đúng số tồn phải được chấp nhận."
+  - title: "Kiểm thử quy tắc xuất kho"
+    lessons:
+      - type: article
+        title: "Kiểm thử quy tắc xuất kho"
+        minutes: 10
+        body: |
+          ## Kiểm thử quy tắc xuất kho
+          Mỗi phiếu hợp lệ thay đổi đúng một mã. Phiếu sai giữ nguyên số dư và tăng số lần từ chối đúng một lần. Với dữ liệu B +5, A -1, B -5, báo cáo phải giữ cả B và A với số dư 0, số phiếu sai là 1.
+
+          ## Thử trên dữ liệu của bạn
+          Tách phần đọc dòng khỏi hàm áp dụng phiếu. So sánh trạng thái trước và sau một phiếu sai, sau đó chạy lại cả lô với bảng tồn mới. Không dùng lại Map giữa hai ca kiểm thử.
+      - type: lab
+        title: "Tồn kho theo mã sách"
+        minutes: 30
+        template: java-stock
+      - type: assignment
+        title: "Viết báo cáo đối soát cuối ca"
+        minutes: 60
+        summary: "Nộp lớp xử lý kho và bảng trạng thái sau từng phiếu cho B +5, A -1, B -5, A +2. Bổ sung kiểm thử phiếu xuất đúng số tồn và hai phiếu bị từ chối liên tiếp. Giải thích vì sao thứ tự xử lý quan trọng."
+        description: |
+          ## Sản phẩm cần bàn giao
+          Nộp lớp xử lý kho và bảng trạng thái sau từng phiếu cho B +5, A -1, B -5, A +2. Bổ sung kiểm thử phiếu xuất đúng số tồn và hai phiếu bị từ chối liên tiếp. Giải thích vì sao thứ tự xử lý quan trọng.
+
+          ## Hình thức nộp
+          Trình bày trong PDF gồm các bước tái hiện, phần mã hoặc cấu hình liên quan, kết quả thực tế và một trường hợp từng làm bạn gặp lỗi.
+
+          ## Thang điểm
+          - 5 điểm cho kết quả đáp ứng đề bài.
+          - 3 điểm cho kiểm tra trường hợp biên và bằng chứng chạy thử.
+          - 2 điểm cho giải thích lựa chọn và hướng dẫn tái hiện.

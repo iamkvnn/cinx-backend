@@ -14,9 +14,9 @@ public class AsyncConfig {
     @Bean(name = "asyncTaskExecutor")
     public Executor asyncTaskExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
-        executor.setCorePoolSize(5);       // sá»‘ thread tá»‘i thiá»ƒu
-        executor.setMaxPoolSize(20);       // sá»‘ thread tá»‘i Ä‘a
-        executor.setQueueCapacity(100);    // queue chá»
+        executor.setCorePoolSize(5);       // Số luồng tối thiểu.
+        executor.setMaxPoolSize(20);       // Số luồng tối đa.
+        executor.setQueueCapacity(100);    // Số tác vụ tối đa đang chờ.
         executor.setThreadNamePrefix("async-");
         executor.initialize();
         return executor;

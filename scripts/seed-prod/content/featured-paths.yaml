@@ -1,0 +1,40 @@
+paths:
+  - name: "Fullstack React + Spring Boot: xây thư viện trực tuyến"
+    roleTitle: Fullstack Developer
+    estimatedMonths: 5
+    hoursPerWeek: 7
+    description: Lộ trình đi từ xử lý dữ liệu JavaScript, xây giao diện React, phát triển API Spring Boot đến tích hợp một ứng dụng thư viện hoàn chỉnh.
+    outcomes:
+      - Xây giao diện React có trạng thái rõ ràng và kiểm thử hành vi người dùng.
+      - Thiết kế API Spring Boot có phân trang và kiểm thử HTTP.
+      - Tích hợp frontend với API, xử lý trạng thái tải, lỗi và dữ liệu rỗng.
+      - Hoàn thiện một ứng dụng thư viện fullstack có thể bàn giao.
+    courses:
+      - key: js-data
+        phase: JavaScript và xử lý dữ liệu
+      - key: react-state
+        phase: React và kiểm thử giao diện
+      - key: spring-books
+        phase: Spring Boot và REST API
+      - key: fullstack-library
+        phase: Tích hợp sản phẩm fullstack
+
+  - name: "Java Backend: cấu trúc dữ liệu, SQL và Spring Boot"
+    roleTitle: Java Backend Developer
+    estimatedMonths: 5
+    hoursPerWeek: 6
+    description: Củng cố Java qua bài toán thực tế, luyện tư duy cấu trúc dữ liệu, làm việc với PostgreSQL rồi xây API backend bằng Spring Boot.
+    outcomes:
+      - Viết Java có kiểm soát thứ tự, bất biến và quy tắc nghiệp vụ.
+      - Chọn và kiểm chứng thuật toán phù hợp cho bài toán dữ liệu.
+      - Đối soát dữ liệu bằng PostgreSQL, JOIN và GROUP BY.
+      - Phát triển, kiểm thử và mô tả một REST API với Spring Boot.
+    courses:
+      - key: java-stock
+        phase: Java nền tảng qua bài toán quản lý kho
+      - key: dsa-window
+        phase: Cấu trúc dữ liệu và giải thuật
+      - key: postgres
+        phase: SQL và PostgreSQL
+      - key: spring-books
+        phase: Spring Boot và kiểm thử API

@@ -30,7 +30,13 @@ def literal(value) -> str:
         return "'" + value.isoformat() + "'"
     if isinstance(value, (list, dict)):
         value = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-    text = str(value).replace("\\", "\\\\").replace("'", "''")
+    text = str(value)
+    # SQL seed files are sometimes piped through Windows shells whose active
+    # code page is not UTF-8. Keep generated files ASCII-only so MySQL always
+    # receives the intended bytes, regardless of the shell encoding.
+    if not text.isascii():
+        return "CONVERT(X'" + text.encode("utf-8").hex().upper() + "' USING utf8mb4)"
+    text = text.replace("\\", "\\\\").replace("'", "''")
     return "'" + text + "'"
 
 

@@ -1,0 +1,97 @@
+key: node-ops
+title: "Vận hành ứng dụng Node.js với Nginx trên Linux"
+category: DevOps
+instructor: minh-tuan
+price: 469000
+certificate: true
+requires_lab: true
+description: >-
+  Tiếp nhận ca trực với hai máy Linux thực hành. Bạn sẽ tìm lý do dịch vụ Node.js dừng khi đọc danh sách sách, khôi phục ứng dụng và cấu hình Nginx chuyển tiếp yêu cầu, bật nén và trả đúng header.
+outcomes:
+  - "Khoanh vùng lỗi từ triệu chứng"
+  - "Đặt proxy trước dịch vụ"
+  - "Đọc header và kiểm tra nén"
+  - "Soạn sổ tay xử lý sự cố cho ca trực"
+sections:
+  - title: "Khoanh vùng lỗi từ triệu chứng"
+    lessons:
+      - type: article
+        title: "Khoanh vùng lỗi từ triệu chứng"
+        minutes: 15
+        preview: true
+        body: |
+          ## Khoanh vùng lỗi từ triệu chứng
+          Một tiến trình đang chạy chưa chứng minh API hoạt động. Hãy gọi đúng endpoint lỗi trong máy lab, quan sát phản hồi, rồi đọc dòng lỗi đầu tiên liên quan tới mã ứng dụng. Ghi lại đường dẫn tệp và vị trí trước khi sửa.
+
+          ```
+          curl -i http://localhost:3000/books
+          tail -n 20 /tmp/lab-app.log
+          ```
+
+          ## Thử trên dữ liệu của bạn
+          So sánh tình trạng trước và sau khi gọi /books. Phân biệt tiến trình dừng sau request với dịch vụ chưa khởi động. Chạy lại bằng labctl restart app sau khi sửa nguyên nhân.
+      - type: article
+        title: "Đặt proxy trước dịch vụ"
+        minutes: 15
+        body: |
+          ## Đặt proxy trước dịch vụ
+          Nginx lắng nghe trên cổng 80, còn ứng dụng Node phục vụ ở 3000. Trước khi đổi cấu hình, xác minh API ở cổng nội bộ. Với proxy_pass không có phần URI, đường dẫn yêu cầu ban đầu được chuyển tiếp.
+
+          ```
+          location / {
+              proxy_pass http://127.0.0.1:3000;
+          }
+          ```
+
+          ## Thử trên dữ liệu của bạn
+          Trong máy lab proxy, chạy labctl reload nginx sau khi sửa. So sánh nội dung ở đường dẫn / qua hai cổng. Nếu trực tiếp thành công mà qua proxy lỗi, kiểm tra địa chỉ upstream và cấu hình đang có hiệu lực.
+      - type: lab
+        title: "Đọc log và sửa dịch vụ Node.js"
+        minutes: 40
+        template: env-node-broken-app
+      - type: quiz
+        title: "Kiểm tra kiến thức về khoanh vùng lỗi từ triệu chứng"
+        minutes: 6
+        questions:
+          - q: "Ứng dụng chỉ sập khi gọi /books. Nên kiểm tra gì trước?"
+            options: ["Log ứng dụng ngay sau request","Màu giao diện","Kích thước màn hình","Tên dự án"]
+            answer: 0
+            explain: "Log theo thời điểm tái hiện giúp xác định đoạn mã lỗi."
+          - q: "Trong lab, Nginx chuyển yêu cầu đến cổng nào của Node?"
+            options: ["80","443","3000","5432"]
+            answer: 2
+            explain: "API Node trong máy lab lắng nghe ở 3000."
+          - q: "Header phản hồi nào cho biết nội dung đã được nén gzip?"
+            options: ["Accept","Content-Encoding","Host","User-Agent"]
+            answer: 1
+            explain: "Content-Encoding mô tả cách mã hóa áp dụng cho nội dung trả về."
+  - title: "Đọc header và kiểm tra nén"
+    lessons:
+      - type: article
+        title: "Đọc header và kiểm tra nén"
+        minutes: 10
+        body: |
+          ## Đọc header và kiểm tra nén
+          Dùng curl với Accept-Encoding: gzip để yêu cầu nội dung nén. Kiểm tra Content-Encoding và kiểu nội dung của phản hồi. Nếu không có gzip, xem kích thước tối thiểu và danh sách MIME trong cấu hình.
+
+          ## Thử trên dữ liệu của bạn
+          Lập bảng cho hai request có và không có Accept-Encoding. Ghi status, Content-Type, Content-Encoding và header riêng của lab. So sánh nội dung sau giải nén để đảm bảo dữ liệu giữ nguyên.
+      - type: lab
+        title: "Đặt Nginx trước API và kiểm tra nén"
+        minutes: 45
+        template: env-nginx-proxy
+      - type: assignment
+        title: "Soạn sổ tay xử lý sự cố cho ca trực"
+        minutes: 60
+        summary: "Nộp bảng triệu chứng, giả thuyết, cách kiểm chứng và kết quả sau sửa cho từng máy lab. Đính kèm đoạn log đã lược thông tin riêng, trạng thái HTTP và phép thử qua proxy."
+        description: |
+          ## Sản phẩm cần bàn giao
+          Nộp bảng triệu chứng, giả thuyết, cách kiểm chứng và kết quả sau sửa cho từng máy lab. Đính kèm đoạn log đã lược thông tin riêng, trạng thái HTTP và phép thử qua proxy.
+
+          ## Hình thức nộp
+          Trình bày trong PDF gồm các bước tái hiện, phần mã hoặc cấu hình liên quan, kết quả thực tế và một trường hợp từng làm bạn gặp lỗi.
+
+          ## Thang điểm
+          - 5 điểm cho kết quả đáp ứng đề bài.
+          - 3 điểm cho kiểm tra trường hợp biên và bằng chứng chạy thử.
+          - 2 điểm cho giải thích lựa chọn và hướng dẫn tái hiện.

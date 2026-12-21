@@ -1,0 +1,97 @@
+key: react-state
+title: "React và TypeScript từ props đến kiểm thử giao diện"
+category: Lập trình Web
+instructor: minh-tuan
+price: 459000
+certificate: true
+requires_lab: true
+description: >-
+  Xây bộ chọn số lượng bằng React 19 và TypeScript. Bạn sẽ theo dõi từng lần cập nhật state, kiểm tra hành vi của nút đặt lại bằng Vitest và mở rộng component để xử lý giới hạn số lượng trong một giỏ hàng.
+outcomes:
+  - "Phân định dữ liệu đầu vào và trạng thái"
+  - "Cập nhật liên tiếp và đặt lại"
+  - "Viết test theo hành vi người dùng"
+  - "Bộ chọn số lượng có giới hạn"
+sections:
+  - title: "Phân định dữ liệu đầu vào và trạng thái"
+    lessons:
+      - type: article
+        title: "Phân định dữ liệu đầu vào và trạng thái"
+        minutes: 15
+        preview: true
+        body: |
+          ## Phân định dữ liệu đầu vào và trạng thái
+          Một bộ chọn số lượng nhận giá trị ban đầu và bước nhảy từ component cha. Giá trị sau mỗi lần bấm thuộc về phiên tương tác hiện tại. Props mô tả cấu hình, còn state lưu con số mà người dùng đang thấy. Tránh lưu thêm một bản sao của số tiền nếu có thể tính trực tiếp từ số lượng.
+
+          ```
+          type Props = { start: number; step?: number };
+          function Quantity({start, step = 1}: Props) {
+            const [qty, setQty] = useState(start);
+            return <button onClick={() => setQty(q => q + step)}>{qty}</button>;
+          }
+          ```
+
+          ## Thử trên dữ liệu của bạn
+          Nhập useState từ react rồi thử start bằng 5, step bằng 2. Bấm hai lần để nhận 9. Thử bỏ step và kiểm tra giá trị mặc định.
+      - type: article
+        title: "Cập nhật liên tiếp và đặt lại"
+        minutes: 15
+        body: |
+          ## Cập nhật liên tiếp và đặt lại
+          Mỗi lần render tạo một ảnh chụp giá trị state. Hai lời gọi setQty(qty + 1) trong cùng một hàm đều dùng giá trị đã chụp. Khi lần sau phụ thuộc lần trước, dùng hàm cập nhật. Với nút đặt lại, quy ước là trở về start hiện tại.
+
+          ```
+          function addTwo() {
+            setQty(q => q + 1);
+            setQty(q => q + 1);
+          }
+          ```
+
+          ## Thử trên dữ liệu của bạn
+          Thay hai hàm cập nhật bằng hai lời gọi với giá trị trực tiếp. Ghi lại kết quả khi khởi đầu bằng 3. Sau đó kiểm tra nút đặt lại với start khác 0.
+      - type: quiz
+        title: "Kiểm tra kiến thức về phân định dữ liệu đầu vào và trạng thái"
+        minutes: 6
+        questions:
+          - q: "Giá trị nào nên được tính lại từ số lượng và đơn giá cố định?"
+            options: ["Giá trị ban đầu","Tổng tiền","Bước nhảy","Tên sản phẩm"]
+            answer: 1
+            explain: "Tổng tiền là dữ liệu suy ra được từ đầu vào và state."
+          - q: "Bắt đầu từ 3, gọi hai lần setQty(q => q + 1) thì kết quả là gì?"
+            options: ["3","4","5","6"]
+            answer: 2
+            explain: "Hai hàm lần lượt nhận kết quả cập nhật trước đó."
+          - q: "Cách nào tìm nút Tăng gần với hành vi người dùng?"
+            options: ["Đọc tên biến state","Đếm số div","Tìm class CSS sinh tự động","Tìm theo role button và tên Tăng"]
+            answer: 3
+            explain: "Role và tên là thông tin có ý nghĩa khi sử dụng giao diện."
+  - title: "Viết test theo hành vi người dùng"
+    lessons:
+      - type: article
+        title: "Viết test theo hành vi người dùng"
+        minutes: 10
+        body: |
+          ## Viết test theo hành vi người dùng
+          Tìm nút theo role và tên hiển thị giúp test vẫn đúng khi bạn đổi cấu trúc thẻ bao ngoài. Chờ userEvent.click hoàn tất rồi đọc nội dung hiển thị. Kiểm tra đồng thời giá trị mặc định và giá trị truyền từ bên ngoài.
+
+          ## Thử trên dữ liệu của bạn
+          Viết ba bước cho tình huống bắt đầu ở 4, tăng theo bước 3, giảm hai lần rồi đặt lại. Các giá trị lần lượt phải là 7, 4, 1 và 4. Thử chạy từng test độc lập để phát hiện state bị chia sẻ.
+      - type: lab
+        title: "Bộ đếm React có kiểm thử Vitest"
+        minutes: 45
+        template: project-react-counter
+      - type: assignment
+        title: "Bộ chọn số lượng có giới hạn"
+        minutes: 60
+        summary: "Thiết kế QuantityPicker nhận min, max, start và step. Làm rõ cách xử lý khi bước nhảy vượt biên. Nộp component, ảnh thao tác bằng bàn phím và ít nhất ba test bao gồm đặt lại khi start khác 0."
+        description: |
+          ## Sản phẩm cần bàn giao
+          Thiết kế QuantityPicker nhận min, max, start và step. Làm rõ cách xử lý khi bước nhảy vượt biên. Nộp component, ảnh thao tác bằng bàn phím và ít nhất ba test bao gồm đặt lại khi start khác 0.
+
+          ## Hình thức nộp
+          Trình bày trong PDF gồm các bước tái hiện, phần mã hoặc cấu hình liên quan, kết quả thực tế và một trường hợp từng làm bạn gặp lỗi.
+
+          ## Thang điểm
+          - 5 điểm cho kết quả đáp ứng đề bài.
+          - 3 điểm cho kiểm tra trường hợp biên và bằng chứng chạy thử.
+          - 2 điểm cho giải thích lựa chọn và hướng dẫn tái hiện.
