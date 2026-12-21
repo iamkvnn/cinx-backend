@@ -1,0 +1,106 @@
+key: fullstack-library
+title: "Fullstack React và Spring Boot qua dự án thư viện"
+category: Phát triển Fullstack
+instructor: minh-tuan
+price: 799000
+certificate: true
+requires_lab: true
+description: >-
+  Xây trang tra cứu thư viện từ hai lab có kiểm thử độc lập. Bạn viết API Spring Boot trả về từng trang sách, xây giao diện React hiển thị tiêu đề và tác giả rồi ghép hai phần ở máy phát triển để kiểm tra lỗi mạng và chuyển trang nhanh.
+outcomes:
+  - "Thống nhất hợp đồng giữa hai ứng dụng"
+  - "Quản lý trang và phản hồi đến muộn"
+  - "Ghép hai dự án và kiểm thử xuyên suốt"
+  - "Bàn giao ứng dụng tra cứu thư viện"
+sections:
+  - title: "Thống nhất hợp đồng giữa hai ứng dụng"
+    lessons:
+      - type: article
+        title: "Thống nhất hợp đồng giữa hai ứng dụng"
+        minutes: 15
+        preview: true
+        body: |
+          ## Thống nhất hợp đồng giữa hai ứng dụng
+          Trang danh mục gọi GET /api/books?page=0&size=2. Máy chủ trả mảng đối tượng có id và title. Nút Trang sau tăng page lên một. Nếu không có tổng số dòng, một trang đủ kích thước vẫn có thể là trang cuối. Hãy mô tả rõ cách xử lý trang kế tiếp rỗng.
+
+          ```
+          type Book = {id: number; title: string; author: string};
+          async function load(page: number, signal: AbortSignal): Promise<Book[]> {
+            const r = await fetch("/api/books?page=" + page + "&size=2", {signal});
+            if (!r.ok) throw new Error("Không tải được danh mục");
+            return r.json();
+          }
+          ```
+
+          ## Thử trên dữ liệu của bạn
+          Lưu ví dụ mảng có hai sách và mảng rỗng làm dữ liệu kiểm thử. Phân biệt mảng rỗng hợp lệ với lỗi HTTP. Kiểm tra tên trường khớp với record Book trong dự án Java.
+      - type: article
+        title: "Quản lý trang và phản hồi đến muộn"
+        minutes: 15
+        body: |
+          ## Quản lý trang và phản hồi đến muộn
+          Khi người đọc đổi trang nhanh, yêu cầu cũ có thể kết thúc sau yêu cầu mới. Tạo một AbortController cho mỗi lần chạy effect và hủy khi page thay đổi. Dùng id sách làm key để React phân biệt bản ghi giữa hai trang.
+
+          ```
+          useEffect(() => {
+            const controller = new AbortController();
+            setError(null);
+            load(page, controller.signal).then(setBooks).catch(e => {
+              if (!controller.signal.aborted) setError(e.message);
+            });
+            return () => controller.abort();
+          }, [page]);
+          ```
+
+          ## Thử trên dữ liệu của bạn
+          Mô phỏng trang đầu chậm hơn trang thứ hai. Sau khi chuyển trang, giao diện chỉ nên giữ kết quả trang mới. Kiểm tra thêm trạng thái đang tải và nút thử lại.
+      - type: lab
+        title: "Phân trang API sách bằng Spring Boot và JUnit"
+        minutes: 60
+        template: project-spring-books
+      - type: quiz
+        title: "Kiểm tra kiến thức về thống nhất hợp đồng giữa hai ứng dụng"
+        minutes: 6
+        questions:
+          - q: "API trả mảng rỗng với HTTP 200. Giao diện nên làm gì?"
+            options: ["Báo lỗi mạng","Hiện trạng thái trống","Tự gọi lại vô hạn","Xóa tài khoản"]
+            answer: 1
+            explain: "Máy chủ xử lý thành công và trang này không có bản ghi."
+          - q: "Nên dùng gì làm key cho từng sách?"
+            options: ["Chỉ số dòng","Số trang","ID sách ổn định","Giá trị ngẫu nhiên"]
+            answer: 2
+            explain: "ID giữ danh tính sách khi thứ tự đổi."
+          - q: "Khi page đổi, cleanup của effect nên làm gì với yêu cầu cũ?"
+            options: ["Hủy yêu cầu cũ","Tăng size","Xóa toàn bộ danh mục","Tạo hai yêu cầu mới"]
+            answer: 0
+            explain: "Hủy yêu cầu cũ giúp tránh ghi đè bằng kết quả đến muộn."
+  - title: "Ghép hai dự án và kiểm thử xuyên suốt"
+    lessons:
+      - type: article
+        title: "Ghép hai dự án và kiểm thử xuyên suốt"
+        minutes: 10
+        body: |
+          ## Ghép hai dự án và kiểm thử xuyên suốt
+          Hai phòng lab chạy tách biệt. Sau khi kiểm thử API và giao diện độc lập, ghép mã ở môi trường phát triển của bạn. Cấu hình Vite chuyển tiếp /api tới ứng dụng Spring cục bộ. Giữ nguyên đường dẫn để controller nhận đúng /api/books.
+
+          ## Thử trên dữ liệu của bạn
+          Mở tab Network, đối chiếu page và size với thứ tự sách trên giao diện. Thử trang lẻ cuối, trang trống và trường hợp máy chủ dừng. Ghi lại mã phản hồi cùng thông báo mà người dùng nhận được.
+      - type: lab
+        title: "Danh mục sách React và trạng thái trang trống"
+        minutes: 50
+        template: react-library
+      - type: assignment
+        title: "Bàn giao ứng dụng tra cứu thư viện"
+        minutes: 60
+        summary: "Ghép API Spring và giao diện React vào hai thư mục riêng. Nộp sơ đồ luồng request, ảnh ba trạng thái tải, rỗng và lỗi, cùng bằng chứng không hiển thị nhầm dữ liệu khi đổi trang nhanh."
+        description: |
+          ## Sản phẩm cần bàn giao
+          Ghép API Spring và giao diện React vào hai thư mục riêng. Nộp sơ đồ luồng request, ảnh ba trạng thái tải, rỗng và lỗi, cùng bằng chứng không hiển thị nhầm dữ liệu khi đổi trang nhanh.
+
+          ## Hình thức nộp
+          Trình bày trong PDF gồm các bước tái hiện, phần mã hoặc cấu hình liên quan, kết quả thực tế và một trường hợp từng làm bạn gặp lỗi.
+
+          ## Thang điểm
+          - 5 điểm cho kết quả đáp ứng đề bài.
+          - 3 điểm cho kiểm tra trường hợp biên và bằng chứng chạy thử.
+          - 2 điểm cho giải thích lựa chọn và hướng dẫn tái hiện.

@@ -1,0 +1,97 @@
+key: spring-books
+title: "Spring Boot 3 xây API danh mục sách với JUnit"
+category: Lập trình Backend
+instructor: minh-tuan
+price: 529000
+certificate: true
+requires_lab: true
+description: >-
+  Triển khai GET /api/books bằng Spring Boot 3 và Java 21 cho một danh mục sách tiếng Việt. Bạn sẽ kiểm tra trang mặc định, trang lẻ cuối và trang rỗng bằng MockMvc, sau đó bàn giao hợp đồng API cho nhóm frontend.
+outcomes:
+  - "Định nghĩa hợp đồng trả về"
+  - "Chặn biên của lát cắt"
+  - "Kiểm tra HTTP với MockMvc"
+  - "Đặc tả API cho nhóm giao diện"
+sections:
+  - title: "Định nghĩa hợp đồng trả về"
+    lessons:
+      - type: article
+        title: "Định nghĩa hợp đồng trả về"
+        minutes: 15
+        preview: true
+        body: |
+          ## Định nghĩa hợp đồng trả về
+          Thống nhất với frontend rằng page bắt đầu từ 0, size là số phần tử tối đa và trang vượt cuối trả mảng rỗng. Khai báo rõ tên tham số để không lệ thuộc tên biến sau biên dịch. API trong lab trả danh sách trực tiếp, nên phía gọi đọc mảng thay vì truy cập trường content.
+
+          ```
+          @GetMapping("/api/books")
+          List<Book> list(@RequestParam(defaultValue="0") int page,
+                          @RequestParam(defaultValue="2") int size) {
+              return service.page(page, size);
+          }
+          ```
+
+          ## Thử trên dữ liệu của bạn
+          Với năm sách có mã từ 1 đến 5, dự đoán kết quả cho page bằng 0, 2 và 3 khi size bằng 2. Thống nhất cách trả lỗi nếu size không dương trước khi triển khai.
+      - type: article
+        title: "Chặn biên của lát cắt"
+        minutes: 15
+        body: |
+          ## Chặn biên của lát cắt
+          subList nhận vị trí đầu và cận cuối không bao gồm. Ép kiểu trước phép nhân để tránh tràn int với page lớn. Đoạn mã sau giả định page không âm và size dương. Trường hợp đầu đoạn đã vượt số phần tử thì trả danh sách rỗng.
+
+          ```
+          long offset = (long) page * size;
+          if (offset >= books.size()) return List.of();
+          int end = (int) Math.min(offset + size, books.size());
+          return List.copyOf(books.subList((int) offset, end));
+          ```
+
+          ## Thử trên dữ liệu của bạn
+          Tính tay với 5 sách, page 2 và size 2. Cận đầu là 4, cuối là 5. Dùng bài kiểm tra chỉ có một sách để phát hiện sai lệch một vị trí.
+      - type: quiz
+        title: "Kiểm tra kiến thức về định nghĩa hợp đồng trả về"
+        minutes: 6
+        questions:
+          - q: "page 2, size 3, đánh số từ 0. Bỏ qua bao nhiêu bản ghi?"
+            options: ["2","3","5","6"]
+            answer: 3
+            explain: "Offset là tích của chỉ số trang và kích thước trang."
+          - q: "Danh sách có 5 phần tử. subList(4,5) lấy bao nhiêu phần tử?"
+            options: ["0","1","2","5"]
+            answer: 1
+            explain: "Cận cuối bị loại, chỉ vị trí 4 được lấy."
+          - q: "Khi nhiều sách trùng tên, điều gì giúp thứ tự ổn định?"
+            options: ["Bỏ ORDER BY","Đổi size mỗi lần","Sắp thêm theo ID duy nhất","Chỉ so độ dài tên"]
+            answer: 2
+            explain: "ID phân biệt các bản ghi có cùng tên."
+  - title: "Kiểm tra HTTP với MockMvc"
+    lessons:
+      - type: article
+        title: "Kiểm tra HTTP với MockMvc"
+        minutes: 10
+        body: |
+          ## Kiểm tra HTTP với MockMvc
+          Một test kiểm tra phân trang cần xác nhận cả mã phản hồi, cấu trúc JSON và thứ tự phần tử. Dữ liệu trả đúng số lượng nhưng lặp cuốn cuối trang trước vẫn là lỗi. Với cơ sở dữ liệu thật, luôn bổ sung khóa phụ duy nhất khi sắp xếp theo tên.
+
+          ## Thử trên dữ liệu của bạn
+          Gọi hai trang liền nhau và gom danh sách ID. So với thứ tự ban đầu, kiểm tra không trùng và không mất sách. Thêm test mặc định không truyền tham số và trang ngay sau trang cuối.
+      - type: lab
+        title: "Phân trang API sách bằng Spring Boot và JUnit"
+        minutes: 60
+        template: project-spring-books
+      - type: assignment
+        title: "Đặc tả API cho nhóm giao diện"
+        minutes: 60
+        summary: "Nộp mã controller cùng bảng request và response cho trang đầu, trang lẻ cuối, trang rỗng và tham số không hợp lệ. Viết một test MockMvc kiểm tra thứ tự ID qua hai trang."
+        description: |
+          ## Sản phẩm cần bàn giao
+          Nộp mã controller cùng bảng request và response cho trang đầu, trang lẻ cuối, trang rỗng và tham số không hợp lệ. Viết một test MockMvc kiểm tra thứ tự ID qua hai trang.
+
+          ## Hình thức nộp
+          Trình bày trong PDF gồm các bước tái hiện, phần mã hoặc cấu hình liên quan, kết quả thực tế và một trường hợp từng làm bạn gặp lỗi.
+
+          ## Thang điểm
+          - 5 điểm cho kết quả đáp ứng đề bài.
+          - 3 điểm cho kiểm tra trường hợp biên và bằng chứng chạy thử.
+          - 2 điểm cho giải thích lựa chọn và hướng dẫn tái hiện.

@@ -9,6 +9,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OrderColumn;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -19,6 +21,7 @@ import org.hibernate.annotations.BatchSize;
 
 import java.util.ArrayList;
 import java.util.List;
+import com.cinx.learning.featured.domain.FeaturedPathLesson;
 
 /** An admin-curated learning path shown publicly ("Lộ trình nổi bật"): an ordered list of published courses. */
 @Entity(name = "FeaturedLearningPath")
@@ -53,6 +56,11 @@ public class FeaturedLearningPathJpaEntity extends AuditableEntity {
     @OrderColumn(name = "sort_order")
     @Column(name = "course_id", nullable = false)
     private List<String> courseIds = new ArrayList<>();
+
+    @Builder.Default
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "items", columnDefinition = "json")
+    private List<FeaturedPathLesson> items = new ArrayList<>();
 
     @Column(length = 500)
     private String description;

@@ -1,0 +1,117 @@
+key: python-sales
+title: Python thực hành qua sổ bán hàng của một quán nhỏ
+category: Dữ liệu và AI
+instructor: minh-tuan
+price: 289000
+discounted: 219000
+certificate: true
+description: >-
+  Từ một dòng số liệu cuối ca đến chương trình tổng hợp doanh thu, bạn sẽ tách chuỗi, kiểm tra đầu vào,
+  viết hàm và thử các ca biên. Khóa có video nhập môn, bài đọc kèm mã chạy được, phòng lab tự chấm
+  và bài nộp phân tích số liệu trong ba ca bán hàng.
+outcomes:
+  - Chuyển dữ liệu cuối ca thành danh sách số nguyên
+  - Xử lý ca trống và đơn tặng bằng hàm Python
+  - Tính doanh thu, đơn cao nhất và trung bình ngày
+  - Viết kiểm thử phát hiện lỗi mẫu số và số âm
+sections:
+  - title: Từ hóa đơn giấy đến dữ liệu số
+    lessons:
+      - type: video
+        title: Cài Python và chạy chương trình đầu tiên
+        video: python-cai-dat
+        minutes: 2
+        preview: true
+      - type: video
+        title: Biến, kiểu dữ liệu và rẽ nhánh
+        video: python-bien-kieu
+        minutes: 7
+      - type: article
+        title: Chuẩn hóa dữ liệu cuối ca
+        minutes: 10
+        body: |
+          ## Quy ước trước khi tính
+          Quán ghi giá trị từng hóa đơn theo nghìn đồng, cách nhau bằng khoảng trắng. Một hóa đơn 35 nghĩa là 35.000 đồng. Số 0 là đơn tặng. Một dòng trống nghĩa là ca chưa ghi nhận giao dịch.
+          Khi nhập bằng input(), Python trả về chuỗi. Nếu ghép '35' và '20', kết quả là '3520'. Chỉ chuyển sang số nguyên sau khi đã tách từng khoản.
+          ```
+          line = "  35  20 0  45 "
+          tokens = line.split()
+          bills = [int(t) for t in tokens]
+          print(bills, sum(bills))
+          ```
+          ## Tự kiểm tra
+          Kết quả gồm bốn hóa đơn và tổng 100. Thay split() bằng split(' ') rồi quan sát lỗi khi có hai dấu cách liền nhau. split() không truyền đối số tự bỏ qua các khoảng trắng dư.
+          Thử nhập 35k. int() sẽ báo ValueError. Hãy báo lại dòng sai để người nhập sửa, vì tự thay nó bằng 0 sẽ làm sai báo cáo.
+      - type: quiz
+        title: Đọc đúng một dòng hóa đơn
+        minutes: 5
+        questions:
+          - q: "Với dữ liệu ' 12  8 0 ', len(line.split()) bằng bao nhiêu?"
+            options: ["2", "3", "4", "5"]
+            answer: 1
+            explain: Khoảng trắng dư bị bỏ qua, còn ba chuỗi 12, 8 và 0.
+          - q: "Biểu thức nào trả về số nguyên 55 từ hai chuỗi '35' và '20'?"
+            options: ["'35' + '20'", "int('35' + '20')", "int('35') + int('20')", "str(35 + 20)"]
+            answer: 2
+            explain: Đổi từng chuỗi thành số trước khi cộng để phép cộng có nghĩa số học.
+          - q: "Nếu số 0 là đơn tặng, ta nên làm gì khi đếm lượt giao dịch?"
+            options: ["Giữ đơn 0", "Loại mọi đơn 0", "Thay 0 bằng 1", "Bỏ cả ca"]
+            answer: 0
+            explain: Đơn tặng vẫn là một lượt giao dịch dù không tạo doanh thu.
+  - title: Tổng hợp và kiểm thử
+    lessons:
+      - type: article
+        title: Viết hàm cho cả ca có đơn và ca trống
+        minutes: 15
+        body: |
+          ## Định nghĩa đầu ra
+          Trả về bộ ba gồm số đơn, tổng và hóa đơn lớn nhất. Nếu chưa có đơn thì giá trị lớn nhất chưa xác định. Dùng None để phân biệt với ca có một đơn tặng.
+          ```
+          def summarize(bills):
+              if any(value < 0 for value in bills):
+                  raise ValueError("negative bill")
+              return len(bills), sum(bills), max(bills, default=None)
+
+          assert summarize([]) == (0, 0, None)
+          assert summarize([0]) == (1, 0, 0)
+          assert summarize([35, 20, 0, 45]) == (4, 100, 45)
+          ```
+          ## Khi nào cần đổi quy ước?
+          Quán hạch toán hoàn tiền riêng nên hàm từ chối số âm. Phòng lab tiếp theo lại nhận mọi số nguyên theo đề. Không mang ràng buộc của quán sang bài toán tổng quát.
+          Thử thêm hai đơn cùng đạt mức lớn nhất. max chỉ trả về giá trị. Nếu chủ quán muốn biết cả số lần, hãy đếm số phần tử bằng mức lớn nhất sau khi xử lý ca trống.
+      - type: lab
+        title: Đọc dãy số và tính tổng cùng giá trị lớn nhất
+        minutes: 20
+        template: code-python-sum-max
+      - type: article
+        title: Đối soát ba ca và tính giá trị trung bình
+        minutes: 12
+        body: |
+          ## Chọn mẫu số
+          Ca sáng có hai đơn 10 và 30, ca chiều có một đơn 80. Trung bình của hai mức trung bình ca là 50, còn trung bình trên mỗi hóa đơn là 40. Câu hỏi của chủ quán là mỗi đơn mang về bao nhiêu tiền, nên lấy tổng tiền chia tổng số đơn.
+          ```
+          shifts = [[10, 30], [80], []]
+          count = sum(len(s) for s in shifts)
+          revenue = sum(sum(s) for s in shifts)
+          mean = revenue / count if count else None
+          print(count, revenue, mean)
+          ```
+          ## Kiểm thử độc lập
+          So sánh tổng các ca với tổng của danh sách gộp. Đảo thứ tự ca rồi chạy lại, kết quả toàn ngày phải giữ nguyên. Cuối cùng thử ba ca rỗng để kiểm tra phép chia cho 0.
+          Nếu cần hiển thị đồng, nhân kết quả tính theo nghìn với 1000 rồi mới làm tròn ở bước trình bày.
+      - type: assignment
+        title: Báo cáo cuối ngày và các trường hợp ngoại lệ
+        minutes: 30
+        summary: Tổng hợp ba ca bán hàng bằng Python, đối chiếu kết quả và nộp mã cùng các ca kiểm thử trong một tệp PDF.
+        description: |
+          ## Dữ liệu đầu vào
+          Mỗi dòng là một ca theo thứ tự sáng, chiều, tối. Đơn vị là nghìn đồng. Ca chiều trống. Số 0 là đơn tặng, được tính vào số lượt.
+          - Sáng: 35 20 0 45
+          - Chiều: không có đơn
+          - Tối: 50 30
+          ## Yêu cầu
+          Viết hàm xử lý một ca, sau đó tính tổng số đơn, doanh thu, đơn cao nhất và trung bình mỗi đơn của cả ngày. Giải thích cách xử lý ca trống và số âm. Nộp một PDF có mã nguồn, kết quả và ít nhất hai kiểm thử ngoài dữ liệu đề bài.
+          ## Tiêu chí
+          - 4 điểm cho cách đọc và tổng hợp đúng dữ liệu.
+          - 3 điểm cho kết quả và giải thích mẫu số.
+          - 3 điểm cho kiểm thử và xử lý ngoại lệ.

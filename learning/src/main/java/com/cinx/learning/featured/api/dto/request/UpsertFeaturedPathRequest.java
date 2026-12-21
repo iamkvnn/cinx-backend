@@ -7,6 +7,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import jakarta.validation.Valid;
 
 import java.util.List;
 
@@ -40,6 +41,9 @@ public record UpsertFeaturedPathRequest(
 
         @Size(max = 5, message = "A featured path has at most 5 outcomes")
         @Schema(description = "\"After this path you can …\" lines, in display order")
-        List<@NotBlank @Size(max = 120) String> outcomes
+        List<@NotBlank @Size(max = 120) String> outcomes,
+
+        @Schema(description = "Curated published lessons, in learner path order")
+        List<@Valid FeaturedPathLessonRequest> items
 ) {
 }

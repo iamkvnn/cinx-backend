@@ -1,0 +1,13 @@
+# topic, prompt, four options, key, explanation
+- [Git, "Lệnh nào xem phần thay đổi đang chờ commit?", ["git status -s", "git diff --staged", "git branch", "git log"], B, "So với commit gần nhất, --staged cho thấy phần đã được đưa vào vùng chờ."]
+- [Biểu đồ, "Từ 80 lên 100 đơn là tăng bao nhiêu phần trăm so với ban đầu?", ["20%", "80%", "25%", "125%"], C, "Mức tăng là 20 đơn. Chia cho 80 đơn ban đầu được 0,25."]
+- [Tiếng Anh, "Bạn nghe “a quarter to six in the evening”. Đó là mấy giờ?", ["17:45", "18:15", "17:15", "18:45"], A, "A quarter to là còn 15 phút nữa đến giờ được nhắc tới."]
+- [Nghiên cứu, "Câu nào hỏi về hành vi đã xảy ra mà không gợi sẵn câu trả lời?", ["Bạn thích bộ lọc chứ?", "Bạn sẽ dùng mỗi ngày chứ?", "Nút này khó tìm quá nhỉ?", "Lần trước bạn tìm phòng thế nào?"], D, "Câu hỏi mở gắn với một lần cụ thể giúp người tham gia kể lại các bước."]
+- [UX, "Nút chỉ đưa khách sang màn kiểm tra thông tin trước khi đặt. Nhãn nào chính xác nhất?", ["Đã đặt", "Xem lại lịch", "Hủy lịch", "Thanh toán ngay"], B, "Nhãn thể hiện đúng bước tiếp theo và tránh tạo cảm giác đã đặt xong."]
+- [Python, "Kết quả của len(set([3, 3, 1, 2])) là gì?", ["1", "2", "3", "4"], C, "Tập hợp chỉ giữ ba giá trị phân biệt là 1, 2 và 3."]
+- [SQL, "Biểu thức nào đếm mọi dòng kể cả khi email là NULL?", ["COUNT(*)", "COUNT(email)", "SUM(email)", "MAX(email)"], A, "COUNT(*) đếm dòng. COUNT(email) chỉ đếm dòng có email khác NULL."]
+- [Excel, "Tham chiếu nào giữ nguyên cả cột và hàng khi sao chép công thức?", ["A1", "$A1", "A$1", "$A$1"], D, "Dấu $ đứng trước cả tên cột và số hàng để cố định hai thành phần."]
+- [CSS, "Với flex-direction là row, thuộc tính nào căn các phần tử theo trục chính?", ["align-items", "justify-content", "text-align", "line-height"], B, "justify-content phân bố khoảng trống dọc theo trục chính của flex container."]
+- [JavaScript, "Phương thức nào tạo mảng mới chỉ gồm các phần tử thỏa điều kiện?", ["some", "find", "filter", "every"], C, "filter giữ lại các phần tử vượt qua phép thử. find chỉ trả về phần tử đầu tiên phù hợp."]
+- [HTML, "Thuộc tính nào của label liên kết với id của ô nhập trong HTML?", ["for", "name", "href", "value"], A, "Giá trị for trùng với id của ô nhập giúp nhãn và ô nhập được liên kết."]
+- [Giao tiếp, "Tiêu đề nào cho thấy rõ việc cần làm và thời hạn?", ["Tin mới", "Bảng số liệu", "Gấp", "Duyệt dự toán trước 15 giờ thứ Sáu"], D, "Động từ, đối tượng và hạn phản hồi giúp người nhận sắp xếp công việc."]

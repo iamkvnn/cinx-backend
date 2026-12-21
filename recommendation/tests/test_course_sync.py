@@ -14,6 +14,14 @@ def _service():
 
 
 class CourseSyncInstructorTest(unittest.TestCase):
+    def test_nullable_subscription_flag_is_treated_as_purchase_only(self):
+        service = _service()
+        payload = CoursePayload(id="c1", title="T", status="PUBLISHED", isInSubscription=None)
+        service.handle_course_upsert(payload)
+        saved = service.course_repo.upsert.call_args.args[0]
+        self.assertFalse(saved["is_in_subscription"])
+        self.assertEqual(saved["access_model"], "PURCHASE_ONLY")
+
     def test_an_event_with_an_instructor_stores_it(self):
         service = _service()
         service.handle_course_upsert(CoursePayload(id="c1", title="T", status="PUBLISHED",

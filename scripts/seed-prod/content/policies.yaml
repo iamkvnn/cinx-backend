@@ -1,0 +1,263 @@
+# The five public policies (/policies). Demo content for the thesis release, written from what the product does today:
+# a course purchase is lifetime, plans renew until cancelled, single-course refunds are out of scope (vision-scope),
+# a refund after losing instructor status is a manual review. The operator reviews the wording before relying on it.
+# slug / title / summary / policyType follow cinx-web/src/dev/fixtures/policies.ts; `terms` is that fixture's text plus the two-plan paragraph.
+policies:
+  - key: terms
+    policyType: TERMS
+    slug: dieu-khoan
+    title: Điều khoản sử dụng
+    summary: Quy tắc chung khi bạn học, dạy và mua khoá học trên cinx.
+    displayOrder: 1
+    sections:
+      - heading: Giới thiệu
+        anchor: gioi-thieu
+        body: |
+          Điều khoản này áp dụng khi bạn dùng cinx trên web và ứng dụng. Khi tạo tài khoản hoặc mua khoá học, bạn đồng ý với các điều dưới đây.
+
+          - Áp dụng cho học viên, giảng viên và khách chưa đăng nhập.
+          - Một số tính năng có điều khoản riêng, ví dụ gói đăng ký và chương trình đối tác giảng viên.
+      - heading: Tài khoản của bạn
+        anchor: tai-khoan
+        body: |
+          Bạn chịu trách nhiệm về **mọi hoạt động** trên tài khoản của mình. Hãy giữ mật khẩu an toàn và báo ngay cho chúng tôi khi thấy đăng nhập lạ.
+
+          Mỗi người chỉ dùng một tài khoản. Tài khoản không được chia sẻ, bán hoặc chuyển nhượng.
+      - heading: Mua khoá học và quyền truy cập
+        anchor: mua-khoa-hoc
+        body: |
+          Khi mua một khoá học, bạn có quyền học khoá đó **trọn đời** trên tài khoản đã mua, trừ khi khoá bị gỡ vì vi phạm bản quyền.
+
+          - Giá hiển thị đã gồm thuế theo quy định.
+          - Mã giảm giá áp dụng theo điều kiện ghi trên mã, mỗi đơn một mã.
+      - heading: Gói đăng ký
+        anchor: goi-dang-ky
+        body: |
+          Gói đăng ký tự gia hạn theo kỳ tháng hoặc năm cho đến khi bạn huỷ. Huỷ gói có hiệu lực khi kỳ đã trả kết thúc; bạn vẫn dùng đầy đủ đến ngày đó.
+
+          Nâng cấp có hiệu lực ngay sau khi thanh toán thành công. Hạ gói và đổi chu kỳ có hiệu lực từ kỳ tiếp theo.
+
+          Một tài khoản có thể giữ đồng thời một gói học viên và một gói giảng viên. Hai gói mua, đổi và huỷ riêng; quyền lợi được gộp lại, riêng credit CozX được cộng dồn.
+      - heading: Nội dung của giảng viên
+        anchor: noi-dung-giang-vien
+        body: |
+          Giảng viên giữ bản quyền nội dung mình đăng và cấp cho cinx quyền phân phối nội dung đó tới học viên. Nội dung phải được duyệt trước khi công khai.
+      - heading: Trợ lý AI CozX
+        anchor: tro-ly-ai
+        body: |
+          Câu trả lời của CozX có thể chưa chính xác. Hãy kiểm tra lại trước khi dùng cho công việc quan trọng.
+
+          - Mỗi gói có hạn mức credit CozX riêng, làm mới đầu mỗi tháng.
+          - Câu hỏi học viên đặt trong khoá, và bài tập nộp khi giảng viên bật gợi ý chấm, được gửi tới CozX để soạn nháp cho giảng viên, không kèm tên học viên. Giảng viên luôn là người trả lời và chấm điểm.
+          - Không dùng CozX để tạo nội dung vi phạm pháp luật hoặc chuẩn mực cộng đồng.
+      - heading: Hành vi bị cấm
+        anchor: hanh-vi-bi-cam
+        body: |
+          Bạn không được sao chép, tải lại hoặc phát tán khoá học ra ngoài cinx, can thiệp vào hệ thống, hay dùng công cụ tự động để thu thập dữ liệu.
+      - heading: Tạm khoá và chấm dứt
+        anchor: tam-khoa
+        body: |
+          Chúng tôi có thể tạm khoá tài khoản vi phạm điều khoản sau khi thông báo cho bạn, trừ trường hợp cần ngăn thiệt hại ngay lập tức.
+      - heading: Thay đổi điều khoản
+        anchor: thay-doi
+        body: |
+          Khi điều khoản thay đổi, chúng tôi đăng phiên bản mới ở trang này kèm ngày có hiệu lực và gửi email cho bạn ít nhất **15 ngày** trước ngày đó.
+      - heading: Liên hệ
+        anchor: lien-he
+        body: |
+          Mọi câu hỏi về điều khoản, gửi về hỗ trợ của cinx. Chúng tôi trả lời trong vòng hai ngày làm việc.
+
+  - key: privacy
+    policyType: PRIVACY
+    slug: quyen-rieng-tu
+    title: Chính sách quyền riêng tư
+    summary: Dữ liệu nào được thu thập, dùng để làm gì, ai xử lý cùng chúng tôi và bạn có những quyền gì.
+    displayOrder: 2
+    sections:
+      - heading: Chúng tôi thu thập gì
+        anchor: thu-thap
+        body: |
+          Chúng tôi chỉ thu thập dữ liệu cần để cinx hoạt động.
+
+          - **Tài khoản:** email, tên hiển thị, ảnh đại diện và vai trò (học viên, giảng viên).
+          - **Hoạt động học tập:** tiến độ bài học, điểm quiz, bài nộp, ghi chú, mục tiêu học và thời gian học.
+          - **Đơn hàng và gói đăng ký:** khoá đã mua, gói đang dùng, mã giảm giá. Số thẻ do cổng thanh toán giữ, cinx không lưu số thẻ.
+          - **Thiết bị và thông báo:** mã thiết bị để gửi thông báo đẩy, nếu bạn cho phép.
+          - **Trò chuyện với CozX:** nội dung bạn hỏi và câu trả lời, trong phạm vi hạn mức credit của bạn.
+      - heading: Dùng dữ liệu để làm gì
+        anchor: muc-dich
+        body: |
+          Dữ liệu được dùng để cung cấp khoá học và ghi nhận tiến độ, gửi nhắc học và thông báo bạn đã chọn, gợi ý khoá học phù hợp, xử lý thanh toán, hỗ trợ khi bạn cần và phát hiện lạm dụng.
+
+          Chúng tôi không bán dữ liệu cá nhân của bạn.
+      - heading: Ai xử lý dữ liệu cùng chúng tôi
+        anchor: ben-xu-ly
+        body: |
+          Một số việc do đối tác làm thay chúng tôi, và họ chỉ nhận phần dữ liệu cần cho việc đó.
+
+          - **Cổng thanh toán** (Stripe, VNPay, MoMo): xử lý thẻ và giao dịch.
+          - **Lưu trữ và máy chủ:** lưu video, tệp bài học, bài nộp và cơ sở dữ liệu.
+          - **Nhà cung cấp mô hình AI:** soạn câu trả lời của CozX, phụ đề và bản nháp bài giảng.
+          - **Giảng viên của khoá bạn học:** xem tiến độ, câu hỏi và bài nộp của bạn trong khoá đó.
+      - heading: Dữ liệu khi dùng CozX
+        anchor: du-lieu-cozx
+        body: |
+          Khi bạn hỏi CozX, câu hỏi và phần nội dung khoá học liên quan được gửi tới nhà cung cấp mô hình AI để tạo câu trả lời. Chúng tôi chỉ gửi phần cần thiết cho câu hỏi đó.
+
+          Bài nộp được gợi ý chấm không kèm tên học viên. Giảng viên là người quyết định điểm và nhận xét cuối cùng.
+      - heading: Lưu giữ dữ liệu
+        anchor: luu-giu
+        body: |
+          Chúng tôi giữ dữ liệu tài khoản và học tập khi tài khoản còn hoạt động. Chứng từ đơn hàng được giữ theo thời hạn mà quy định kế toán yêu cầu, kể cả khi bạn đã xoá tài khoản.
+      - heading: Quyền của bạn
+        anchor: quyen-cua-ban
+        body: |
+          Bạn có thể xem và sửa thông tin cá nhân ngay trong phần hồ sơ, tắt từng loại thông báo trong phần cài đặt, và yêu cầu chúng tôi xuất hoặc xoá dữ liệu của bạn bằng cách liên hệ hỗ trợ.
+      - heading: Bảo mật
+        anchor: bao-mat
+        body: |
+          Kết nối tới cinx được mã hoá. Mật khẩu được băm, không lưu dạng gốc. Nhân sự có quyền quản trị phải xác thực hai bước. Nếu có sự cố ảnh hưởng đến dữ liệu của bạn, chúng tôi sẽ thông báo cho bạn.
+      - heading: Thay đổi và liên hệ
+        anchor: lien-he
+        body: |
+          Khi chính sách này thay đổi, chúng tôi đăng phiên bản mới ở trang này kèm ngày có hiệu lực. Mọi câu hỏi về dữ liệu cá nhân, gửi về hỗ trợ của cinx; chúng tôi trả lời trong vòng hai ngày làm việc.
+
+  - key: refund
+    policyType: REFUND
+    slug: hoan-tien
+    title: Chính sách hoàn tiền
+    summary: Khi nào khoá học và gói đăng ký được xem xét hoàn tiền, và cách yêu cầu.
+    displayOrder: 3
+    sections:
+      - heading: Khoá học mua lẻ
+        anchor: khoa-le
+        body: |
+          Khoá học mua lẻ cho quyền học trọn đời, nên cinx hiện **chưa hỗ trợ tự hoàn tiền** sau khi đơn đã thanh toán. Hãy xem phần giới thiệu, bài học thử và đề cương trước khi mua.
+
+          Những trường hợp đặc biệt ở phần "Khi nào chúng tôi xem xét" vẫn được xem xét từng trường hợp.
+      - heading: Gói đăng ký
+        anchor: goi-dang-ky
+        body: |
+          Huỷ gói có hiệu lực khi kỳ đã trả kết thúc: bạn dùng đầy đủ đến hết kỳ và **không bị tính kỳ sau**. Vì bạn vẫn dùng gói đến ngày đó, kỳ đã trả không được hoàn.
+
+          Hạ gói và đổi chu kỳ có hiệu lực từ kỳ tiếp theo. Khi nâng gói, số tiền cần trả được hiển thị ở bước xác nhận trước khi bạn đồng ý.
+      - heading: Khi nào chúng tôi xem xét hoàn tiền
+        anchor: xem-xet
+        body: |
+          Chúng tôi xem xét hoàn tiền thủ công khi:
+
+          - bạn bị tính tiền hai lần cho cùng một đơn hoặc cùng một kỳ;
+          - bạn bị tính tiền sau ngày huỷ gói đã có hiệu lực;
+          - lỗi kỹ thuật của cinx khiến bạn không vào học được sau khi đã thanh toán;
+          - bạn là giảng viên và mất tư cách giảng viên khi đang trả gói giảng viên.
+      - heading: Cách yêu cầu
+        anchor: cach-yeu-cau
+        body: |
+          Liên hệ hỗ trợ của cinx càng sớm càng tốt và gửi kèm mã đơn hoặc ảnh chụp hoá đơn, email tài khoản và mô tả ngắn điều đã xảy ra.
+      - heading: Thời gian xử lý
+        anchor: thoi-gian
+        body: |
+          Chúng tôi trả lời trong vòng hai ngày làm việc. Khoản hoàn được duyệt sẽ trả về đúng phương thức bạn đã dùng để thanh toán; thời gian tiền về tài khoản tuỳ ngân hàng hoặc ví của bạn.
+      - heading: Thay đổi chính sách
+        anchor: thay-doi
+        body: |
+          Chính sách này có thể thay đổi. Phiên bản mới được đăng ở trang này kèm ngày có hiệu lực, và không áp dụng cho các đơn đã thanh toán trước ngày đó.
+
+  - key: cookie
+    policyType: COOKIE
+    slug: cookie
+    title: Chính sách cookie và công nghệ theo dõi tương tự
+    summary: Cookie nào cần để trang hoạt động, dữ liệu nào lưu trong trình duyệt và cách bạn kiểm soát chúng.
+    displayOrder: 4
+    sections:
+      - heading: Cookie là gì
+        anchor: cookie-la-gi
+        body: |
+          Cookie và bộ nhớ của trình duyệt là những tệp nhỏ trang web lưu trên máy bạn để nhớ bạn là ai và bạn đã chọn gì.
+      - heading: Những gì cinx lưu
+        anchor: can-thiet
+        body: |
+          cinx chỉ lưu những mục cần để trang hoạt động.
+
+          - **Phiên đăng nhập:** giữ bạn đăng nhập và bảo vệ tài khoản.
+          - **Tuỳ chọn giao diện:** ngôn ngữ, giao diện sáng hoặc tối, trạng thái đã đóng của các gợi ý.
+          - **Trạng thái tạm:** ví dụ khoá bạn đang tích chọn trong giỏ hàng, mất khi bạn đóng tab.
+      - heading: Không có quảng cáo theo dõi
+        anchor: khong-quang-cao
+        body: |
+          cinx không đặt cookie quảng cáo và không dùng công cụ theo dõi của bên thứ ba để bán quảng cáo cho bạn.
+      - heading: Cookie của đối tác
+        anchor: doi-tac
+        body: |
+          Trang thanh toán của đối tác (Stripe, VNPay, MoMo) và trình phát video có thể đặt cookie của riêng họ để xử lý giao dịch và phát nội dung. Cách họ dùng cookie nằm trong chính sách của từng đối tác.
+      - heading: Cách bạn kiểm soát
+        anchor: kiem-soat
+        body: |
+          Bạn có thể xoá hoặc chặn cookie trong cài đặt trình duyệt. Nếu chặn cookie cần thiết, bạn sẽ không đăng nhập được hoặc phải chọn lại tuỳ chọn mỗi lần.
+      - heading: Thay đổi và liên hệ
+        anchor: lien-he
+        body: |
+          Khi chính sách này thay đổi, chúng tôi đăng phiên bản mới ở trang này. Mọi câu hỏi, gửi về hỗ trợ của cinx.
+
+  - key: community
+    policyType: GENERAL
+    slug: chuan-muc-cong-dong
+    title: Chuẩn mực cộng đồng
+    summary: Cách cư xử trong bình luận, hỏi đáp và Campus để cộng đồng học tập an toàn và dễ chịu.
+    displayOrder: 5
+    sections:
+      - heading: Tinh thần chung
+        anchor: tinh-than
+        body: |
+          cinx là nơi để học và giúp nhau học. Hãy tôn trọng người khác, góp ý vào nội dung chứ không vào con người.
+      - heading: Bình luận và hỏi đáp
+        anchor: binh-luan
+        body: |
+          Đặt câu hỏi rõ ràng, đúng khoá và đúng bài. Trả lời dựa trên kiến thức bạn có. Không đăng quảng cáo, liên kết rác hoặc nội dung lặp lại.
+      - heading: Campus
+        anchor: campus
+        body: |
+          Trong phòng, câu lạc bộ và buổi học trực tuyến, hãy giữ trật tự và nghe người đang trình bày. Chủ phòng và giảng viên có quyền nhắc nhở hoặc mời người vi phạm ra khỏi phòng.
+      - heading: Học tập trung thực
+        anchor: trung-thuc
+        body: |
+          Bài làm là của bạn. Không chép bài của người khác, không nhờ người khác làm hộ, không dùng CozX để nộp bài thay cho việc tự học khi giảng viên đã yêu cầu tự làm.
+      - heading: Bản quyền và thông tin cá nhân
+        anchor: ban-quyen
+        body: |
+          Chỉ đăng nội dung do bạn tạo hoặc bạn được phép dùng. Không đăng thông tin cá nhân của người khác, kể cả ảnh chụp màn hình có tên, email hoặc số điện thoại.
+      - heading: Báo cáo vi phạm
+        anchor: bao-cao
+        body: |
+          Thấy nội dung vi phạm, hãy dùng nút **Báo cáo** ở bình luận, câu hỏi hoặc phòng. Đội kiểm duyệt xem xét từng báo cáo và có thể liên hệ lại với bạn nếu cần thêm thông tin.
+      - heading: Hậu quả khi vi phạm
+        anchor: hau-qua
+        body: |
+          Tuỳ mức độ, chúng tôi có thể ẩn nội dung, nhắc nhở, tạm khoá tính năng hoặc tạm khoá tài khoản theo Điều khoản sử dụng. Với vi phạm nghiêm trọng, chúng tôi có thể khoá ngay để bảo vệ người khác.
+      - heading: Dành cho giảng viên
+        anchor: giang-vien
+        body: |
+          Giảng viên chịu trách nhiệm về nội dung khoá học của mình, trả lời câu hỏi trong khoá và chấm bài công bằng. Nội dung khoá học phải qua kiểm duyệt trước khi công khai.
+  - key: certificate
+    policyType: GENERAL
+    slug: chung-chi-hoan-thanh
+    title: Chính sách chứng chỉ hoàn thành khóa học
+    summary: Cách kiểm tra điều kiện, gửi yêu cầu và theo dõi kết quả xét cấp chứng chỉ.
+    displayOrder: 6
+    sections:
+      - heading: Phạm vi cấp chứng chỉ
+        anchor: pham-vi
+        body: |
+          Chỉ các khóa có thông tin cấp chứng chỉ mới hỗ trợ gửi yêu cầu. Chứng chỉ ghi nhận kết quả học tập trong phạm vi khóa được ghi trên chứng chỉ.
+      - heading: Kiểm tra điều kiện
+        anchor: dieu-kien
+        body: |
+          Kiểm tra tỷ lệ bài đã hoàn thành và điểm tối thiểu của từng loại bài theo điều kiện của khóa. Nếu bài nộp còn chờ chấm, hãy xem lại kết quả sau khi giảng viên phản hồi.
+      - heading: Theo dõi yêu cầu
+        anchor: theo-doi
+        body: |
+          Khi đủ điều kiện, gửi yêu cầu từ khóa học. Tùy thiết lập của khóa, yêu cầu có thể được duyệt tự động hoặc chuyển đến giảng viên. Trong lúc chờ duyệt, bạn không cần gửi lại.
+      - heading: Bổ sung sau khi bị từ chối
+        anchor: bo-sung
+        body: |
+          Đọc lý do từ chối, kiểm tra các bài liên quan và bổ sung phần còn thiếu. Khi đã đáp ứng điều kiện, bạn có thể gửi lại yêu cầu cho cùng khóa học.

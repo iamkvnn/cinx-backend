@@ -1,0 +1,82 @@
+format: cinx-lab-package
+version: 1
+kind: CODE
+lab:
+  statement: |
+    ## Đoạn liên tiếp không trùng
+    Dòng đầu ghi số lượt quét n từ 0 đến 100000. Dòng tiếp theo gồm n mã nguyên cách nhau bằng khoảng trắng (bỏ qua dòng này khi n = 0).
+    In độ dài lớn nhất của đoạn liên tiếp không lặp mã và vị trí đầu đoạn tính từ 0. Nếu hòa chọn đoạn sớm nhất. Dãy rỗng in 0 0. Yêu cầu thời gian kỳ vọng O(n).
+  estimatedMinutes: 30
+  passScore: 8
+  mode: PROGRAM
+  comparator: TOKENS
+  timeLimitMs: 3000
+  memoryLimitMb: 256
+  referenceRuntimeId: java-21
+  languages:
+    - runtimeId: java-21
+      starterEdited: true
+      starterCode: |
+        import java.io.*;
+        import java.util.*;
+        public class Main {
+            public static void main(String[] args) throws Exception {
+                BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
+                // Viết phần xử lý và in kết quả tại đây
+            }
+        }
+      solutionCode: |
+        import java.io.*;
+        import java.util.*;
+        public class Main {
+            public static void main(String[] args) throws Exception {
+                BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
+                // BEGIN SOLUTION
+                int n = Integer.parseInt(in.readLine().trim());
+                StringTokenizer row = new StringTokenizer(n == 0 ? "" : in.readLine());
+                Map<Integer,Integer> last = new HashMap<>();
+                int left = 0, best = 0, start = 0;
+                for (int i = 0; i < n; ++i) {
+                    int key = Integer.parseInt(row.nextToken());
+                    left = Math.max(left, last.getOrDefault(key, -1) + 1);
+                    last.put(key, i);
+                    if (i - left + 1 > best) {
+                        best = i - left + 1;
+                        start = left;
+                    }
+                }
+                System.out.println(best + " " + start);
+                // END SOLUTION
+            }
+        }
+  cases:
+    - name: "Rỗng"
+      input: "0\n"
+      expected: "0 0"
+      expectedLocked: true
+      visible: true
+    - name: "Lặp giữa"
+      input: "5\n1 2 1 3 4\n"
+      expected: "4 1"
+      expectedLocked: true
+      visible: true
+    - name: "Bằng nhau"
+      input: "4\n5 5 5 5\n"
+      expected: "1 0"
+      expectedLocked: true
+      visible: true
+    - name: "Không lùi trái"
+      input: "4\n1 2 2 1\n"
+      expected: "2 0"
+      expectedLocked: true
+      visible: false
+    - name: "Số âm"
+      input: "6\n-1 0 -1 0 1 2\n"
+      expected: "4 2"
+      expectedLocked: true
+      visible: false
+    - name: "Đồng hạng"
+      input: "5\n1 2 3 1 2\n"
+      expected: "3 0"
+      expectedLocked: true
+      visible: false

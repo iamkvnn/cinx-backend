@@ -1,0 +1,102 @@
+key: postgres
+title: "SQL và PostgreSQL cho báo cáo và phục hồi dữ liệu"
+category: Dữ liệu và AI
+instructor: minh-tuan
+price: 489000
+certificate: true
+requires_lab: true
+description: >-
+  Một báo cáo doanh thu tăng gấp đôi sau khi nối bảng. Bạn sẽ tìm nguyên nhân trên PostgreSQL, viết truy vấn có kiểm thử và dùng pg_dump cùng pg_restore để khôi phục cửa hàng trong máy lab riêng.
+outcomes:
+  - "Xác định mỗi dòng đại diện cho điều gì"
+  - "Phát hiện phép nối làm nhân doanh thu"
+  - "Xác minh bản sao sau khi khôi phục"
+  - "Lập biên bản phục hồi cơ sở dữ liệu"
+sections:
+  - title: "Xác định mỗi dòng đại diện cho điều gì"
+    lessons:
+      - type: article
+        title: "Xác định mỗi dòng đại diện cho điều gì"
+        minutes: 15
+        preview: true
+        body: |
+          ## Xác định mỗi dòng đại diện cho điều gì
+          Trong bảng orders của lab, mỗi dòng là một đơn có id riêng. Hai khách trùng tên chưa chắc là một người. Truy vấn theo tên dưới đây phục vụ đối soát tập dữ liệu mẫu. Khi đưa vào dự án hãy nhóm bằng customer_id ổn định.
+
+          ```
+          SELECT customer, COUNT(*) AS orders_count, SUM(total) AS revenue
+          FROM orders
+          GROUP BY customer
+          ORDER BY revenue DESC, customer;
+          ```
+
+          ## Thử trên dữ liệu của bạn
+          Tính tay tổng của ba đơn 120.50, 75.00 và 310.25. Kết quả phải là 505.75. Kiểm tra cả số dòng lẫn tổng trước khi đi tiếp.
+      - type: article
+        title: "Phát hiện phép nối làm nhân doanh thu"
+        minutes: 15
+        body: |
+          ## Phát hiện phép nối làm nhân doanh thu
+          Nếu một đơn có hai dòng hàng, nối orders với các dòng đó sẽ lặp lại giá trị tổng đơn hai lần. Gộp chi tiết theo order_id trước khi nối. SUM(DISTINCT total) cũng có thể bỏ nhầm hai đơn khác nhau cùng giá.
+
+          ```
+          WITH items AS (
+            SELECT order_id, SUM(quantity) AS units
+            FROM order_items GROUP BY order_id
+          )
+          SELECT o.id, o.total, COALESCE(i.units, 0)
+          FROM orders o LEFT JOIN items i ON i.order_id = o.id;
+          ```
+
+          ## Thử trên dữ liệu của bạn
+          Tạo bảng order_items riêng trong bản sao thực hành. Thêm hai dòng cho đơn đầu và để đơn thứ hai chưa có chi tiết. So sánh số dòng giữa LEFT JOIN và INNER JOIN.
+      - type: lab
+        title: Đối soát đơn hàng với LEFT JOIN và GROUP BY
+        minutes: 35
+        template: sql-orders
+      - type: quiz
+        title: "Kiểm tra kiến thức về xác định mỗi dòng đại diện cho điều gì"
+        minutes: 6
+        questions:
+          - q: "Vì sao doanh thu có thể tăng sau khi JOIN chi tiết?"
+            options: ["Đơn xuất hiện nhiều lần","COUNT bỏ qua NULL","ID tự tăng","Kiểu numeric làm tròn"]
+            answer: 0
+            explain: "Mỗi dòng hàng khớp sẽ tạo một dòng kết quả."
+          - q: "Lệnh nào liệt kê nội dung bản dump custom?"
+            options: ["psql -V","pg_restore -l shop.dump","createdb shop","SELECT 1"]
+            answer: 1
+            explain: "Tùy chọn -l đọc mục lục của archive."
+          - q: "Muốn giữ cả đơn chưa có dòng hàng, dùng phép nối nào từ orders?"
+            options: ["INNER JOIN","CROSS JOIN","LEFT JOIN","Chỉ GROUP BY"]
+            answer: 2
+            explain: "LEFT JOIN giữ các dòng bảng bên trái chưa có bản ghi khớp."
+  - title: "Xác minh bản sao sau khi khôi phục"
+    lessons:
+      - type: article
+        title: "Xác minh bản sao sau khi khôi phục"
+        minutes: 10
+        body: |
+          ## Xác minh bản sao sau khi khôi phục
+          Tệp dump có dung lượng lớn hơn 0 chưa đủ để kết luận phục hồi thành công. Xem danh sách đối tượng bằng pg_restore -l, khôi phục vào cơ sở dữ liệu mới, so sánh số dòng, tổng tiền và tập ID. Giữ nguyên bản nguồn để đối chiếu.
+
+          ## Thử trên dữ liệu của bạn
+          Chạy SELECT count(*), sum(total), min(id), max(id) FROM orders ở hai nơi. Sau đó xuất từng dòng theo thứ tự id và so sánh để tìm trường hợp hai bản khác dữ liệu nhưng cùng tổng.
+      - type: lab
+        title: "Sao lưu và phục hồi PostgreSQL 16"
+        minutes: 35
+        template: env-postgres-backup
+      - type: assignment
+        title: "Lập biên bản phục hồi cơ sở dữ liệu"
+        minutes: 60
+        summary: "Ghi các bước dựng shop từ seed.sql, tạo bản sao và khôi phục sang cơ sở dữ liệu khác. Nộp kết quả truy vấn trước và sau cùng cách phát hiện trường hợp một đơn bị đổi tên khách."
+        description: |
+          ## Sản phẩm cần bàn giao
+          Ghi các bước dựng shop từ seed.sql, tạo bản sao và khôi phục sang cơ sở dữ liệu khác. Nộp kết quả truy vấn trước và sau cùng cách phát hiện trường hợp một đơn bị đổi tên khách.
+
+          ## Hình thức nộp
+          Trình bày trong PDF gồm các bước tái hiện, phần mã hoặc cấu hình liên quan, kết quả thực tế và một trường hợp từng làm bạn gặp lỗi.
+
+          ## Thang điểm
+          - 5 điểm cho kết quả đáp ứng đề bài.
+          - 3 điểm cho kiểm tra trường hợp biên và bằng chứng chạy thử.
+          - 2 điểm cho giải thích lựa chọn và hướng dẫn tái hiện.

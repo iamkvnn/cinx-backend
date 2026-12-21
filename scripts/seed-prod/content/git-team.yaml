@@ -1,0 +1,69 @@
+key: git-team
+title: Git cho nhóm làm dự án đầu tiên
+category: Công cụ phát triển
+instructor: minh-tuan
+price: 199000
+certificate: true
+description: Thực hành trên kho thử nghiệm với tệp README. Tạo nhánh, kiểm tra nội dung sắp ghi và xử lý một xung đột khi hai người sửa cùng dòng.
+outcomes:
+  - Tạo nhánh và kiểm tra thay đổi trong README
+  - Phân biệt vùng chờ với thư mục làm việc
+  - Xử lý xung đột khi hợp nhất hướng dẫn cài đặt
+sections:
+  - title: Bắt đầu từ tình huống thực tế
+    lessons:
+      - type: article
+        title: "Tách thay đổi bằng nhánh"
+        minutes: 8
+        preview: true
+        body: |
+          ## Tình huống
+          Trong kho thực hành đã có commit đầu tiên, chạy git status và kiểm tra thư mục làm việc sạch. Dùng git switch -c docs/setup để tạo nhánh từ vị trí hiện tại. Ghi tên nhánh gốc để quay lại sau.
+
+          ## Thực hành
+          Thêm dòng “Cài đặt bằng npm ci” vào README.md. Chạy git diff và xác định dòng có dấu cộng. Kiểm tra git status để chắc rằng bạn đang ở docs/setup.
+      - type: article
+        title: "Chọn nội dung đưa vào commit"
+        minutes: 12
+        body: |
+          ## Tình huống
+          Chạy git add README.md rồi sửa thêm một dòng hướng dẫn chạy thử. git diff hiển thị phần chưa đưa vào vùng chờ. git diff --staged hiển thị thay đổi chuẩn bị ghi vào commit.
+
+          ## Thực hành
+          Đối chiếu hai kết quả trước khi chạy git commit -m "Ghi cách cài thư viện". Kiểm tra git status sau đó. Dòng hướng dẫn chạy thử vẫn còn trong thư mục làm việc. Ghi riêng thay đổi này trước khi chuyển nhánh.
+  - title: Thực hành tổng hợp
+    lessons:
+      - type: article
+        title: "Đọc xung đột khi hợp nhất"
+        minutes: 12
+        body: |
+          ## Tình huống
+          Khi hai nhánh cùng sửa một dòng, Git có thể đánh dấu hai phiên bản giữa các mốc <<<<<<<, ======= và >>>>>>>. Đọc cả hai ý định trước khi chọn nội dung cuối. Ví dụ một bên đổi lệnh cài đặt, bên kia thêm yêu cầu về phiên bản Node.
+
+          ## Thực hành
+          Viết lại hướng dẫn gồm phiên bản Node và lệnh cài tương thích. Xóa các dòng đánh dấu trong tệp thực hành, chạy git add README.md và git diff --staged. Khi git status xác nhận hết xung đột, kết thúc merge bằng git commit.
+      - type: quiz
+        title: Kiểm tra cuối khóa bằng tình huống
+        minutes: 5
+        questions:
+          - q: "Sau git add, lệnh nào xem nội dung chuẩn bị ghi vào commit?"
+            options: ["git log","git diff --staged","git branch","git status -s"]
+            answer: 1
+            explain: "Vùng chờ được so với commit hiện tại."
+          - q: "Sau khi thêm README vào vùng chờ rồi sửa thêm một dòng, git diff hiện gì?"
+            options: ["Cả lịch sử","Mọi nhánh","Dòng mới chưa đưa vào vùng chờ","Không thể xem"]
+            answer: 2
+            explain: "git diff so thư mục làm việc với vùng chờ."
+          - q: "Khi hai nhánh xung đột, nên làm gì trước khi đánh dấu đã xử lý?"
+            options: ["Đọc cả hai thay đổi và kiểm tra bản hợp nhất","Giữ nguyên dấu xung đột","Xóa tệp","Bỏ mọi sửa đổi của nhánh kia"]
+            answer: 0
+            explain: "Cần giữ ý định phù hợp của cả hai bên rồi kiểm tra tệp."
+discussion:
+  title: "Vì sao git diff trống?"
+  question: "Sau git add em vẫn thấy tệp trong git status nhưng git diff không hiện dòng nào. Em có mất nội dung không?"
+  answer: "Bạn chạy git diff --staged để xem phần đã đưa vào vùng chờ. Nếu chưa sửa thêm kể từ git add thì git diff trống là đúng."
+  openTitle: "Chia một tệp thành hai commit"
+  openQuestion: "Em sửa hai mục trong README, có thể chỉ đưa một mục vào vùng chờ được không?"
+  review: "Lần đầu mình hiểu vì sao sửa tệp sau git add lại cho hai kết quả khác nhau. Bài thực hành chỉ cần một README nên theo rất nhanh."
+  reply: "Bạn thử dùng git show HEAD sau khi ghi commit để đối chiếu với phần đã xem trong vùng chờ nhé."
+  openReview: "Phần đọc dấu xung đột dễ hiểu. Mình vẫn cần thêm ví dụ hai nhánh đổi tên cùng một tệp."

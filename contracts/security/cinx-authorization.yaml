@@ -126,6 +126,8 @@ roles:
       - commerce.voucher.manage.any
       - auth.account.read.any
       - user.profile.read.any
+      - user.profile.read.self
+      - user.profile.update.self
       - commerce.order.read.any
       - recommendation.user.read.any
       - auth.account.suspend.any
@@ -137,6 +139,8 @@ roles:
       - learning.analytics.read.any
       - reporting.dashboard.read
       - notification.broadcast.send.any
+      - notification.read.self
+      - notification.update.self
       - recommendation.agent.debug
       - assistant.capability.manage.any
 

@@ -1,0 +1,56 @@
+format: cinx-lab-package
+version: 1
+kind: PROJECT
+lab:
+  statement: |
+    ## Đối soát đơn hàng
+    Hoàn thiện queries/report.sql. Trả về mỗi đơn đúng một lần, kể cả đơn chưa có chi tiết.
+    Ba cột theo thứ tự là id, total và tổng quantity (0 nếu chưa có dòng hàng).
+    Sắp theo total giảm dần rồi id tăng dần. Không làm thay đổi dữ liệu nguồn.
+  estimatedMinutes: 35
+  passScore: 8
+  stackId: sql-postgres
+  files:
+    - path: schema.sql
+      role: READ_ONLY
+      solution: |
+        CREATE TABLE orders(id int PRIMARY KEY, total int NOT NULL);
+        CREATE TABLE order_items(order_id int REFERENCES orders(id), quantity int NOT NULL);
+    - path: seed.sql
+      role: READ_ONLY
+      solution: |
+        INSERT INTO orders VALUES (1,90),(2,120),(3,90);
+        INSERT INTO order_items VALUES (1,2),(1,3),(2,1);
+    - path: queries/report.sql
+      role: EDITABLE
+      starterEdited: true
+      starter: |
+        SELECT id, total, 0 AS units FROM orders;
+      solution: |
+        SELECT o.id, o.total, COALESCE(SUM(i.quantity), 0) AS units
+        FROM orders o LEFT JOIN order_items i ON i.order_id = o.id
+        GROUP BY o.id, o.total
+        ORDER BY o.total DESC, o.id;
+    - path: tests/test_orders.py
+      role: VISIBLE_TEST
+      solution: |
+        def test_report(db, query):
+            db.execute(query("queries/report.sql"))
+            assert db.fetchall() == [(2,120,1),(1,90,5),(3,90,0)]
+
+        def test_empty_items(db, query):
+            db.execute("DELETE FROM order_items")
+            db.execute(query("queries/report.sql"))
+            assert db.fetchall() == [(2,120,0),(1,90,0),(3,90,0)]
+    - path: tests/test_orders_hidden.py
+      role: HIDDEN_TEST
+      solution: |
+        def test_same_quantity(db, query):
+            db.execute("INSERT INTO order_items VALUES (1,2)")
+            db.execute(query("queries/report.sql"))
+            assert db.fetchall() == [(2,120,1),(1,90,7),(3,90,0)]
+
+        def test_tie(db, query):
+            db.execute("INSERT INTO orders VALUES (0,120)")
+            db.execute(query("queries/report.sql"))
+            assert db.fetchall() == [(0,120,0),(2,120,1),(1,90,5),(3,90,0)]
