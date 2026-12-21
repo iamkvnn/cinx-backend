@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
@@ -28,8 +28,8 @@ class KnowledgeService:
             source_type=source_type,
             source_url=source_url,
             content=content,
-            created_at=datetime.utcnow(),
-            updated_at=datetime.utcnow(),
+            created_at=datetime.now(timezone.utc).replace(tzinfo=None),
+            updated_at=datetime.now(timezone.utc).replace(tzinfo=None),
         )
         self.db.add(document)
         self.db.flush()
@@ -74,7 +74,7 @@ class KnowledgeService:
             document.source_type = source_type
             document.source_url = source_url
             document.content = content
-            document.updated_at = datetime.utcnow()
+            document.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
         self.db.flush()
 
         for chunk_text, embedding in zip(chunks, embeddings):

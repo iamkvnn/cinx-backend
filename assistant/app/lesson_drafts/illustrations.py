@@ -179,7 +179,7 @@ def guide_section() -> str:
         text = (contract_dir() / "layout-guide.md").read_text(encoding="utf-8")
     except OSError:
         return ""
-    found = re.search(r"^## Illustrations\n(.*?)(?=^## |\Z)", text, re.S | re.M)
+    found = re.search(r"^## Illustrations\n(.*?)(?=(?:^## )|\Z)", text, re.S | re.M)
     return found.group(1).strip() if found else ""
 
 

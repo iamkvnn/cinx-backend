@@ -356,7 +356,7 @@ public class InstructorCourseService implements IInstructorCourseService {
                     attempted,
                     average.isPresent() ? Math.round(average.getAsDouble() * 10) / 10.0 : null,
                     attempted == 0 ? null : Math.round(passedCount * 1000.0 / attempted) / 10.0,
-                    all.size() - scored.size());
+                    (long) all.size() - scored.size());
         }).toList();
     }
 

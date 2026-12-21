@@ -1,6 +1,6 @@
 import logging
 import threading
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -20,7 +20,7 @@ BATCH_SIZE = 500
 
 def purge_projection_data(db: Session, now: datetime | None = None) -> dict[str, int]:
     """Delete inbox rows and recommendation slates past their retention; 0 days keeps them."""
-    now = now or datetime.utcnow()
+    now = now or datetime.now(timezone.utc).replace(tzinfo=None)
     counts = {"inboxEvents": 0, "slates": 0}
     for key, days, entity, key_column, time_column in (
         ("inboxEvents", settings.EVENT_INBOX_RETENTION_DAYS, EventInbox, EventInbox.event_id, EventInbox.processed_at),

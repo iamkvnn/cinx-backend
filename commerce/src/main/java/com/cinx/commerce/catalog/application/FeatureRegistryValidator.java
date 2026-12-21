@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
 
 /** Semantic checks that cannot be expressed by the registry JSON schema. */
 public final class FeatureRegistryValidator {
-    private static final Pattern KEY = Pattern.compile("^[a-z][a-z0-9-]*(?:\\.[a-z0-9-]+)+$");
+    private static final Pattern KEY = Pattern.compile("^(?=.*\\.)(?!.*\\.\\.)[a-z][a-z0-9.-]*[a-z0-9-]$");
     private static final Set<String> OWNERS = Set.of("learning", "recommendation", "notification", "reporting", "assistant", "campus");
     private static final Set<String> UNITS = Set.of("REQUEST", "MINUTE", "CREDIT");
     private static final Set<String> RESET_POLICIES = Set.of("CALENDAR_DAY", "CALENDAR_MONTH", "SUBSCRIPTION_PERIOD");

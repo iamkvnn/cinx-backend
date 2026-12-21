@@ -44,6 +44,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -70,8 +71,10 @@ public class FeaturedContentService implements IFeaturedContentService {
     private final UserSummaryDirectory userClient;
     private final Clock clock;
 
-    private volatile PublicStatsView cachedStats;
-    private volatile Instant cachedStatsAt;
+    private record CachedStats(PublicStatsView stats, Instant at) {
+    }
+
+    private final AtomicReference<CachedStats> statsCache = new AtomicReference<>();
 
     // ---------------------------------------------------------------- public
 
@@ -126,17 +129,15 @@ public class FeaturedContentService implements IFeaturedContentService {
     @Transactional(readOnly = true)
     public PublicStatsView getPublicStats() {
         Instant now = clock.instant();
-        PublicStatsView cached = cachedStats;
-        Instant cachedAt = cachedStatsAt;
-        if (cached != null && cachedAt != null && cachedAt.plus(STATS_TTL).isAfter(now)) {
-            return cached;
+        CachedStats cached = statsCache.get();
+        if (cached != null && cached.at().plus(STATS_TTL).isAfter(now)) {
+            return cached.stats();
         }
         PublicStatsView fresh = new PublicStatsView(
                 enrollmentAccess.countDistinctLearners(),
                 catalogLookup.countInstructorsOfPublishedCourses(),
                 catalogLookup.countCoursesByStatus(CourseStatus.PUBLISHED));
-        cachedStats = fresh;
-        cachedStatsAt = now;
+        statsCache.set(new CachedStats(fresh, now));
         return fresh;
     }
 

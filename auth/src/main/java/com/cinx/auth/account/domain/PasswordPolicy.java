@@ -16,10 +16,10 @@ public class PasswordPolicy {
     public static final String COMMON = "COMMON";
     public static final String MATCHES_EMAIL = "MATCHES_EMAIL";
 
-    private final Set<String> common;
+    private final Set<String> commonPasswords;
 
     public PasswordPolicy(Set<String> common) {
-        this.common = Set.copyOf(common);
+        this.commonPasswords = Set.copyOf(common);
     }
 
     /** NFKC, so a Vietnamese password typed composed or decomposed is the same password. */
@@ -34,7 +34,7 @@ public class PasswordPolicy {
         if (length < MIN_LENGTH || length > MAX_LENGTH) return Optional.of(LENGTH);
         String lower = value.toLowerCase(Locale.ROOT);
         if (lower.equals(emailNormalized)) return Optional.of(MATCHES_EMAIL);
-        if (common.contains(lower)) return Optional.of(COMMON);
+        if (commonPasswords.contains(lower)) return Optional.of(COMMON);
         return Optional.empty();
     }
 }
