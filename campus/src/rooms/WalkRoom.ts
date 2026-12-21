@@ -522,11 +522,25 @@ export abstract class WalkRoom<S extends WalkState, M = unknown> extends Room<{ 
     });
     // the user's other tab, if any, lends its status until the stored one is read
     Object.assign(player, { status: presence.get(player.userId)?.status ?? "", activity: place.kind });
-    prefOf(player.userId).then((pref) => {
+    const readPreference = async (attempt = 0): Promise<void> => {
       if (!mine()) return;
-      player.status = pref.status;
-      presence.update(player.userId, session, pref);
-    }).catch((err) => console.error("campus presence settings not read", err));
+      try {
+        const pref = await prefOf(player.userId);
+        if (!mine()) return;
+        player.status = pref.status;
+        presence.update(player.userId, session, pref);
+      } catch (err) {
+        // A transient preference read failure must not leave a visible friend hidden for the whole campus visit.
+        // Keep the privacy-safe hidden default until the read succeeds, and retry briefly while this connection lives.
+        const retryAfter = [500, 1500][attempt];
+        if (mine() && retryAfter !== undefined) {
+          setTimeout(() => void readPreference(attempt + 1), retryAfter);
+        } else {
+          console.error("campus presence settings not read after retries", err);
+        }
+      }
+    };
+    void readPreference();
   }
 
   /** Friends' presence learns each player's spot and look every few seconds instead of on every step. */
