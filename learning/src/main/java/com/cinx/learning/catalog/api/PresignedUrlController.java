@@ -24,7 +24,7 @@ public class PresignedUrlController {
     /** Course images, lesson and intro videos, PDF articles and assignment attachments; no SVG or HTML, the bucket is public. */
     private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of(
             "image/png", "image/jpeg", "image/webp", "image/gif",
-            "video/mp4", "video/webm", "video/quicktime", "video/x-matroska", "video/x-msvideo",
+            "video/mp4", "video/webm", "video/quicktime",
             "application/pdf", "application/zip", "text/plain", "text/csv",
             "application/msword",
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
