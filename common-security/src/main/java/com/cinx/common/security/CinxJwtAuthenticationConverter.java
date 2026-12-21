@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
 public class CinxJwtAuthenticationConverter implements Converter<Jwt, AbstractAuthenticationToken> {
     private static final Set<String> DEFAULT_CINX_ROLES = Set.of("LEARNER", "INSTRUCTOR", "PLATFORM_ADMIN");
     private static final Pattern PERMISSION = Pattern.compile(
-            "^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)+$");
+            "^(?=.*[.-])(?!.*[.-][.-])[a-z][a-z0-9.-]*[a-z0-9]$");
 
     private final Set<String> knownRoles;
 

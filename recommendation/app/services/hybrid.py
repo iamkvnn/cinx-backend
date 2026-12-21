@@ -50,7 +50,7 @@ class RecommendationService:
 
     def recommend_for_user(self, user_id: str, top_k: int = 10) -> dict:
         """Ranked picks, each with its reason, and the slate id a later interaction can cite."""
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
         interactions = self.interaction_repo.get_user_interactions(user_id)
         positive = [row for row in interactions if row.interaction_type not in NON_PROFILE_TYPES]
         excluded = _excluded_course_ids(interactions, now)

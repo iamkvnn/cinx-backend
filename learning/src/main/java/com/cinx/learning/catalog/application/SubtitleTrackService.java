@@ -320,7 +320,7 @@ public class SubtitleTrackService implements ISubtitleTrackService {
                     current.put(cue, left - 1);
                 }
             }
-            return BigDecimal.valueOf(aiCues.size() - kept).divide(BigDecimal.valueOf(aiCues.size()), 4, RoundingMode.HALF_UP);
+            return BigDecimal.valueOf((long) aiCues.size() - kept).divide(BigDecimal.valueOf(aiCues.size()), 4, RoundingMode.HALF_UP);
         } catch (RuntimeException ex) {
             log.warn("Could not measure the reviewer's edits subtitleId={}", subtitleTrack.getId(), ex);
             return null;

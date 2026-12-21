@@ -203,7 +203,7 @@ public class PolicyService implements IPolicyService {
                 .replace("Đ", "D");
         String withoutDiacritics = DIACRITICS.matcher(normalized).replaceAll("");
         String slug = NON_SLUG_CHARS.matcher(withoutDiacritics.toLowerCase(Locale.ROOT)).replaceAll("-");
-        slug = slug.replaceAll("^-+|-+$", "");
+        slug = slug.replaceAll("^(?:-+)|(?:-+)$", "");
         return slug.isBlank() ? null : slug;
     }
 

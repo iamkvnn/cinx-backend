@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
 from sqlalchemy import delete, select
@@ -42,7 +42,7 @@ class InteractionRepository:
             idempotency_key=idempotency_key,
             request_fingerprint=request_fingerprint,
             recommendation_id=recommendation_id,
-            created_at=datetime.utcnow(),
+            created_at=datetime.now(timezone.utc).replace(tzinfo=None),
         )
         self.db.add(interaction)
         self.db.flush()

@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 
 @Component
 public class SubtitleFileProcessor {
-    public static final long MAX_SUBTITLE_FILE_SIZE = 5 * 1024 * 1024;
+    public static final long MAX_SUBTITLE_FILE_SIZE = 5L * 1024 * 1024;
     public static final String NORMALIZED_CONTENT_TYPE = "text/vtt";
 
     private static final Pattern VTT_TIMESTAMP = Pattern.compile(
