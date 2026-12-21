@@ -73,8 +73,8 @@ class Api:
         self.token = out["accessToken"]
         self.tokens[email] = (self.token, time.time())
 
-    def upload(self, name: str, content_type: str, data: bytes) -> str:
-        slot = self.call("GET", "/api/v1/courses/upload/presigned-url", params={"fileName": name, "contentType": content_type})
+    def upload(self, name: str, content_type: str, data: bytes, area="courses") -> str:
+        slot = self.call("GET", f"/api/v1/{area}/upload/presigned-url", params={"fileName": name, "contentType": content_type})
         # the URL is signed with this ACL header, the same one cinx-web sends
         headers = {"Content-Type": content_type, "x-amz-acl": "public-read"}
         url, connect_to = slot["presignedUrl"], os.environ.get("SEED_UPLOAD_CONNECT_TO")
@@ -98,7 +98,8 @@ def rows_of(data):
 
 
 def load_courses(only):
-    courses = [yaml.safe_load(p.read_text(encoding="utf-8")) for p in sorted(CONTENT.glob("*.yaml")) if p.name != "people.yaml"]
+    courses = [yaml.safe_load(p.read_text(encoding="utf-8")) for p in sorted(CONTENT.glob("*.yaml"))
+               if p.name not in {"people.yaml", "policies.yaml", "featured-paths.yaml"}]
     return sorted((c for c in courses if not only or c["key"] in only), key=lambda c: c["instructor"])
 
 
@@ -124,13 +125,17 @@ def totp_prompt():
 def build_course(api: Api, spec: dict, category_id: str, index: int):
     price = spec["price"]
     minutes = sum(lesson["minutes"] for s in spec["sections"] for lesson in s["lessons"])
-    course = api.call("POST", "/api/v1/courses", {
+    payload = {
         "title": spec["title"], "description": " ".join(spec["description"].split()), "categoryId": category_id,
         "price": price, "discountedPrice": spec.get("discounted"), "isInSubscription": False, "duration": minutes,
         "hasCertificate": bool(spec["certificate"]),
-        "certificateTitle": f"Chứng nhận hoàn thành: {spec['title']}" if spec["certificate"] else None})
+        "certificateTitle": f"Chứng nhận hoàn thành: {spec['title']}" if spec["certificate"] else None}
+    course = api.call("POST", "/api/v1/courses", payload)
     cid = course["id"]
     try:
+        if spec.get("outcomes"):
+            api.call("PUT", f"/api/v1/courses/{cid}", {**payload, "outcomes": spec["outcomes"],
+                                                      "aiAssisted": bool(spec.get("requires_lab") or "discussion" in spec or spec["key"] == "python-sales")})
         _fill_course(api, cid, spec, index)
     except RuntimeError:
         api.call("DELETE", f"/api/v1/courses/{cid}", ok=(200, 204))  # no half-built draft is left to trip a re-run
@@ -167,19 +172,42 @@ def _seconds(path: pathlib.Path, fallback_minutes: int) -> int:
     return fallback_minutes * 60
 
 
+def package_path(template):
+    local = HERE / "labs" / f"{template}.lab.yaml"
+    if local.is_file():
+        return local
+    return HERE.parents[1] / "learning/src/main/resources/lab-templates" / local.name
+
+
 def _lab(api: Api, cid: str, lid: str, template: str):
-    """A lab from a shipped template: create it, check it on the lab runner, publish the content that passed."""
+    """Publish only the exact revision validated by the runner."""
     base = f"/api/v1/courses/{cid}/lessons/{lid}/lab"
-    api.call("POST", f"{base}/from-template/{template}")
-    started = api.call("PUT", base, params={"check": "true"}, json=api.call("GET", base)["draft"])
-    for tick in range(int(os.environ.get("SEED_LAB_WAIT", "300")) // 5):
-        state = api.call("GET", base)
-        check = state.get("validation")
-        if check and check["status"] == "PASSED" and check["contentHash"] == state["draft"]["contentHash"]:
-            api.call("POST", f"{base}/releases", {"contentHash": check["contentHash"]})
-            return
-        if check and check["status"] == "FAILED":
-            raise RuntimeError(f"the lab check failed: {check.get('issues')}")
+    path = package_path(template)
+    if path.parent == HERE / "labs" or template in {"project-react-counter", "env-nginx-proxy"}:
+        package = yaml.safe_load(path.read_text(encoding="utf-8"))
+        draft = dict(package["lab"], kind=package["kind"])
+        api.call("POST", base, {k: draft[k] for k in ("kind", "mode", "stackId", "imageId") if k in draft})
+        if draft["kind"] == "ENVIRONMENT":
+            # The environment service starts validation only after saving its imported draft.
+            draft = api.call("PUT", base, params={"check": "false"}, json=draft)["draft"]
+    else:
+        draft = api.call("POST", f"{base}/from-template/{template}")["draft"]
+    if draft["kind"] == "ENVIRONMENT":
+        digest = draft["draftHash"]
+        api.call("POST", base + "/checks", {"contentHash": digest})
+    else:
+        saved = api.call("PUT", base, params={"check": "true"}, json=draft)["draft"]
+        digest = saved["draftHash" if draft["kind"] == "PROJECT" else "contentHash"]
+    for tick in range(int(os.environ.get("SEED_LAB_WAIT", "600")) // 5):
+        check = api.call("GET", base + "/validation")
+        if check and check["contentHash"] == digest:
+            if check["status"] == "PASSED":
+                release = api.call("POST", base + "/releases", {"contentHash": digest})
+                if release["status"] != "PUBLISHED" or release["contentHash"] != digest:
+                    raise RuntimeError(f"{template} not published: {release['status']}")
+                return
+            if check["status"] == "FAILED":
+                raise RuntimeError(f"{template} check failed: {check.get('issues')}")
         if tick % 6 == 0:
             print(f"    lab check: {check and check.get('status')}")
         time.sleep(5)
@@ -294,14 +322,23 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # Vietnamese titles on a Windows console
 
     courses = load_courses(args.only)
+    unknown = set(args.only or []) - {c["key"] for c in courses}
+    if unknown:
+        ap.error(f"Unknown course keys: {sorted(unknown)}")
+    required = {c["key"] for c in courses if c.get("requires_lab") or c["key"] == "python-sales"}
+    if not args.with_lab and args.only and required and not args.dry_run:
+        ap.error(f"Use --with-lab for {sorted(required)}")
     if not args.with_lab:
         for c in courses:
+            if c["key"] in required:
+                continue
             for sec in c["sections"]:
                 sec["lessons"] = [x for x in sec["lessons"] if x["type"] != "lab"]
     people = yaml.safe_load((CONTENT / "people.yaml").read_text(encoding="utf-8"))
     domain = people["email_domain"]
     if args.dry_run:
         for i, c in enumerate(courses):
+            assert 1 <= len(c["outcomes"]) <= 5 and all(0 < len(x) <= 120 for x in c["outcomes"]), c["key"]
             lessons = [x for s in c["sections"] for x in s["lessons"]]
             for x in lessons:
                 if x["type"] == "article":
@@ -311,7 +348,9 @@ def main():
                 if x["type"] == "video":
                     assert x["video"] + ".yaml" in {f.name for f in (HERE / "media").glob("*.yaml")}, x["title"]
                 if x["type"] == "lab":
-                    assert (HERE.parent.parent / "learning/src/main/resources/lab-templates" / f"{x['template']}.lab.yaml").exists(), x["title"]
+                    package = yaml.safe_load(package_path(x["template"]).read_text(encoding="utf-8"))
+                    assert package["format"] == "cinx-lab-package" and package["version"] == 1, x["title"]
+                    assert package["lab"]["estimatedMinutes"] == x["minutes"], x["title"]
                 if x["type"] == "quiz":
                     assert all(0 <= q["answer"] < len(q["options"]) for q in x["questions"]), x["title"]
             assets.cover_png(c["title"], c["category"], i)
@@ -321,6 +360,8 @@ def main():
         return
     if not args.base_url:
         raise SystemExit("--base-url (or SEED_BASE_URL) is required")
+    if not args.with_lab:
+        courses = [c for c in courses if c["key"] not in required]
 
     secrets = accounts()
     api = Api(args.base_url)
@@ -342,7 +383,7 @@ def main():
             existing = {c["name"]: c["id"] for c in rows_of(api.call("GET", "/api/v1/courses/categories"))}
             print(f"category created: {name}")
 
-    waiting, published = [], {}
+    waiting, published, failed = [], {}, []
     for i, spec in enumerate(courses):
         email = f"{spec['instructor']}@{domain}"
         api.login(email, secrets[email], "WEB")
@@ -354,14 +395,14 @@ def main():
             if found["publishStatus"] == "PUBLISHED":
                 published[spec["key"]] = found["id"]
             continue
-        if found:  # a draft or rejected course of the same title: replace it
-            print(f"{spec['key']}: removing the earlier unfinished draft")
-            api.call("DELETE", f"/api/v1/courses/{found['id']}", ok=(200, 204))
+        if found:
+            raise SystemExit(f"{spec['key']}: existing draft or rejected course left for manual review")
         print(f"{spec['key']}: building")
         try:
             waiting.append((spec["key"], build_course(api, spec, existing[spec["category"]], i)))
         except RuntimeError as e:
-            print(f"  FAILED: {e}\n  The half-built draft was deleted; fix the cause and re-run.")
+            failed.append(spec["key"])
+            print(f"  FAILED: {e}")
 
     if waiting and no_admin:
         for key, cid in waiting:
@@ -374,9 +415,12 @@ def main():
                 published[key] = cid
                 print(f"{key}: approved")
             except RuntimeError as e:
+                failed.append(key)
                 print(f"{key}: approve failed: {e}")
         if args.with_lab:
             _approve_lab_reviews(api, {cid for _, cid in waiting})
+    if failed:
+        raise SystemExit(f"Courses not ready: {', '.join(failed)}. Resolve these before enrollment.")
     if not args.no_enrol and published:
         enrol_learners(api, secrets, domain, published, admin_login)
     print("Done. Restart learning and commerce (or flush their caches) so no cached catalog hides the new courses.")

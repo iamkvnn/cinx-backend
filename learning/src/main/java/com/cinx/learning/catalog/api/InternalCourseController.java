@@ -24,8 +24,8 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * Internal API â€” called only by other services via Feign (service-to-service).
- * Not exposed externally; blocked at the gateway layer (/internal/** â†’ denyAll).
+ * Internal API, called only by other services through Feign (service to service).
+ * Not exposed externally; blocked at the gateway layer (/internal/** -> denyAll).
  */
 @Hidden
 @RestController

@@ -1,0 +1,82 @@
+format: cinx-lab-package
+version: 1
+kind: CODE
+lab:
+  statement: |
+    ## Tồn kho theo mã sách
+    Dòng đầu là n (1 đến 10000). Mỗi dòng tiếp theo gồm mã sách không chứa khoảng trắng và số thay đổi tồn kho từ -1000 đến 1000. Ban đầu mọi mã có tồn bằng 0.
+    Nếu giao dịch làm tồn của mã đó âm, bỏ qua toàn bộ giao dịch và tăng bộ đếm từ chối. In số giao dịch bị từ chối rồi in mỗi mã đã gặp và tồn cuối, theo thứ tự xuất hiện đầu tiên. Giữ cả mã có tồn bằng 0.
+    Ví dụ với hai dòng A 2 và A -3, in 1 rồi A 2.
+  estimatedMinutes: 30
+  passScore: 8
+  mode: PROGRAM
+  comparator: TOKENS
+  timeLimitMs: 3000
+  memoryLimitMb: 256
+  referenceRuntimeId: java-21
+  languages:
+    - runtimeId: java-21
+      starterEdited: true
+      starterCode: |
+        import java.io.*;
+        import java.util.*;
+        public class Main {
+            public static void main(String[] args) throws Exception {
+                BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
+                // Viết phần xử lý và in kết quả tại đây
+            }
+        }
+      solutionCode: |
+        import java.io.*;
+        import java.util.*;
+        public class Main {
+            public static void main(String[] args) throws Exception {
+                BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
+                // BEGIN SOLUTION
+                int n = Integer.parseInt(in.readLine().trim());
+                Map<String,Integer> stock = new LinkedHashMap<>();
+                int refused = 0;
+                for (int i = 0; i < n; i++) {
+                    StringTokenizer row = new StringTokenizer(in.readLine());
+                    String key = row.nextToken();
+                    int old = stock.getOrDefault(key, 0);
+                    int next = old + Integer.parseInt(row.nextToken());
+                    if (next < 0) refused++;
+                    stock.put(key, next < 0 ? old : next);
+                }
+                System.out.println(refused);
+                stock.forEach((key, value) -> System.out.println(key + " " + value));
+                // END SOLUTION
+            }
+        }
+  cases:
+    - name: "Xuất quá tồn"
+      input: "2\nA 2\nA -3\n"
+      expected: "1\nA 2"
+      expectedLocked: true
+      visible: true
+    - name: "Về không"
+      input: "2\nZ 3\nZ -3\n"
+      expected: "0\nZ 0"
+      expectedLocked: true
+      visible: true
+    - name: "Thứ tự nhập"
+      input: "3\nB 4\nA 1\nB -2\n"
+      expected: "0\nB 2\nA 1"
+      expectedLocked: true
+      visible: true
+    - name: "Từ chối lần đầu"
+      input: "1\nAA -1\n"
+      expected: "1\nAA 0"
+      expectedLocked: true
+      visible: false
+    - name: "Nhiều mã"
+      input: "5\nC -2\nA -1\nC 4\nC -5\nA 2\n"
+      expected: "3\nC 4\nA 2"
+      expectedLocked: true
+      visible: false
+    - name: "Phân biệt chữ hoa"
+      input: "2\na 2\nA 3\n"
+      expected: "0\na 2\nA 3"
+      expectedLocked: true
+      visible: false

@@ -1,0 +1,69 @@
+key: research
+title: Phỏng vấn người dùng cho dự án sinh viên
+category: Thiết kế sản phẩm
+instructor: thu-ha
+price: 159000
+certificate: true
+description: Lập kịch bản phỏng vấn về trải nghiệm mượn phòng học nhóm, tách quan sát khỏi suy luận và đề xuất một thử nghiệm nhỏ từ ghi chép.
+outcomes:
+  - Chọn người tham gia và chuẩn bị lời mời phỏng vấn
+  - Đặt câu hỏi mở về lần sử dụng gần nhất
+  - Chuyển ghi chép hành vi thành giả thuyết có thể kiểm thử
+sections:
+  - title: Bắt đầu từ tình huống thực tế
+    lessons:
+      - type: article
+        title: "Chọn người và tình huống"
+        minutes: 8
+        preview: true
+        body: |
+          ## Tình huống
+          Mục tiêu là tìm hiểu điều gì khiến sinh viên bỏ dở việc đặt phòng. Mời cả người đặt thành công và người từng dừng giữa chừng trong hai tuần gần đây. Chỉ hỏi bạn cùng nhóm dễ bỏ sót người ít quen quy trình.
+
+          ## Thực hành
+          Viết lời mời nêu thời lượng 15 phút, mục đích và quyền dừng bất cứ lúc nào. Xin phép trước khi ghi âm. Nếu người tham gia từ chối, hỏi họ có đồng ý để bạn ghi chú không.
+      - type: article
+        title: "Hỏi về lần gần nhất"
+        minutes: 12
+        body: |
+          ## Tình huống
+          Câu “Bạn có thích bộ lọc mới không?” gợi sẵn một giải pháp. Hãy bắt đầu bằng “Lần gần nhất cần phòng học nhóm, bạn đã làm gì đầu tiên?” Sau đó hỏi “Điều gì xảy ra tiếp theo?”
+
+          ## Thực hành
+          Thử đổi câu “Trang này rối quá đúng không?” thành “Bạn đã tìm giờ trống ở đâu?” Đợi người tham gia kể xong rồi hỏi về bước khiến họ mất nhiều thời gian nhất.
+  - title: Thực hành tổng hợp
+    lessons:
+      - type: article
+        title: "Từ ghi chép đến thử nghiệm"
+        minutes: 12
+        body: |
+          ## Tình huống
+          Ghi chép “P03 mở ba phòng để xem giờ” là hành vi. “P03 muốn có lịch tổng hợp” là giả thuyết. Giữ hai cột riêng để nhóm không nhầm một suy đoán với lời người tham gia.
+
+          ## Thực hành
+          Tạo bản giấy có lịch theo giờ và giao nhiệm vụ tìm một phòng trống lúc 15 giờ. Ghi số lần mở chi tiết và kết quả chọn phòng. Kiểm tra thêm với người khác trước khi kết luận.
+      - type: quiz
+        title: Kiểm tra cuối khóa bằng tình huống
+        minutes: 5
+        questions:
+          - q: "Cách mở đầu nào gợi lại một sự kiện cụ thể?"
+            options: ["Bạn thích bộ lọc không?","Bạn sẽ đặt thường xuyên chứ?","Lần gần nhất bạn tìm phòng ra sao?","Bạn cần lịch mới đúng không?"]
+            answer: 2
+            explain: "Một trải nghiệm cụ thể giúp người tham gia nhớ lại các bước."
+          - q: "Đâu là quan sát trực tiếp?"
+            options: ["P03 mở ba phòng","P03 ghét tìm kiếm","P03 muốn có lịch","P03 không tập trung"]
+            answer: 0
+            explain: "Số lần mở là hành vi có thể ghi nhận."
+          - q: "Người tham gia từ chối ghi âm. Bạn làm gì?"
+            options: ["Vẫn ghi âm","Hỏi họ có đồng ý cho ghi chú không","Yêu cầu giải thích","Tự động bật ghi hình"]
+            answer: 1
+            explain: "Tôn trọng lựa chọn và xin phép riêng cho cách ghi nhận khác."
+discussion:
+  title: "Có nên gợi ý khi người dùng dừng lại?"
+  question: "Bạn tham gia im lặng khá lâu ở bước chọn phòng. Em có nên chỉ nút lọc không?"
+  answer: "Bạn có thể hỏi “Bạn đang tìm gì ở bước này?” Nếu cần hỗ trợ để đi tiếp, ghi rõ thời điểm hỗ trợ và tách kết quả đó khỏi lượt tự hoàn thành."
+  openTitle: "Xử lý hai ý kiến trái chiều"
+  openQuestion: "Một bạn thích xem theo phòng, một bạn thích xem theo giờ. Em nên nhóm ghi chép theo tiêu chí nào?"
+  review: "Nhóm mình đã chuyển từ hỏi thích hay không sang hỏi về lần đặt phòng gần nhất. Bọn mình thu được cả những bước diễn ra ngoài ứng dụng."
+  reply: "Bạn nhớ ghi riêng các bước trao đổi trong nhóm chat. Đó có thể là lý do nhiều người phải quay lại màn chọn giờ."
+  openReview: "Bảng hành vi và giả thuyết giúp nhóm đỡ tranh luận cảm tính. Muốn có thêm một mẫu tổng hợp sau nhiều buổi phỏng vấn."

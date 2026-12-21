@@ -26,12 +26,13 @@ class AuthorizationCatalogContractTest {
                 .contains("user.profile.read.self", "commerce.order.create.self")
                 .allMatch(permission -> !permission.startsWith("ROLE_") && !permission.startsWith("PERM_"));
 
-        // V8 seeds the token's entitlements and V10 retires the narrow staff roles; replayed in order they must grant
-        // each role exactly what the catalog says
+        // Replay the role permission migrations in order, including additive self-service permissions, so each role
+        // is checked against the final seeded permission set.
         Map<String, Set<String>> seeded = new HashMap<>();
-        Pattern insert = Pattern.compile("INSERT INTO role_permission \\(role_code, permission\\) VALUES \\('([^']+)', '([^']+)'\\)");
+        Pattern insert = Pattern.compile("INSERT(?: IGNORE)?\\s+INTO role_permission\\s+\\(role_code, permission\\)\\s+VALUES\\s+\\('([^']+)', '([^']+)'\\)");
         Pattern delete = Pattern.compile("DELETE FROM role_permission WHERE role_code IN \\(([^)]*)\\)");
-        for (String file : new String[] {"V8__role_permissions.sql", "V13__single_admin_role.sql"}) {
+        for (String file : new String[] {"V8__role_permissions.sql", "V13__single_admin_role.sql",
+                "V14__platform_admin_self_service_permissions.sql"}) {
             String sql = Files.readString(Path.of("src", "main", "resources", "db", "migration", file));
             Matcher step = Pattern.compile(insert.pattern() + "|" + delete.pattern()).matcher(sql);
             while (step.find()) {

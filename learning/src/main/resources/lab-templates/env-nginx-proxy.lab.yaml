@@ -63,7 +63,9 @@ lab:
       body: |
         Bật gzip cho kiểu `application/json` để trình duyệt nhận dữ liệu đã nén.
       checkScript: |
-        curl -fsS -H 'Accept-Encoding: gzip' -D - -o /dev/null http://localhost/ | grep -qi '^content-encoding: gzip' || { echo 'Phản hồi chưa được nén gzip'; exit 1; }
+        headers=$(curl -fsS -H 'Accept-Encoding: gzip' -D - -o /dev/null http://localhost/) || exit 1
+        echo "$headers" | grep -qi '^content-type: application/json' || { echo 'Cổng 80 chưa trả JSON từ API'; exit 1; }
+        echo "$headers" | grep -qi '^content-encoding: gzip' || { echo 'Phản hồi JSON chưa được nén gzip'; exit 1; }
       solveScript: |
         cat > /etc/nginx/sites-available/default <<'CONF'
         server {

@@ -15,6 +15,7 @@ import com.cinx.learning.shared.domain.CourseStatus;
 import com.cinx.learning.catalog.application.query.CourseView;
 import com.cinx.learning.catalog.application.query.CourseInfo;
 import com.cinx.learning.catalog.application.query.CourseImageInfo;
+import com.cinx.learning.catalog.application.query.LessonInfo;
 import com.cinx.learning.catalog.application.ICourseService;
 import com.cinx.learning.community.application.UserSummaryDirectory;
 import com.cinx.learning.community.application.query.UserSummaryView;
@@ -30,6 +31,7 @@ import com.cinx.learning.featured.application.query.FeaturedReviewView;
 import com.cinx.learning.featured.application.query.PublicStatsView;
 import com.cinx.learning.featured.domain.FeaturedCourse;
 import com.cinx.learning.featured.domain.FeaturedLearningPath;
+import com.cinx.learning.featured.domain.FeaturedPathLesson;
 import com.cinx.learning.featured.domain.FeaturedReview;
 import com.cinx.learning.featured.domain.FeaturedCourseRepository;
 import com.cinx.learning.featured.domain.FeaturedLearningPathRepository;
@@ -45,6 +47,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -97,7 +100,7 @@ public class FeaturedContentService implements IFeaturedContentService {
         }
         return new FeaturedPathDetailView(path.getId(), path.getName(), path.getRoleTitle(),
                 path.getEstimatedMonths(), path.getHoursPerWeek(), path.getDescription(),
-                List.copyOf(path.getOutcomes()), courses);
+                List.copyOf(path.getOutcomes()), path.getItems(), courses);
     }
 
     @Override
@@ -153,6 +156,7 @@ public class FeaturedContentService implements IFeaturedContentService {
     @Transactional
     public FeaturedPathView createPath(UpsertFeaturedPathCommand request) {
         List<String> courseIds = validatedPathCourses(request.courseIds());
+        List<FeaturedPathLesson> items = resolveItems(courseIds, request.items(), null);
         FeaturedLearningPath path = FeaturedLearningPath.builder()
                 .name(request.name().trim())
                 .roleTitle(request.roleTitle().trim())
@@ -161,6 +165,7 @@ public class FeaturedContentService implements IFeaturedContentService {
                 .active(request.active() == null || request.active())
                 .sortOrder(pathRepository.maxSortOrder() + 1)
                 .courseIds(new ArrayList<>(courseIds))
+                .items(items)
                 .description(Text.trimToNull(request.description()))
                 .outcomes(new ArrayList<>(cleanOutcomes(request.outcomes())))
                 .build();
@@ -173,6 +178,7 @@ public class FeaturedContentService implements IFeaturedContentService {
     public FeaturedPathView updatePath(String id, UpsertFeaturedPathCommand request) {
         FeaturedLearningPath path = paths().require(id);
         List<String> courseIds = validatedPathCourses(request.courseIds());
+        List<FeaturedPathLesson> items = resolveItems(courseIds, request.items(), path.getItems());
         path.setName(request.name().trim());
         path.setRoleTitle(request.roleTitle().trim());
         path.setEstimatedMonths(request.estimatedMonths());
@@ -182,6 +188,7 @@ public class FeaturedContentService implements IFeaturedContentService {
         }
         path.getCourseIds().clear();
         path.getCourseIds().addAll(courseIds);
+        path.setItems(items);
         path.setDescription(Text.trimToNull(request.description()));
         path.getOutcomes().clear();
         path.getOutcomes().addAll(cleanOutcomes(request.outcomes()));
@@ -340,7 +347,85 @@ public class FeaturedContentService implements IFeaturedContentService {
                 .toList();
         return new FeaturedPathView(path.getId(), path.getName(), path.getRoleTitle(), path.getEstimatedMonths(),
                 path.getHoursPerWeek(), path.getSortOrder(), path.getActive(), courses,
-                path.getDescription(), List.copyOf(path.getOutcomes()));
+                path.getDescription(), List.copyOf(path.getOutcomes()), path.getItems());
+    }
+
+    /** Validates curated lesson items and keeps explicit order, phase boundaries and legacy all-lesson behavior. */
+    private List<FeaturedPathLesson> resolveItems(List<String> courseIds,
+                                                   List<FeaturedPathLesson> requested,
+                                                   List<FeaturedPathLesson> previous) {
+        Set<String> courseSet = new HashSet<>(courseIds);
+        Map<String, List<String>> availableByCourse = new LinkedHashMap<>();
+        catalogLookup.publishedLessonsOfCourses(courseIds).forEach((courseId, lessons) ->
+                availableByCourse.put(courseId, lessons.stream().map(LessonInfo::getStableId)
+                        .filter(Objects::nonNull).toList()));
+        Map<String, CourseInfo> courses = publishedCoursesById(courseIds);
+
+        List<FeaturedPathLesson> source = requested;
+        if (source == null && previous != null && !previous.isEmpty()) {
+            source = new ArrayList<>();
+            Set<String> retainedCourses = new HashSet<>();
+            for (FeaturedPathLesson item : previous) {
+                if (item != null && courseSet.contains(item.courseId())
+                        && availableByCourse.getOrDefault(item.courseId(), List.of()).contains(item.lessonId())) {
+                    source.add(item);
+                    retainedCourses.add(item.courseId());
+                }
+            }
+            for (String courseId : courseIds) {
+                if (!retainedCourses.contains(courseId)) {
+                    String phase = courses.containsKey(courseId) ? courses.get(courseId).getTitle() : courseId;
+                    for (String lessonId : availableByCourse.getOrDefault(courseId, List.of())) {
+                        source.add(new FeaturedPathLesson(courseId, lessonId, source.size(), phase));
+                    }
+                }
+            }
+        } else if (source == null) {
+            source = new ArrayList<>();
+            for (String courseId : courseIds) {
+                String phase = courses.containsKey(courseId) ? courses.get(courseId).getTitle() : courseId;
+                for (String lessonId : availableByCourse.getOrDefault(courseId, List.of())) {
+                    source.add(new FeaturedPathLesson(courseId, lessonId, source.size(), phase));
+                }
+            }
+        }
+        if (source.isEmpty()) {
+            throw new BadRequestException(ErrorCode.VALIDATION_FAILED, "A featured path must contain published lessons");
+        }
+
+        Set<String> seen = new HashSet<>();
+        Set<String> coursesWithLessons = new HashSet<>();
+        List<FeaturedPathLesson> result = new ArrayList<>();
+        for (int index = 0; index < source.size(); index++) {
+            FeaturedPathLesson item = source.get(index);
+            if (item == null || !courseSet.contains(item.courseId())) {
+                throw new BadRequestException(ErrorCode.VALIDATION_FAILED,
+                        "Featured path lessons must belong to a course in the path");
+            }
+            if (requested != null && !Objects.equals(item.orderIndex(), index)) {
+                throw new BadRequestException(ErrorCode.VALIDATION_FAILED,
+                        "Featured path lesson orderIndex values must be consecutive starting from zero");
+            }
+            String key = item.courseId() + "\u0000" + item.lessonId();
+            if (!seen.add(key)) {
+                throw new BadRequestException(ErrorCode.VALIDATION_FAILED, "A lesson can only appear once in a featured path");
+            }
+            if (!availableByCourse.getOrDefault(item.courseId(), List.of()).contains(item.lessonId())) {
+                throw new BadRequestException(ErrorCode.COURSE_STATUS_INVALID,
+                        "Featured paths may only contain published lessons from their selected course");
+            }
+            String phase = Text.trimToNull(item.phase());
+            if (phase != null && phase.length() > 120) {
+                throw new BadRequestException(ErrorCode.VALIDATION_FAILED, "A featured path phase is limited to 120 characters");
+            }
+            coursesWithLessons.add(item.courseId());
+            result.add(new FeaturedPathLesson(item.courseId(), item.lessonId(), index, phase));
+        }
+        if (!coursesWithLessons.containsAll(courseIds)) {
+            throw new BadRequestException(ErrorCode.VALIDATION_FAILED,
+                    "Choose at least one published lesson for each course in the featured path");
+        }
+        return result;
     }
 
     private static List<String> cleanOutcomes(List<String> outcomes) {

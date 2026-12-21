@@ -29,3 +29,18 @@ learners:
   - handle: yen-ly
     name: Lý Hải Yến
     gender: 1
+  - handle: bao-tran
+    name: Trần Gia Bảo
+    gender: 0
+  - handle: linh-do
+    name: Đỗ Khánh Linh
+    gender: 1
+  - handle: duc-le
+    name: Lê Anh Đức
+    gender: 0
+  - handle: thao-nguyen
+    name: Nguyễn Minh Thảo
+    gender: 1
+  - handle: khang-ho
+    name: Hồ Duy Khang
+    gender: 0

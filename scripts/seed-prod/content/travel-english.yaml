@@ -1,0 +1,69 @@
+key: travel-english
+title: Tiếng Anh du lịch khi kế hoạch thay đổi
+category: Ngoại ngữ
+instructor: quynh-anh
+price: 129000
+certificate: true
+description: Luyện ba cuộc hội thoại ngắn ở ga tàu và khách sạn. Học cách hỏi chuyến thay thế, báo đến muộn và xác nhận lại thông tin dễ nghe nhầm.
+outcomes:
+  - Hỏi chuyến thay thế và điều kiện dùng lại vé
+  - Báo khách sạn về giờ đến dự kiến
+  - Xác nhận lại giờ và các số dễ nghe nhầm
+sections:
+  - title: Bắt đầu từ tình huống thực tế
+    lessons:
+      - type: article
+        title: "Hỏi chuyến tiếp theo"
+        minutes: 8
+        preview: true
+        body: |
+          ## Tình huống
+          Bạn đến ga lúc 14 giờ 10 và vừa lỡ tàu. Mở lời bằng “I missed my train to York. When is the next one?” Nếu được trả lời “At a quarter to three”, hãy ghi 14 giờ 45.
+
+          ## Thực hành
+          Hỏi tiếp “Can I use this ticket on the next train?” Đọc thành tiếng cả hai câu rồi đổi điểm đến. Đừng mặc định vé cũ dùng được cho chuyến sau.
+      - type: article
+        title: "Báo khách sạn về giờ đến"
+        minutes: 12
+        body: |
+          ## Tình huống
+          “I have a reservation under Tran. My train is delayed, so I expect to arrive around 10 p.m.” Từ under đi với tên trên đặt phòng. Around cho biết đây là giờ dự kiến.
+
+          ## Thực hành
+          Thêm “Could you hold the room for me?” rồi hỏi cách nhận chìa khóa nếu quầy đóng cửa. Ghi âm đoạn nói khoảng 20 giây với họ và giờ đến của bạn.
+  - title: Thực hành tổng hợp
+    lessons:
+      - type: article
+        title: "Nhắc lại số và thời gian"
+        minutes: 12
+        body: |
+          ## Tình huống
+          Fifteen và fifty dễ nghe nhầm trong nhà ga. Bạn có thể hỏi “Did you say fifteen or fifty?” rồi đọc từng chữ số để kiểm tra. Khi xác nhận giờ, thêm a.m. hoặc p.m. nếu ngữ cảnh chưa rõ.
+
+          ## Thực hành
+          Đóng vai lễ tân nói “The shuttle leaves at six fifteen.” Người còn lại xác nhận “Just to confirm, that’s 6:15 a.m., right?” Đổi vai với 6:50 và ghi lại giờ nghe được.
+      - type: quiz
+        title: Kiểm tra cuối khóa bằng tình huống
+        minutes: 5
+        questions:
+          - q: "A quarter to three là mấy giờ?"
+            options: ["3:15","2:45","3:45","2:15"]
+            answer: 1
+            explain: "To chỉ số phút còn lại trước mốc giờ."
+          - q: "Câu nào dùng để hỏi vé hiện tại có dùng cho chuyến sau được không?"
+            options: ["Where is the platform?","I missed my train.","Can I use this ticket on the next train?","Is the room ready?"]
+            answer: 2
+            explain: "Use this ticket nêu rõ bạn muốn dùng lại vé hiện có."
+          - q: "Trong câu “I have a reservation under Tran”, Tran là gì?"
+            options: ["Tên trên đặt phòng","Tên chuyến tàu","Tên loại phòng","Giờ nhận phòng"]
+            answer: 0
+            explain: "Under đi với tên dùng khi đặt phòng."
+discussion:
+  title: "Cách nói giờ kém"
+  question: "Nếu nghe “a quarter past three” thì em ghi 2 giờ 45 hay 3 giờ 15?"
+  answer: "Past chỉ số phút đã qua mốc giờ nên là 3 giờ 15. A quarter to three mới là 2 giờ 45. Bạn thử vẽ kim phút ở số 3 và số 9 để nhớ."
+  openTitle: "Đặt phòng hộ người khác"
+  openQuestion: "Nếu bạn đồng hành đứng tên đặt phòng thì mình giới thiệu với lễ tân bằng câu nào?"
+  review: "Mình thu âm đoạn báo trễ và phát hiện trước đây toàn quên nói tên đặt phòng. Mẫu hội thoại ngắn, dễ thay thông tin."
+  reply: "Bạn luyện thêm một lượt với giờ đến sau nửa đêm và nói cả ngày đến để lễ tân kiểm tra đúng đặt phòng nhé."
+  openReview: "Cặp fifteen và fifty rất sát tình huống ở ga. Mình mong có bản nghe với tiếng ồn nền để luyện thêm."

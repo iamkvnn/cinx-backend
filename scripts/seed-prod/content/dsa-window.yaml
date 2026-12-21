@@ -1,0 +1,96 @@
+key: dsa-window
+title: "Cấu trúc dữ liệu và giải thuật với Java"
+category: Thuật toán
+instructor: minh-tuan
+price: 419000
+certificate: true
+requires_lab: true
+description: >-
+  Tìm chuỗi lượt quét liên tiếp dài nhất không trùng mã. Từ cách duyệt trực tiếp, bạn xây thuật toán cửa sổ trượt bằng Java, phân tích thời gian kỳ vọng và so sánh hai lời giải để tìm những lỗi chỉ xuất hiện ở dữ liệu biên.
+outcomes:
+  - "Từ duyệt mọi đoạn đến cửa sổ trượt"
+  - "Giữ bất biến khi gặp lại phần tử"
+  - "Chứng minh và kiểm tra chéo"
+  - "So sánh hai thuật toán tìm đoạn không lặp"
+sections:
+  - title: "Từ duyệt mọi đoạn đến cửa sổ trượt"
+    lessons:
+      - type: article
+        title: "Từ duyệt mọi đoạn đến cửa sổ trượt"
+        minutes: 15
+        preview: true
+        body: |
+          ## Từ duyệt mọi đoạn đến cửa sổ trượt
+          Nhật ký quét mã 4, 7, 4, 9 có đoạn không trùng dài nhất là 7, 4, 9. Thử từng điểm bắt đầu rồi quét tới phần tử lặp mất thời gian bậc hai nếu mọi mã đều khác. Ta có thể tái sử dụng thông tin về lần xuất hiện gần nhất.
+
+          ```
+          Map<Integer,Integer> last = new HashMap<>();
+          last.put(4, 0);
+          last.put(7, 1);
+          int previous = last.getOrDefault(4, -1);
+          ```
+
+          ## Thử trên dữ liệu của bạn
+          Vẽ bảng gồm vị trí, mã, lần gặp trước và biên trái. Khi đọc số 4 ở vị trí 2, đoạn hợp lệ dài nhất kết thúc ở đây bắt đầu từ 1.
+      - type: article
+        title: "Giữ bất biến khi gặp lại phần tử"
+        minutes: 15
+        body: |
+          ## Giữ bất biến khi gặp lại phần tử
+          Đoạn từ left đến right phải không có mã trùng. Khi mã đã từng xuất hiện trước left thì không cần bỏ thêm phần tử. Nếu lần trước nằm trong cửa sổ, dịch biên trái tới ngay sau nó.
+
+          ```
+          int previous = last.getOrDefault(value, -1);
+          left = Math.max(left, previous + 1);
+          last.put(value, right);
+          int length = right - left + 1;
+          ```
+
+          ## Thử trên dữ liệu của bạn
+          Lần theo dãy 1, 2, 2, 1. Khi xử lý số cuối, biên trái vẫn là 2. Nếu gán thẳng previous + 1 thì đoạn chứa hai số 2 sẽ bị tính nhầm.
+      - type: quiz
+        title: "Kiểm tra kiến thức về từ duyệt mọi đoạn đến cửa sổ trượt"
+        minutes: 6
+        questions:
+          - q: "Với 4 7 4 9, đoạn không trùng dài nhất có độ dài nào?"
+            options: ["1","2","3","4"]
+            answer: 2
+            explain: "Đoạn 7 4 9 dài ba và toàn dãy có mã 4 lặp."
+          - q: "Biên trái là 5, lần trước gặp mã ở 2. Biên mới là gì?"
+            options: ["2","3","5","6"]
+            answer: 2
+            explain: "Lần xuất hiện trước nằm ngoài cửa sổ nên biên không lùi."
+          - q: "Với k mã phân biệt, bảng lưu vị trí cuối cần bao nhiêu mục?"
+            options: ["k","k bình phương","Luôn là 1","2 mũ k"]
+            answer: 0
+            explain: "Mỗi mã dùng một mục và cập nhật giá trị tại chỗ."
+  - title: "Chứng minh và kiểm tra chéo"
+    lessons:
+      - type: article
+        title: "Chứng minh và kiểm tra chéo"
+        minutes: 10
+        body: |
+          ## Chứng minh và kiểm tra chéo
+          Mỗi vị trí được duyệt đúng một lần. Với thao tác bảng băm có chi phí trung bình hằng số, thời gian kỳ vọng là O(n). Bộ nhớ phụ thuộc số mã khác nhau. Chỉ thay kết quả tốt nhất khi đoạn mới dài hơn để giữ vị trí sớm nhất.
+
+          ## Thử trên dữ liệu của bạn
+          Viết bộ giải chậm dùng Set cho từng điểm bắt đầu. So sánh với bản tối ưu trên dãy dài từ 0 tới 8 chỉ dùng ba mã. Ghi lại phản ví dụ đầu tiên nếu độ dài hoặc vị trí khác nhau.
+      - type: lab
+        title: "Tìm đoạn dài nhất không lặp mã"
+        minutes: 30
+        template: java-window
+      - type: assignment
+        title: "So sánh hai thuật toán tìm đoạn không lặp"
+        minutes: 60
+        summary: "Nộp mã của hai cách giải, bảng theo dõi biên trái với dãy 1 2 2 1 và kết quả kiểm thử chéo. Phân tích thời gian, bộ nhớ và cách xử lý đồng hạng."
+        description: |
+          ## Sản phẩm cần bàn giao
+          Nộp mã của hai cách giải, bảng theo dõi biên trái với dãy 1 2 2 1 và kết quả kiểm thử chéo. Phân tích thời gian, bộ nhớ và cách xử lý đồng hạng.
+
+          ## Hình thức nộp
+          Trình bày trong PDF gồm các bước tái hiện, phần mã hoặc cấu hình liên quan, kết quả thực tế và một trường hợp từng làm bạn gặp lỗi.
+
+          ## Thang điểm
+          - 5 điểm cho kết quả đáp ứng đề bài.
+          - 3 điểm cho kiểm tra trường hợp biên và bằng chứng chạy thử.
+          - 2 điểm cho giải thích lựa chọn và hướng dẫn tái hiện.
