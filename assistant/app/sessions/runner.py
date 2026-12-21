@@ -107,6 +107,7 @@ class TurnRunner:
         except asyncio.CancelledError:
             # stopped before the stream began (opening the session, clearing an earlier log): end the turn here
             await self._end_if_running(prepared.turn_id)
+            raise
         finally:
             self._cancelled.discard(prepared.turn_id)
 
@@ -166,6 +167,7 @@ class TurnRunner:
                     await self.end(db, turn, code, detail, code == "INTERRUPTED", seq)
                     await db.commit()
                     self._notify(prepared.turn_id)
+                raise
             except Exception:
                 logger.exception("Turn %s failed outside the agent run", prepared.turn_id)
                 await db.rollback()

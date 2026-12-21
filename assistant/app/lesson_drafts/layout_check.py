@@ -409,6 +409,9 @@ class _Fit:
         return sum(rows) + gap * max(0, len(rows) - 1)
 
 
+MAX_GRID_LOOP = 256  # bounds the search loops: the grid size is read from a file
+
+
 def code_room(scenes: list[dict[str, Any]] | None, font: str = "jakarta",
               components: dict[str, Any] | None = None) -> tuple[int, int]:
     """(columns, rows) the smallest code region needs to hold the course's code at the body step, shrunk to the minimum:
@@ -421,11 +424,11 @@ def code_room(scenes: list[dict[str, Any]] | None, font: str = "jakarta",
     if not codes:
         return 1, 1
     grid_cols, grid_rows = grid_size(m)
-    for cols in range(1, grid_cols + 1):
+    for cols in range(1, min(grid_cols, MAX_GRID_LOOP) + 1):
         width = fit.region_box(region, Box(cell_box(m, {"col": 1, "row": 1, "colSpan": cols, "rowSpan": 1}).w, 10.0)).w
         if all(fit.needed(region, scene, Box(width, 10.0))[0] != math.inf for scene in codes):
             break
-    for rows in range(1, grid_rows + 1):
+    for rows in range(1, min(grid_rows, MAX_GRID_LOOP) + 1):
         box = fit.region_box(region, cell_box(m, {"col": 1, "row": 1, "colSpan": cols, "rowSpan": rows}))
         if all(fit.needed(region, scene, box)[0] <= box.h for scene in codes):
             break

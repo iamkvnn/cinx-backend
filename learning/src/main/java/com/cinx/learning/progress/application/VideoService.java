@@ -30,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 
 @Service
@@ -201,7 +202,7 @@ public class VideoService implements IVideoService {
         if (previousTrackingTime == null) {
             return 0;
         }
-        long elapsedCap = Math.min(Math.max(Duration.between(previousTrackingTime, now).getSeconds(), 0), MAX_CREDITED_HEARTBEAT_SECONDS);
+        long elapsedCap = Math.min(Math.max(Duration.between(previousTrackingTime.atZone(ZoneId.systemDefault()), now.atZone(ZoneId.systemDefault())).getSeconds(), 0), MAX_CREDITED_HEARTBEAT_SECONDS);
         return (int) Math.min(positionDelta, elapsedCap);
     }
 }

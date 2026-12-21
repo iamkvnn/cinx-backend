@@ -22,7 +22,7 @@ public final class CinxServiceTokenRequestInterceptor implements RequestIntercep
     private final String clientSecret;
     private final String audience;
     private final Clock clock;
-    private volatile Token token;
+    private Token token;
 
     public CinxServiceTokenRequestInterceptor(RestClient.Builder builder, String tokenUri,
                                               String clientId, String clientSecret,

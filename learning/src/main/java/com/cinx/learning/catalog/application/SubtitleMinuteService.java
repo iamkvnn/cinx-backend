@@ -50,12 +50,12 @@ public class SubtitleMinuteService {
             long hold = Math.min(longest, limit.get());
             return reserve(owner, jobId, hold < 1 ? 1 : hold, limit.get(), now);
         }
-        return reserve(owner, jobId, minutes(durationSeconds), limit.get(), now);
+        return reserve(owner, jobId, toMinutes(durationSeconds), limit.get(), now);
     }
 
     /** The job finished: charge what subtitle-ai measured, or what was held when it did not say. */
     public void settle(String jobId, Double measuredSeconds) {
-        ledger.settle(jobId, measuredSeconds == null || measuredSeconds <= 0 ? null : minutes(measuredSeconds), LocalDateTime.now(clock));
+        ledger.settle(jobId, measuredSeconds == null || measuredSeconds <= 0 ? null : toMinutes(measuredSeconds), LocalDateTime.now(clock));
     }
 
     /** The job failed: nothing is charged. */
@@ -68,7 +68,7 @@ public class SubtitleMinuteService {
         return ledger.reserve(owner, period, jobId, minutes, limit, now) ? null : Refusal.NO_MINUTES;
     }
 
-    static long minutes(double seconds) {
+    static long toMinutes(double seconds) {
         return Math.max(1, (long) Math.ceil(seconds / 60.0));
     }
 }
