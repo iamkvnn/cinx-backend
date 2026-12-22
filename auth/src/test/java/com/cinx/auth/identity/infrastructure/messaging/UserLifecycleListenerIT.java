@@ -11,7 +11,6 @@ import com.cinx.auth.account.application.AccountService;
 import com.cinx.auth.account.application.command.LoginCommand;
 import com.cinx.auth.account.application.command.RegisterCommand;
 import com.cinx.auth.account.application.command.VerifyEmailCommand;
-import com.cinx.auth.account.application.port.MailCodeSender;
 import com.cinx.auth.session.application.AuthOutcome;
 import com.cinx.auth.shared.domain.Client;
 import java.util.Map;
@@ -20,7 +19,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /** A user.instructor.verified event grants INSTRUCTOR in the database, and the next login token carries it. */
 class UserLifecycleListenerIT extends AbstractMySqlContainerTest {
@@ -28,7 +26,6 @@ class UserLifecycleListenerIT extends AbstractMySqlContainerTest {
 
     @Autowired AccountService accounts;
     @Autowired UserLifecycleListener listener;
-    @MockitoBean MailCodeSender mail;
 
     @Test
     @Tag("TC-AUTH-04-03.1")

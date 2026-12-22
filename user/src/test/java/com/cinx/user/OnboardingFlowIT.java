@@ -10,7 +10,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.cinx.user.profile.application.UserEvents;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -19,21 +18,17 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Tag;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 /** Onboarding over HTTP against a real MySQL: one request, the idempotent replay and the 409 conflict. */
-@AutoConfigureMockMvc
 class OnboardingFlowIT extends AbstractMySqlContainerTest {
     private static final String PATH = "/api/v1/profiles/me/onboarding";
 
     @Autowired MockMvc mockMvc;
     @Autowired JdbcTemplate jdbc;
-    @MockitoBean UserEvents userEvents;
 
     private String terms;
     private String privacy;
@@ -64,8 +59,8 @@ class OnboardingFlowIT extends AbstractMySqlContainerTest {
         assertThat(jdbc.queryForList("select policy_id from policy_acceptance where user_id = ?", String.class, userId))
                 .containsExactlyInAnyOrder(terms, privacy);
         assertThat(jdbc.queryForObject("select goal from learner_profile where user_id = ?", String.class, userId)).isEqualTo("SKILL_UP");
-        verify(userEvents, times(1)).publishProfileOnboarded(any(), eq(userId));
-        verify(userEvents, times(1)).publishPreferredCategoriesUpdated(userId, List.of("c1", "c2"));
+        verify(events, times(1)).publishProfileOnboarded(any(), eq(userId));
+        verify(events, times(1)).publishPreferredCategoriesUpdated(userId, List.of("c1", "c2"));
     }
 
     @Test
@@ -81,8 +76,8 @@ class OnboardingFlowIT extends AbstractMySqlContainerTest {
         onboard(userId, "key-2", body(List.of("c1"))).andExpect(status().isConflict());
 
         assertThat(jdbc.queryForObject("select count(*) from `user` where user_id = ?", Integer.class, userId)).isEqualTo(1);
-        verify(userEvents, times(1)).publishProfileOnboarded(any(), eq(userId));
-        verify(userEvents, times(1)).publishPreferredCategoriesUpdated(userId, List.of("c1"));
+        verify(events, times(1)).publishProfileOnboarded(any(), eq(userId));
+        verify(events, times(1)).publishPreferredCategoriesUpdated(userId, List.of("c1"));
     }
 
     private ResultActions onboard(String userId, String key, String body) throws Exception {

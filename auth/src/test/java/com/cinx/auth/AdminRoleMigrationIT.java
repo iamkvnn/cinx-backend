@@ -24,7 +24,7 @@ class AdminRoleMigrationIT {
     }
 
     @Test
-    void retiredStaffRolesBecomePlatformAdminWhenTheLatestMigrationsApplyOnTopOfV12() throws Exception {
+    void retiredStaffRolesBecomePlatformAdminWhenV13AppliesOnTopOfV12() throws Exception {
         try (MySQLContainer<?> mysql = new MySQLContainer<>("mysql:8.0").withTmpFs(Map.of("/var/lib/mysql", "rw"))) {
             mysql.start();
             flyway(mysql, "12").migrate();
@@ -35,7 +35,7 @@ class AdminRoleMigrationIT {
                 account(s, "a-admin", "admin@example.test", "LEARNER", "PLATFORM_ADMIN");
                 account(s, "a-learner", "learner@example.test", "LEARNER");
 
-                flyway(mysql, null).migrate();
+                flyway(mysql, "13").migrate();
 
                 assertThat(roles(s, "a-reviewer")).containsExactlyInAnyOrder("LEARNER", "PLATFORM_ADMIN");
                 assertThat(roles(s, "a-finance")).containsExactlyInAnyOrder("LEARNER", "PLATFORM_ADMIN");

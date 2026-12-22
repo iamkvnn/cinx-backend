@@ -38,6 +38,8 @@ class CommerceApplicationIT extends AbstractMySqlContainerTest {
 
     @Test
     void concurrentRepeatedCallbackCreatesOnePaymentAndOnePaidEvent() throws Exception {
+        // the database is shared with the other integration tests of this module
+        outbox.deleteAll();
         orders.save(CommerceOrder.builder().id("concurrent-order").userId("user-1").idempotencyKey("it-key").requestFingerprint("it-fingerprint")
                 .originalAmount(new BigDecimal("100.00")).discountAmount(BigDecimal.ZERO)
                 .totalAmount(new BigDecimal("100.00")).status(OrderStatus.PENDING).build());
