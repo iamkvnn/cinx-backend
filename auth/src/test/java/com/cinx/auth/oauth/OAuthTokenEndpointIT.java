@@ -14,13 +14,11 @@ import java.util.Map;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** POST /oauth/token against the real Spring stack and MySQL: a service secret gets a 5-minute token, a wrong one is refused. */
-@AutoConfigureMockMvc
 class OAuthTokenEndpointIT extends AbstractMySqlContainerTest {
     private static final String CLIENT = "cinx-learning-service";
     private static final String AUDIENCE = "cinx-assistant-internal";

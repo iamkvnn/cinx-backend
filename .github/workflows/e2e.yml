@@ -1,0 +1,106 @@
+name: E2E
+
+# Run by hand on main: the images `deploy.yml` pushed for main, against the system tests of cinx-web and cinx-fe-admin.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: e2e
+  cancel-in-progress: false
+
+env:
+  # the services deploy.yml publishes; the lab runner is not one of them and is built here
+  IMAGES: eureka gateway auth user commerce learning notification reporting
+
+jobs:
+  system-tests:
+    name: System tests
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: cinx-backend
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ${{ github.repository_owner }}/cinx-web
+          ref: main
+          path: cinx-web
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ${{ github.repository_owner }}/cinx-fe-admin
+          ref: main
+          path: cinx-fe-admin
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          package_json_file: cinx-web/package.json
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: |
+            cinx-web/pnpm-lock.yaml
+            cinx-fe-admin/pnpm-lock.yaml
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - name: Install the apps, the browser and the seed's dependency
+        run: |
+          (cd cinx-web && pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium)
+          (cd cinx-fe-admin && pnpm install --frozen-lockfile)
+          pip install argon2-cffi
+
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull the images of main
+        run: |
+          owner=$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')
+          for service in $IMAGES; do
+            docker pull -q "ghcr.io/$owner/cinx-$service:latest"
+            docker tag "ghcr.io/$owner/cinx-$service:latest" "cinx-$service:local"
+          done
+
+      - name: Build the lab runner and its Python sandbox
+        working-directory: cinx-backend
+        run: |
+          docker build -q -f runner/Dockerfile -t cinx-runner:local .
+          docker build -q -t cinx-runner/python:3.12 runner/images/python-3.12
+
+      - name: Write the throwaway env files and keys
+        run: python3 cinx-backend/scripts/e2e/ci_env.py cinx-backend
+
+      - name: Run the system tests
+        working-directory: cinx-web
+        env:
+          E2E_CHANNEL: chromium
+        run: |
+          DOCKER_SOCKET_GID=$(stat -c %g /var/run/docker.sock) CINX_BACKEND=../cinx-backend node e2e/system/full.mjs
+
+      - name: Service logs
+        if: failure()
+        run: |
+          mkdir -p logs
+          for c in $(docker ps -a --filter name=thesis-e2e --format '{{.Names}}'); do docker logs "$c" > "logs/$c.log" 2>&1; done
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: e2e-results
+          retention-days: 14
+          if-no-files-found: ignore
+          include-hidden-files: true
+          path: |
+            cinx-web/e2e/.out/system/report.json
+            cinx-web/e2e/.out/system/results
+            logs

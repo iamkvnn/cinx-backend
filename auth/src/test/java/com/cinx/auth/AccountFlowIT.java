@@ -11,7 +11,6 @@ import com.cinx.auth.account.application.AccountService;
 import com.cinx.auth.account.application.command.LoginCommand;
 import com.cinx.auth.account.application.command.RegisterCommand;
 import com.cinx.auth.account.application.command.VerifyEmailCommand;
-import com.cinx.auth.account.application.port.MailCodeSender;
 import com.cinx.auth.session.application.AuthOutcome;
 import com.cinx.auth.shared.application.AuthException;
 import com.cinx.auth.shared.domain.Client;
@@ -21,14 +20,12 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /** Register, verify the mailed code, sign in and the guessing lock, against a real MySQL with the real migrations. */
 class AccountFlowIT extends AbstractMySqlContainerTest {
     private static final String PASSWORD = "Str0ng-Pass-2026!";
 
     @Autowired AccountService accounts;
-    @MockitoBean MailCodeSender mail;
 
     @Test
     void emptyDatabaseMigratesAndContextLoads() {

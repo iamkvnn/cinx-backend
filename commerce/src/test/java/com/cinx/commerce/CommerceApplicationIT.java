@@ -38,6 +38,8 @@ class CommerceApplicationIT extends AbstractMySqlContainerTest {
 
     @Test
     void concurrentRepeatedCallbackCreatesOnePaymentAndOnePaidEvent() throws Exception {
+        // the database is shared with the other integration tests of this module
+        outbox.deleteAll();
         orders.save(CommerceOrder.builder().id("concurrent-order").userId("user-1").idempotencyKey("it-key").requestFingerprint("it-fingerprint")
                 .originalAmount(new BigDecimal("100.00")).discountAmount(BigDecimal.ZERO)
                 .totalAmount(new BigDecimal("100.00")).status(OrderStatus.PENDING).build());
@@ -57,7 +59,7 @@ class CommerceApplicationIT extends AbstractMySqlContainerTest {
             assertThat(firstResult == SettlementOutcome.APPLIED ^ secondResult == SettlementOutcome.APPLIED).isTrue();
         }
 
-        assertThat(jdbc.queryForObject("select count(*) from payment", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from payment where order_id = ?", Integer.class, "concurrent-order")).isEqualTo(1);
         assertThat(outbox.findAll()).singleElement()
                 .satisfies(event -> assertThat(event.getEventType()).isEqualTo("CommerceOrderPaid"));
         assertThat(orders.findById("concurrent-order").orElseThrow().getStatus()).isEqualTo(OrderStatus.PAID);
