@@ -59,7 +59,7 @@ class CommerceApplicationIT extends AbstractMySqlContainerTest {
             assertThat(firstResult == SettlementOutcome.APPLIED ^ secondResult == SettlementOutcome.APPLIED).isTrue();
         }
 
-        assertThat(jdbc.queryForObject("select count(*) from payment", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from payment where order_id = ?", Integer.class, "concurrent-order")).isEqualTo(1);
         assertThat(outbox.findAll()).singleElement()
                 .satisfies(event -> assertThat(event.getEventType()).isEqualTo("CommerceOrderPaid"));
         assertThat(orders.findById("concurrent-order").orElseThrow().getStatus()).isEqualTo(OrderStatus.PAID);
