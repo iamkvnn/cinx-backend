@@ -1,6 +1,11 @@
 package com.cinx.learning;
 
 import java.util.Map;
+
+import com.cinx.learning.catalog.application.InstructorDirectory;
+import com.cinx.learning.catalog.application.ObjectStorage;
+import com.cinx.learning.notificationprojection.application.LearningNotifications;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -10,7 +15,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
  * Base of every integration test in this module: one MySQL container for the whole JVM and one cached Spring
- * context, so the module pays for the container and Flyway once, not once per class.
+ * context, so the module pays for the container and Flyway once, not once per class. The ports that leave the service are
+ * mocked here: a mock declared in a subclass would give that class a context of its own.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -25,6 +31,15 @@ public abstract class AbstractMySqlContainerTest {
             MYSQL.start();
         }
     }
+
+    @MockitoBean
+    protected InstructorDirectory instructors;
+
+    @MockitoBean
+    protected ObjectStorage storage;
+
+    @MockitoBean
+    protected LearningNotifications notifications;
 
     @DynamicPropertySource
     static void mysqlProperties(DynamicPropertyRegistry registry) {

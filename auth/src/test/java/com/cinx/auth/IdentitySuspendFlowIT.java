@@ -13,7 +13,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.cinx.auth.account.application.AccountService;
 import com.cinx.auth.account.application.command.RegisterCommand;
 import com.cinx.auth.account.application.command.VerifyEmailCommand;
-import com.cinx.auth.account.application.port.MailCodeSender;
 import com.cinx.auth.identity.application.IIdentityService;
 import com.cinx.auth.identity.domain.IdentityStatus;
 import com.cinx.auth.shared.domain.Client;
@@ -24,14 +23,11 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** Suspend by an admin who signed in with TOTP: allowed with no second OTP, and refused without the permission. */
-@AutoConfigureMockMvc
 class IdentitySuspendFlowIT extends AbstractMySqlContainerTest {
     private static final String PASSWORD = "Str0ng-Pass-2026!";
     private static final String PERMISSION = "PERM_auth.account.suspend.any";
@@ -40,7 +36,6 @@ class IdentitySuspendFlowIT extends AbstractMySqlContainerTest {
     @Autowired MockMvc mvc;
     @Autowired AccountService accounts;
     @Autowired IIdentityService identities;
-    @MockitoBean MailCodeSender mail;
 
     @Test
     @Tag("TC-ADM-01-03.1")

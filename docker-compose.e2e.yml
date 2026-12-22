@@ -1,0 +1,100 @@
+# E2E stack, layered on docker-compose.yml under project `thesis-e2e`; driven by scripts/e2e/stack.py.
+services:
+  mysql:
+    container_name: !reset null
+  rabbitmq:
+    container_name: !reset null
+  redis:
+    container_name: !reset null
+  mailpit:
+    container_name: !reset null
+  eureka-server:
+    container_name: !reset null
+    healthcheck:
+      test: ["CMD-SHELL", "grep -qE ':2239 [0-9A-F]+:0000 0A' /proc/net/tcp /proc/net/tcp6"]
+      interval: 5s
+      retries: 60
+      start_period: 20s
+  gateway:
+    container_name: !reset null
+    environment:
+      CORS_ALLOWED_ORIGINS: "http://localhost:5176,http://localhost:5177"
+      CINX_RATE_LIMIT_AUTH_MAX_REQUESTS: "1000"
+    healthcheck:
+      test: ["CMD-SHELL", "grep -qE ':2382 [0-9A-F]+:0000 0A' /proc/net/tcp /proc/net/tcp6"]
+      interval: 5s
+      retries: 60
+      start_period: 20s
+  auth:
+    container_name: !reset null
+    healthcheck:
+      test: ["CMD-SHELL", "grep -qE ':22B8 [0-9A-F]+:0000 0A' /proc/net/tcp /proc/net/tcp6"]
+      interval: 5s
+      retries: 60
+      start_period: 20s
+  user:
+    container_name: !reset null
+    environment:
+      AWS_S3_ENDPOINT: "http://localhost:9191"
+      AWS_S3_CDN_URL: "http://localhost:9191/cinx"
+      AWS_S3_BUCKET: "cinx"
+      AWS_S3_PATH_STYLE: "true"
+      AWS_ACCESS_KEY: "e2e"
+      AWS_SECRET_KEY: "e2e-secret"
+    healthcheck:
+      test: ["CMD-SHELL", "grep -qE ':1F99 [0-9A-F]+:0000 0A' /proc/net/tcp /proc/net/tcp6"]
+      interval: 5s
+      retries: 60
+      start_period: 20s
+  commerce:
+    container_name: !reset null
+    environment:
+      CINX_ENTITLEMENT_PUBLICATION_ENABLED: "true"
+    healthcheck:
+      test: ["CMD-SHELL", "grep -qE ':1F97 [0-9A-F]+:0000 0A' /proc/net/tcp /proc/net/tcp6"]
+      interval: 5s
+      retries: 60
+      start_period: 20s
+  learning:
+    container_name: !reset null
+    environment:
+      AWS_S3_ENDPOINT: "http://localhost:9191"
+      AWS_S3_CDN_URL: "http://localhost:9191/cinx"
+      AWS_S3_BUCKET: "cinx"
+      AWS_S3_PATH_STYLE: "true"
+      AWS_ACCESS_KEY: "e2e"
+      AWS_SECRET_KEY: "e2e-secret"
+    healthcheck:
+      test: ["CMD-SHELL", "grep -qE ':1F94 [0-9A-F]+:0000 0A' /proc/net/tcp /proc/net/tcp6"]
+      interval: 5s
+      retries: 60
+      start_period: 20s
+  notification:
+    container_name: !reset null
+    environment:
+      CORS_ALLOWED_ORIGINS: "http://localhost:5176,http://localhost:5177"
+    healthcheck:
+      test: ["CMD-SHELL", "grep -qE ':1F96 [0-9A-F]+:0000 0A' /proc/net/tcp /proc/net/tcp6"]
+      interval: 5s
+      retries: 60
+      start_period: 20s
+  reporting:
+    container_name: !reset null
+    healthcheck:
+      test: ["CMD-SHELL", "grep -qE ':1F9B [0-9A-F]+:0000 0A' /proc/net/tcp /proc/net/tcp6"]
+      interval: 5s
+      retries: 60
+      start_period: 20s
+  runner:
+    container_name: !reset null
+    healthcheck:
+      test: ["CMD-SHELL", "grep -qE ':1F9E [0-9A-F]+:0000 0A' /proc/net/tcp /proc/net/tcp6"]
+      interval: 5s
+      retries: 60
+      start_period: 20s
+  s3:
+    image: adobe/s3mock:latest
+    environment:
+      COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: "cinx"
+    ports:
+      - "9191:9090"
