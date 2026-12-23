@@ -41,16 +41,18 @@ from app.core.metrics import TURN_ROUTE_OVERRIDDEN
 from app.llm.gateway import model_settings
 
 
+async def _pick_lane(message, deps, history, model, usage, settings):
+    if deps.persona is Persona.LEARNER:
+        return await _lane(message, deps, history, model, usage, settings)
+    return await _staff_lane(message, deps, history, model, usage, settings)
+
+
 async def stream_lanes(message: str, deps: AgentDeps, history: Sequence[ModelMessage], model: Model, usage: RunUsage,
                        settings: ModelSettings | None = None) -> AsyncIterator[dict[str, Any] | TurnResult]:
     """stream_turn with a head start for the learner; same events, same result."""
     deps.question = message
     deps.reply_language = language.resolve(message, history, deps.context.uiLanguage)
-    lane = None
-    if deps.persona is Persona.LEARNER:
-        lane = await _lane(message, deps, history, model, usage, settings)
-    else:
-        lane = await _staff_lane(message, deps, history, model, usage, settings)
+    lane = await _pick_lane(message, deps, history, model, usage, settings)
     run = lane or stream_turn(message, deps, history, model, usage, settings)
     head_start = deps.selected.id if lane and deps.selected else None
     shown = None
@@ -69,19 +71,23 @@ async def _lane(message, deps, history, model, usage, settings):
     if deps.mode:  # pinned to the tutor by the learner
         return (_prefetched(_transcript, message, message, deps, history, model, usage, settings)
                 if deps.context.lessonId else None)
-    current = deps.previous_capability_id
-    route = await router.route(message, deps.available, deps.placement.value, current, history, model, usage,
-                               settings or model_settings(), usage_limits(deps.available.values()),
+    route = await router.route(message, deps.available, deps.placement.value, deps.previous_capability_id, history,
+                               model, usage, settings or model_settings(), usage_limits(deps.available.values()),
                                [f"{ref.kind} {ref.label!r}" for ref in deps.attachments])
-    picked, question = route.capability_id, route.question or message
-    if picked is None:
+    if route.capability_id is None:
         return None
+    return await _lane_for(route, message, deps, history, model, usage, settings)
+
+
+async def _lane_for(route, message, deps, history, model, usage, settings):
+    """The lane of a routed message, once a capability was picked."""
+    picked, question = route.capability_id, route.question or message
     if picked == policy_qa.id:
         _load(deps, picked)
         return _compose_policy(question, message, deps, history, model, usage, settings)
     new_path = picked == learning_path.id and route.new_path and await planned.no_open_draft(deps)
     # some sources are read again each turn; the others keep their tools and what the talk already read
-    if history and picked == current and not new_path and picked not in READ_EACH_TURN:
+    if history and picked == deps.previous_capability_id and not new_path and picked not in READ_EACH_TURN:
         return await _resume(picked, message, deps, history, model, usage, settings)
     elsewhere = picked == modes.TUTOR_CAPABILITY and (not deps.context.lessonId or evidence.COURSE_WIDE.search(message))
     fetch = None if elsewhere else FETCHERS.get(picked)
@@ -200,6 +206,25 @@ async def _prefetched(fetch, question, message, deps, history, model, usage, set
         yield item
 
 
+def _checked_policy_answer(ctx: RunContext[None], output: str, capability, fetched: list, reply_language) -> str:
+    """The writer's answer held to the passages it was given."""
+    if not output.strip():
+        raise ModelRetry("Reply to the user in text.")
+    last_try = ctx.retry >= ctx.max_retries
+    if raw_call(output):
+        if last_try:
+            return language.POLICY_UNAVAILABLE.text(reply_language)
+        raise ModelRetry("You have no tools here. Write only the answer, in plain text.")
+    correction = capability.answer_check(output, fetched)
+    if isinstance(correction, Correction):
+        if last_try:
+            return correction.resolve(reply_language)
+        correction = correction.message
+    if correction:
+        raise ModelRetry(correction)
+    return output
+
+
 async def _compose_policy(question, message, deps, history, model, usage, settings):
     capability = deps.selected
     yield _selected(deps)
@@ -216,24 +241,12 @@ async def _compose_policy(question, message, deps, history, model, usage, settin
                          output_tokens=usage.output_tokens or 0)
         return
 
-    def held_to_the_passages(ctx: RunContext[None], output: str) -> str:
-        if not output.strip():
-            raise ModelRetry("Reply to the user in text.")
-        if raw_call(output):
-            if ctx.retry >= ctx.max_retries:
-                return language.POLICY_UNAVAILABLE.text(deps.reply_language)
-            raise ModelRetry("You have no tools here. Write only the answer, in plain text.")
-        correction = capability.answer_check(output, fetched)
-        if isinstance(correction, Correction):
-            if ctx.retry >= ctx.max_retries:
-                return correction.resolve(deps.reply_language)
-            correction = correction.message
-        if correction:
-            raise ModelRetry(correction)
-        return output
-
     writer = Agent(output_type=str, retries=1, instructions=prompts.instructions(deps, tools=False) + (
         "\n\nThe policy search already ran; its result is in <data> in the user's message. Answer from it only."))
+
+    def held_to_the_passages(ctx: RunContext[None], output: str) -> str:
+        return _checked_policy_answer(ctx, output, capability, fetched, deps.reply_language)
+
     writer.output_validator(held_to_the_passages)
     prompt = f"{message}\n\n<data source=\"knowledge_search_policy\">\n{json.dumps(data, ensure_ascii=False)}\n</data>"
     result = await writer.run(prompt, model=model, message_history=list(history), usage=usage,

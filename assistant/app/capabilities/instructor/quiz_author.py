@@ -64,8 +64,8 @@ class QuizQuestion(BaseModel):
     def _trim(cls, value):
         return value.strip() if isinstance(value, str) else value
 
-    @model_validator(mode="after")
-    def _key(self):
+    def _check_options(self) -> None:
+        """Refuses options that cannot make a fair question of this kind."""
         kind = self.questionType
         if kind != "SHORT_TEXT" and len(self.options) < 2:
             raise ValueError(f"A {kind} question needs at least two options.")
@@ -81,6 +81,11 @@ class QuizQuestion(BaseModel):
             matches = [_plain(o.matchText) for o in self.options]
             if not all(matches) or len(set(matches)) != len(matches):
                 raise ValueError("Every option of a matching question needs its own matchText.")
+
+    @model_validator(mode="after")
+    def _key(self):
+        self._check_options()
+        kind = self.questionType
         for position, option in enumerate(self.options):
             option.optionOrder = position + 1
             option.isCorrect = True if kind in ALL_ROWS_RIGHT else option.isCorrect
@@ -136,6 +141,43 @@ async def _existing(client: ServiceClient, token: str, course_id: str, lesson_id
     return None
 
 
+def _named_quiz(ctx: RunContext[AgentDeps], lessons: dict, lesson_id: str, section: str) -> str:
+    """The quiz lesson meant: the named one, else the open one when no chapter for a new one was given."""
+    chosen = lesson_id.strip()
+    if chosen or section:
+        return chosen
+    on_screen = (ctx.deps.context.lessonId or "").strip()
+    if (lessons.get(on_screen) or {}).get("lessonType") != "QUIZ":
+        raise ModelRetry("No quiz lesson is named or open: give section_id and lesson_title for a new one, asking "
+                         "the instructor which chapter if they have not said.")
+    return on_screen
+
+
+async def _add_to_quiz(ctx: RunContext[AgentDeps], course_id: str, lessons: dict, chosen: str,
+                       questions: list[QuizQuestion]) -> dict[str, Any]:
+    """The card's target for questions added to a quiz, none of which it asks already."""
+    lesson = lessons.get(chosen)
+    if lesson is None or lesson.get("lessonType") != "QUIZ":
+        raise ModelRetry("That is not a quiz lesson of this course.")
+    try:
+        asked = await _existing(ctx.deps.client, ctx.deps.user.token, course_id, chosen)
+    except ToolHttpError as exc:
+        return {"error": exc.for_model()}
+    there = {_stored(q) for q in asked or []}
+    repeated = [q.questionText for q in questions if _drafted(q) in there]
+    if repeated:
+        raise ModelRetry(f"The quiz already asks: {'; '.join(repeated[:5])}. Replace these with other questions.")
+    return {"lessonId": chosen, "sectionId": None, "lessonTitle": (lesson.get("title") or "")[:200]}
+
+
+def _new_quiz(sections: list, section: str, lesson_title: str) -> dict[str, Any]:
+    if section not in {s.get("id") for s in sections}:
+        raise ModelRetry("No chapter with that id: read the curriculum.")
+    if not lesson_title.strip():
+        raise ModelRetry("Give lesson_title for the new quiz lesson.")
+    return {"lessonId": None, "sectionId": section, "lessonTitle": lesson_title.strip()[:200]}
+
+
 async def quiz_propose(ctx: RunContext[AgentDeps], questions: list[QuizQuestion], lesson_id: str = "",
                        section_id: str = "", lesson_title: str = "") -> dict[str, Any]:
     """Propose the questions of one quiz. Nothing is created or added until the instructor approves the card.
@@ -160,33 +202,12 @@ async def quiz_propose(ctx: RunContext[AgentDeps], questions: list[QuizQuestion]
         return curriculum
     sections = curriculum.get("sections") or []
     lessons = {l.get("id"): l for s in sections for l in s.get("lessons") or []}
-
-    chosen, section = lesson_id.strip(), section_id.strip()
-    if not chosen and not section:
-        on_screen = (ctx.deps.context.lessonId or "").strip()
-        chosen = on_screen if (lessons.get(on_screen) or {}).get("lessonType") == "QUIZ" else ""
-        if not chosen:
-            raise ModelRetry("No quiz lesson is named or open: give section_id and lesson_title for a new one, asking "
-                             "the instructor which chapter if they have not said.")
-    if chosen:
-        lesson = lessons.get(chosen)
-        if lesson is None or lesson.get("lessonType") != "QUIZ":
-            raise ModelRetry("That is not a quiz lesson of this course.")
-        try:
-            asked = await _existing(ctx.deps.client, ctx.deps.user.token, course_id, chosen)
-        except ToolHttpError as exc:
-            return {"error": exc.for_model()}
-        there = {_stored(q) for q in asked or []}
-        repeated = [q.questionText for q in questions if _drafted(q) in there]
-        if repeated:
-            raise ModelRetry(f"The quiz already asks: {'; '.join(repeated[:5])}. Replace these with other questions.")
-        target = {"lessonId": chosen, "sectionId": None, "lessonTitle": (lesson.get("title") or "")[:200]}
-    else:
-        if section not in {s.get("id") for s in sections}:
-            raise ModelRetry("No chapter with that id: read the curriculum.")
-        if not lesson_title.strip():
-            raise ModelRetry("Give lesson_title for the new quiz lesson.")
-        target = {"lessonId": None, "sectionId": section, "lessonTitle": lesson_title.strip()[:200]}
+    section = section_id.strip()
+    chosen = _named_quiz(ctx, lessons, lesson_id, section)
+    target = (await _add_to_quiz(ctx, course_id, lessons, chosen, questions) if chosen
+              else _new_quiz(sections, section, lesson_title))
+    if "error" in target:
+        return target
     return await ctx.deps.propose(QUIZ_WRITE, {
         "courseId": course_id, **target, "questions": [q.model_dump() for q in questions]})
 
@@ -195,14 +216,13 @@ async def _leftover(payload: QuizWrite, token: str, client: ServiceClient) -> st
     """A quiz lesson an earlier, interrupted write of this quiz created: same chapter and title, nothing else asked."""
     curriculum = await editable_or_published(client, token, payload.courseId, "/curriculum")
     wanted = {_drafted(q) for q in payload.questions}
-    for section in curriculum.get("sections") or []:
-        if section.get("id") != payload.sectionId:
-            continue
-        for lesson in section.get("lessons") or []:
-            if lesson.get("lessonType") == "QUIZ" and _plain(lesson.get("title")) == _plain(payload.lessonTitle):
-                asked = await _existing(client, token, payload.courseId, lesson["id"])
-                if all(_stored(q) in wanted for q in asked or []):
-                    return lesson["id"]
+    same = [lesson for section in curriculum.get("sections") or [] if section.get("id") == payload.sectionId
+            for lesson in section.get("lessons") or []
+            if lesson.get("lessonType") == "QUIZ" and _plain(lesson.get("title")) == _plain(payload.lessonTitle)]
+    for lesson in same:
+        asked = await _existing(client, token, payload.courseId, lesson["id"])
+        if all(_stored(q) in wanted for q in asked or []):
+            return lesson["id"]
     return None
 
 

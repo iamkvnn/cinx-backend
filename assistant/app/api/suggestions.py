@@ -75,6 +75,20 @@ class OutcomeRequest(BaseModel):
     outcome: Literal["ACCEPTED", "EDITED", "DISMISSED"]
 
 
+async def _require_fresh(row: AiSuggestion, outcome: str) -> None:
+    """Refuses an outcome on a suggestion whose source changed since it was made."""
+    if not row.input_hash:
+        return
+    kind = _kind(row.kind)
+    reader = kind.read_outcome if outcome != "DISMISSED" and kind.read_outcome else kind.read
+    try:
+        current = await reader(subject_of(row))
+    except SkipSuggestion:
+        current = None
+    if current is None or input_hash(current) != row.input_hash:
+        raise ProblemDetailException(409, "SUGGESTION_STALE", "The source changed. Refresh the suggestion.")
+
+
 @router.post("/suggestions/{suggestion_id}/outcome")
 async def record_outcome(suggestion_id: str, request: OutcomeRequest, db: AsyncSession = Depends(get_db),
                          user: RequestUser = Depends(current_user)):
@@ -94,15 +108,7 @@ async def record_outcome(suggestion_id: str, request: OutcomeRequest, db: AsyncS
     ).order_by(AiSuggestion.created_at.desc(), AiSuggestion.id.desc()).limit(1))
     if latest != row.id:
         raise ProblemDetailException(409, "CONFLICT", "A newer suggestion exists")
-    if row.input_hash:
-        kind = _kind(row.kind)
-        reader = kind.read_outcome if request.outcome != "DISMISSED" and kind.read_outcome else kind.read
-        try:
-            current = await reader(subject_of(row))
-        except SkipSuggestion:
-            current = None
-        if current is None or input_hash(current) != row.input_hash:
-            raise ProblemDetailException(409, "SUGGESTION_STALE", "The source changed. Refresh the suggestion.")
+    await _require_fresh(row, request.outcome)
     row.outcome, row.outcome_by, row.updated_at = request.outcome, user.user_id, datetime.now(timezone.utc)
     await db.commit()
     SUGGESTION_OUTCOMES.labels(row.kind, request.outcome.lower()).inc()

@@ -81,6 +81,22 @@ def _set_label(layout_set: dict[str, Any] | None) -> str | None:
     return f"{layout_set.get('name')} ({layout_set.get('id')})" if layout_set else None
 
 
+def _start_refused(exc: ProblemDetailException) -> dict[str, Any]:
+    """What the model is told when a draft cannot start; raises what the client must see itself."""
+    if exc.code == "CREDITS_RESERVED":
+        return {"started": False, "note": "Credits are temporarily held by another operation. Ask the instructor "
+                                          "to retry after it finishes."}
+    if exc.status == 409 and exc.code == "CONFLICT":
+        return {"started": False, "note": "This lesson already has an AI draft: read it with lesson_draft_read "
+                                          "and edit it, or ask the instructor to delete it first."}
+    if exc.code == "QUOTA_EXCEEDED" and exc.resets_at:
+        # The credit pool belongs to the course owner, not necessarily the editor.
+        raise ProblemDetailException(429, "DRAFT_CREDITS_EXHAUSTED", exc.detail, resets_at=exc.resets_at) from exc
+    if exc.status in (400, 403, 404, 429):
+        return {"started": False, "note": f"The draft could not be started: {exc.detail}. Tell the instructor."}
+    raise exc
+
+
 async def lesson_draft_start(ctx: RunContext[AgentDeps], outline_id: str,
                              language: Literal["vi", "en"] | None = None) -> dict[str, Any] | ToolReturn:
     """Start writing the lesson's first draft from a scene outline the instructor approved. The draft is written in
@@ -110,19 +126,7 @@ async def lesson_draft_start(ctx: RunContext[AgentDeps], outline_id: str,
         draft = await ctx.deps.lesson_drafts.start(course_id, lesson_id, outline["title"], language, items,
                                                    hints)
     except ProblemDetailException as exc:
-        if exc.code == "CREDITS_RESERVED":
-            return {"started": False, "note": "Credits are temporarily held by another operation. Ask the instructor "
-                                              "to retry after it finishes."}
-        if exc.status == 409 and exc.code == "CONFLICT":
-            return {"started": False, "note": "This lesson already has an AI draft: read it with lesson_draft_read "
-                                              "and edit it, or ask the instructor to delete it first."}
-        if exc.code == "QUOTA_EXCEEDED" and exc.resets_at:
-            # The credit pool belongs to the course owner, not necessarily the editor.
-            raise ProblemDetailException(429, "DRAFT_CREDITS_EXHAUSTED", exc.detail,
-                                         resets_at=exc.resets_at) from exc
-        if exc.status in (400, 403, 404, 429):
-            return {"started": False, "note": f"The draft could not be started: {exc.detail}. Tell the instructor."}
-        raise
+        return _start_refused(exc)
     started = {"started": True, "draftId": draft["id"], "status": draft["status"], "scenes": len(draft["scenes"]),
                "note": "The draft is being written in the background and its card shows the progress. Write one short "
                        "sentence and stop; do not read or edit the draft until the instructor asks."}

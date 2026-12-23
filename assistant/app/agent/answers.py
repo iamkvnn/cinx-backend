@@ -27,6 +27,7 @@ from app.core.metrics import MODEL_RETRIES, TOOL_CALLS
 
 
 # cards that open a page: calling one brings the model nothing to rewrite its answer with
+_LESSON_AUTHOR = "instructor.lesson_author"
 LINK_CARDS = frozenset({"share_link", "coach_suggest_lesson"})
 
 
@@ -57,29 +58,40 @@ def evidence_check(capability_id, turn, question):
     return None
 
 
+def _covers_lesson(reads: list, lesson: str | None, course_wide) -> bool:
+    """Whether a transcript read of this turn holds the lesson on screen, or anything for a course-wide question."""
+    for part in reads:
+        data = part.content
+        if not isinstance(data, dict):
+            continue
+        if (data.get("cues") or data.get("text")) and (not lesson or data.get("lessonId") == lesson or course_wide):
+            return True
+        if data.get("results") and (course_wide or any(hit.get("lessonId") == lesson for hit in data["results"])):
+            return True
+    return False
+
+
+def _general_answer(ctx: RunContext[AgentDeps], output: str) -> str:
+    """A general concept question: answered without speaking for the lesson, under a source disclaimer."""
+    deps = ctx.deps
+    if evidence.mentions_lesson(output) or any(citations.citations(output, frozenset({citations.TIME}))):
+        if ctx.retry < ctx.max_retries:
+            raise _again(ctx, "unsupported_lesson", "Explain only the general concept. Omit any mention of "
+                         "the lesson and timestamps. A source disclaimer is added automatically.")
+        return language.LESSON_MISSING.text(deps.reply_language)
+    return language.GENERAL_NOTE.text(deps.reply_language) + "\n\n" + _held_to_mode(ctx, output)
+
+
 def _tutor_answer(ctx: RunContext[AgentDeps], output: str, turn: list[ModelMessage]) -> str | None:
     """Handle missing sources before the generic tool checks. None continues normal validation."""
     deps = ctx.deps
     lesson = deps.context.lessonId
     reads = [p for m in turn for p in m.parts if returned(p) and p.tool_name in {
         "learning_get_lesson_transcript", "learning_search_course_transcripts"}]
-    course_wide = evidence.COURSE_WIDE.search(deps.question)
-    for part in reads:
-        data = part.content
-        if not isinstance(data, dict):
-            continue
-        if (data.get("cues") or data.get("text")) and (not lesson or data.get("lessonId") == lesson or course_wide):
-            return None
-        if data.get("results") and (course_wide or any(hit.get("lessonId") == lesson for hit in data["results"])):
-            return None
-
+    if _covers_lesson(reads, lesson, evidence.COURSE_WIDE.search(deps.question)):
+        return None
     if evidence.general_question(deps.question):
-        if evidence.mentions_lesson(output) or any(citations.citations(output, frozenset({citations.TIME}))):
-            if ctx.retry < ctx.max_retries:
-                raise _again(ctx, "unsupported_lesson", "Explain only the general concept. Omit any mention of "
-                             "the lesson and timestamps. A source disclaimer is added automatically.")
-            return language.LESSON_MISSING.text(deps.reply_language)
-        return language.GENERAL_NOTE.text(deps.reply_language) + "\n\n" + _held_to_mode(ctx, output)
+        return _general_answer(ctx, output)
     if reads:
         # a quiz or a task is named for what it is, rather than reported as unreadable
         kind = next((p.content.get("lessonType") for p in reads
@@ -104,8 +116,8 @@ _EDIT_SUBJECT = re.compile(r"\b(?:cảnh|bản nháp|kịch bản|lời thoại|
 def editing_lesson(deps: AgentDeps) -> bool:
     return (deps.placement is Placement.INSTRUCTOR_LESSON_DRAFT or
             (deps.placement is Placement.INSTRUCTOR_COURSE and
-             (bool(deps.context.lessonId) or deps.previous_capability_id == "instructor.lesson_author"
-              or (deps.selected is not None and deps.selected.id == "instructor.lesson_author")
+             (bool(deps.context.lessonId) or deps.previous_capability_id == _LESSON_AUTHOR
+              or (deps.selected is not None and deps.selected.id == _LESSON_AUTHOR)
               or bool(_EDIT_SUBJECT.search(deps.question)))))
 
 
@@ -198,7 +210,7 @@ def validate_output(ctx: RunContext[AgentDeps], output: str) -> str:
     if not capability or not (ctx.deps.preloaded or ctx.deps.routed or called(turn, {"select_capability"})):
         return output
     engaged = called(turn, {*capability.toolset.tools, *CARD_TOOLS})
-    if (not engaged and capability.id == "instructor.lesson_author" and _PAST_EDIT.search(output)
+    if (not engaged and capability.id == _LESSON_AUTHOR and _PAST_EDIT.search(output)
             and _EDIT_CLAIM.search(output)):
         # Current claims were checked above. A recap needs no new write or unused-tool retry.
         return output

@@ -75,6 +75,24 @@ class CreditService:
         self.feature_key = feature_key
         self.rehydrator = rehydrator
 
+    def _within_quota(self, feature, counter, parent, user_id: str, key: str, amount: int, now) -> int:
+        """What can still be held of `amount`; splits the parent's hold when it took the rest."""
+        remaining = (feature.quota_limit or 0) - counter.used - counter.reserved
+        if (remaining == 0 and parent and parent.status == "RESERVED" and parent.user_id == user_id
+                and parent.feature_key == self.feature_key and parent.period_key == key):
+            # Split the last hold. A lone credit goes to the draft.
+            remaining = min(amount, (parent.amount + 1) // 2)
+            parent.amount -= remaining
+            counter.reserved -= remaining
+        if remaining <= 0:
+            if counter.used < (feature.quota_limit or 0):
+                raise ProblemDetailException(409, "CREDITS_RESERVED", "Credits are held by another operation",
+                                             retryable=True)
+            raise ProblemDetailException(429, "QUOTA_EXCEEDED", "No AI credits left in this period",
+                                         resets_at=period_end(feature, now).isoformat())
+        # The last credits still allow a turn; the settle below never goes past the limit.
+        return min(amount, remaining)
+
     async def reserve(self, user_id: str, reservation_id: str, amount: int, commit: bool = True,
                       hold_for: timedelta | None = None, parent_id: str | None = None) -> CreditReservation:
         """Hold up to one turn's cap; refuses once the period has nothing left.
@@ -98,21 +116,7 @@ class CreditService:
             counter = CreditCounter(user_id=user_id, feature_key=self.feature_key, period_key=key, used=0, reserved=0)
             self.db.add(counter)
         if not feature.unlimited:
-            remaining = (feature.quota_limit or 0) - counter.used - counter.reserved
-            if (remaining == 0 and parent and parent.status == "RESERVED" and parent.user_id == user_id
-                    and parent.feature_key == self.feature_key and parent.period_key == key):
-                # Split the last hold. A lone credit goes to the draft.
-                remaining = min(amount, (parent.amount + 1) // 2)
-                parent.amount -= remaining
-                counter.reserved -= remaining
-            if remaining <= 0:
-                if counter.used < (feature.quota_limit or 0):
-                    raise ProblemDetailException(409, "CREDITS_RESERVED", "Credits are held by another operation",
-                                                 retryable=True)
-                raise ProblemDetailException(429, "QUOTA_EXCEEDED", "No AI credits left in this period",
-                                             resets_at=period_end(feature, now).isoformat())
-            # The last credits still allow a turn; the settle below never goes past the limit.
-            amount = min(amount, remaining)
+            amount = self._within_quota(feature, counter, parent, user_id, key, amount, now)
         counter.reserved += amount
         reservation = CreditReservation(id=reservation_id, user_id=user_id, feature_key=self.feature_key,
                                         period_key=key, amount=amount, status="RESERVED", created_at=now,

@@ -72,34 +72,42 @@ def _written_lab(draft: dict[str, Any] | None) -> bool:
     return bool(((draft or {}).get("statement") or "").strip())
 
 
+def _take_code(body: dict[str, Any], proposal: dict[str, Any], runtime_id: str | None) -> None:
+    mode = proposal.get("mode") or body.get("mode")
+    body.update(mode=mode, signature=proposal.get("signature"), referenceRuntimeId=runtime_id)
+    if mode == "FUNCTION":
+        body["comparator"] = "VALUE"
+    elif body.get("comparator") in (None, "VALUE"):
+        body["comparator"] = "TOKENS"
+    body["languages"] = [{"runtimeId": runtime_id, "starterCode": "", "starterEdited": False,
+                          "solutionCode": proposal["solutionCode"]},
+                         *(l for l in body.get("languages") or [] if l.get("runtimeId") != runtime_id)]
+    body["cases"] = [{"id": str(uuid.uuid4()), "name": c.get("name") or None, "input": c["input"], "expected": None,
+                      "visible": bool(c.get("visible")), "weight": 1, "expectedLocked": False}
+                     for c in proposal["cases"]]
+
+
+def _take_project(body: dict[str, Any], proposal: dict[str, Any]) -> None:
+    sent = {f["path"] for f in proposal["files"]}
+    body["files"] = [
+        *(f for f in body.get("files") or [] if f.get("role") == "STACK" and f["path"] not in sent),
+        *({"path": f["path"], "role": f["role"], "solution": f["solution"],
+           "starter": f["solution"] if f["role"] == "EDITABLE" else None, "starterEdited": False}
+          for f in proposal["files"]),
+    ]
+
+
 def merged(draft: dict[str, Any], kind: str, proposal: dict[str, Any], runtime_id: str | None) -> dict[str, Any]:
     """The lab's draft with the proposal taken; every setting the proposal does not speak of stays."""
     body = _content(draft)
     body["statement"] = proposal["statement"]
     body["hints"] = proposal.get("hints") or body.get("hints") or []
     if kind == "CODE":
-        mode = proposal.get("mode") or body.get("mode")
-        body.update(mode=mode, signature=proposal.get("signature"), referenceRuntimeId=runtime_id)
-        if mode == "FUNCTION":
-            body["comparator"] = "VALUE"
-        elif body.get("comparator") in (None, "VALUE"):
-            body["comparator"] = "TOKENS"
-        body["languages"] = [{"runtimeId": runtime_id, "starterCode": "", "starterEdited": False,
-                              "solutionCode": proposal["solutionCode"]},
-                             *(l for l in body.get("languages") or [] if l.get("runtimeId") != runtime_id)]
-        body["cases"] = [{"id": str(uuid.uuid4()), "name": c.get("name") or None, "input": c["input"], "expected": None,
-                          "visible": bool(c.get("visible")), "weight": 1, "expectedLocked": False}
-                         for c in proposal["cases"]]
+        _take_code(body, proposal, runtime_id)
         return body
     body["estimatedMinutes"] = proposal.get("estimatedMinutes") or body.get("estimatedMinutes")
     if kind == "PROJECT":
-        sent = {f["path"] for f in proposal["files"]}
-        body["files"] = [
-            *(f for f in body.get("files") or [] if f.get("role") == "STACK" and f["path"] not in sent),
-            *({"path": f["path"], "role": f["role"], "solution": f["solution"],
-               "starter": f["solution"] if f["role"] == "EDITABLE" else None, "starterEdited": False}
-              for f in proposal["files"]),
-        ]
+        _take_project(body, proposal)
         return body
     body.update(profile="STANDARD", setupScript="", recipe=proposal["recipe"],
                 steps=[{**s, "id": s.get("id") or str(uuid.uuid4()), "hints": s.get("hints") or []}
@@ -131,6 +139,65 @@ class LabWrite(BaseModel):
         return self
 
 
+def _new_lab_target(sections: list, section: str, lesson_title: str) -> dict[str, Any]:
+    if section not in {s.get("id") for s in sections}:
+        raise ModelRetry("No chapter with that id: read the curriculum.")
+    return {"lessonId": None, "sectionId": section, "lessonTitle": lesson_title.strip()[:200]}
+
+
+def _existing_lab(sections: list, chosen: str) -> dict[str, Any]:
+    lessons = {l.get("id"): l for s in sections for l in s.get("lessons") or []}
+    lesson = lessons.get(chosen)
+    if lesson is None or lesson.get("lessonType") != "LAB":
+        raise ModelRetry("That is not a lab lesson of this course: read the curriculum.")
+    return {"lessonId": chosen, "sectionId": None, "lessonTitle": (lesson.get("title") or "")[:200]}
+
+
+def _code_setup(draft: dict[str, Any], runtime_id: str, mode: str) -> tuple[str, str, str, str]:
+    runtime = runtime_id or draft.get("referenceRuntimeId") or ""
+    mode = mode or draft.get("mode") or "FUNCTION"
+    if runtime not in RUNTIMES:
+        raise ModelRetry(f"runtime_id must be one of {', '.join(RUNTIMES)}; ask the instructor if they did not say.")
+    if mode == "FUNCTION" and not RUNTIMES[runtime].function_capable:
+        mode = "PROGRAM"
+    return runtime, mode, "", ""
+
+
+def _setup(kind: str, draft: dict[str, Any], runtime_id: str, mode: str, stack_id: str,
+           image_id: str) -> tuple[str, str, str, str]:
+    """(runtime, mode, stack, image) of the lab: what was asked, else what it already has."""
+    if kind == "CODE":
+        return _code_setup(draft, runtime_id, mode)
+    if kind == "PROJECT":
+        stack = stack_id or draft.get("stackId") or ""
+        if stack not in STACKS:
+            raise ModelRetry(f"stack_id must be one of {', '.join(STACKS)}; ask the instructor if unsure.")
+        return "", "", stack, ""
+    image = image_id or draft.get("imageId") or ""
+    if image not in IMAGES:
+        raise ModelRetry(f"image_id must be one of {', '.join(IMAGES)}; ask the instructor if unsure.")
+    return "", "", "", image
+
+
+def _cannot_change_kind(draft: dict[str, Any] | None, kind: str) -> dict[str, Any] | None:
+    if not draft or draft.get("kind", "CODE") == kind or not _written_lab(draft):
+        return None
+    return {"error": f"This lesson already holds a {draft.get('kind', 'CODE')} lab, which cannot become a {kind} "
+                     "lab. Offer to fix or rewrite it as it is, or to create a new lab lesson."}
+
+
+async def _editable_sections(ctx: RunContext[AgentDeps], course_id: str) -> tuple[list, dict[str, Any] | None]:
+    """The course's chapters, or why the instructor cannot write into them."""
+    course = await editor_course(ctx, course_id)
+    refused = course if "error" in course else _cannot_edit(course)
+    if refused:
+        return [], refused
+    curriculum = await editor_curriculum(ctx, course_id)
+    if "error" in curriculum:
+        return [], curriculum
+    return curriculum.get("sections") or [], None
+
+
 async def lab_propose(ctx: RunContext[AgentDeps], kind: Kind, description: str, lesson_id: str = "",
                       section_id: str = "", lesson_title: str = "", runtime_id: str = "", mode: str = "",
                       stack_id: str = "", image_id: str = "", check_errors: str = "") -> dict[str, Any]:
@@ -158,54 +225,20 @@ async def lab_propose(ctx: RunContext[AgentDeps], kind: Kind, description: str, 
     if not chosen and not (section and lesson_title.strip()):
         raise ModelRetry("Say which lesson: lesson_id for an existing lab, or section_id and lesson_title for a new "
                          "one. When the instructor did not say, ask them and stop.")
-    course = await editor_course(ctx, course_id)
-    refused = course if "error" in course else _cannot_edit(course)
+    sections, refused = await _editable_sections(ctx, course_id)
     if refused:
         return refused
-    curriculum = await editor_curriculum(ctx, course_id)
-    if "error" in curriculum:
-        return curriculum
-    sections = curriculum.get("sections") or []
-    lessons = {l.get("id"): l for s in sections for l in s.get("lessons") or []}
-    client, token = ctx.deps.client, ctx.deps.user.token
-
+    target = _existing_lab(sections, chosen) if chosen else _new_lab_target(sections, section, lesson_title)
     draft = None
     if chosen:
-        lesson = lessons.get(chosen)
-        if lesson is None or lesson.get("lessonType") != "LAB":
-            raise ModelRetry("That is not a lab lesson of this course: read the curriculum.")
-        target = {"lessonId": chosen, "sectionId": None, "lessonTitle": (lesson.get("title") or "")[:200]}
         try:
-            draft = await _lab(client, token, course_id, chosen)
+            draft = await _lab(ctx.deps.client, ctx.deps.user.token, course_id, chosen)
         except ToolHttpError as exc:
             return {"error": exc.for_model()}
-    else:
-        if section not in {s.get("id") for s in sections}:
-            raise ModelRetry("No chapter with that id: read the curriculum.")
-        target = {"lessonId": None, "sectionId": section, "lessonTitle": lesson_title.strip()[:200]}
-
-    if draft and draft.get("kind", "CODE") != kind and _written_lab(draft):
-        return {"error": f"This lesson already holds a {draft.get('kind', 'CODE')} lab, which cannot become a {kind} "
-                         "lab. Offer to fix or rewrite it as it is, or to create a new lab lesson."}
-    runtime = runtime_id or (draft or {}).get("referenceRuntimeId") or ""
-    mode = (mode or (draft or {}).get("mode") or "FUNCTION") if kind == "CODE" else ""
-    stack = stack_id or (draft or {}).get("stackId") or ""
-    image = image_id or (draft or {}).get("imageId") or ""
-    if kind == "CODE":
-        stack = image = ""
-        if runtime not in RUNTIMES:
-            raise ModelRetry(f"runtime_id must be one of {', '.join(RUNTIMES)}; ask the instructor if they did not say.")
-        if mode == "FUNCTION" and not RUNTIMES[runtime].function_capable:
-            mode = "PROGRAM"
-    elif kind == "PROJECT":
-        runtime = image = ""
-        if stack not in STACKS:
-            raise ModelRetry(f"stack_id must be one of {', '.join(STACKS)}; ask the instructor if unsure.")
-    else:
-        runtime = stack = ""
-        if image not in IMAGES:
-            raise ModelRetry(f"image_id must be one of {', '.join(IMAGES)}; ask the instructor if unsure.")
-
+    refused = _cannot_change_kind(draft, kind)
+    if refused:
+        return refused
+    setup = _setup(kind, draft or {}, runtime_id, mode, stack_id, image_id)
     fix = None
     if errors:
         if not _written_lab(draft):
@@ -213,11 +246,18 @@ async def lab_propose(ctx: RunContext[AgentDeps], kind: Kind, description: str, 
         if len(json.dumps(draft, ensure_ascii=False)) > MAX_FIX_DRAFT_CHARS:
             return {"error": "The lab is too large to fix in one go; ask which part to rewrite."}
         fix = {"draft": _content(draft), "errors": errors}
+    return await _write_and_propose(ctx, course_id, target, kind, description, setup, draft, fix)
 
+
+async def _write_and_propose(ctx: RunContext[AgentDeps], course_id: str, target: dict[str, Any], kind: Kind,
+                             description: str, setup: tuple[str, str, str, str], draft: dict[str, Any] | None,
+                             fix: dict[str, Any] | None) -> dict[str, Any]:
+    """Has the lab written from the course's materials and puts it on the approval card."""
+    runtime, mode, stack, image = (value or None for value in setup)
     passages = await _passages(SessionLocal, description, course_id, None)
     proposal, problems = await write_draft(
-        description, mode or None, runtime or None, ctx.model, ctx.usage, kind=kind, stack_id=stack or None,
-        image_id=image or None, passages=passages, fix=fix, timeout=WRITER_TIMEOUT_SECONDS)
+        description, mode, runtime, ctx.model, ctx.usage, kind=kind, stack_id=stack,
+        image_id=image, passages=passages, fix=fix, timeout=WRITER_TIMEOUT_SECONDS)
     if proposal is None:
         return {"error": "The lab could not be written correctly this time: "
                          f"{'; '.join(problems[:MAX_PROBLEMS_SHOWN])}. Tell the instructor plainly, in their words, "
@@ -225,8 +265,8 @@ async def lab_propose(ctx: RunContext[AgentDeps], kind: Kind, description: str, 
     if fix and kind == "ENVIRONMENT":
         _keep_recipe(proposal, fix["draft"])
     proposed = await ctx.deps.propose(LAB_WRITE, {
-        "courseId": course_id, **target, "kind": kind, "runtimeId": runtime or None, "mode": mode or None,
-        "stackId": stack or None, "imageId": image or None, "proposal": proposal, "sources": _sources(passages),
+        "courseId": course_id, **target, "kind": kind, "runtimeId": runtime, "mode": mode,
+        "stackId": stack, "imageId": image, "proposal": proposal, "sources": _sources(passages),
         "base": _hash(draft), "replaces": _written_lab(draft)})
     ctx.deps.lab_proposed = "error" not in proposed
     return proposed
@@ -236,13 +276,12 @@ async def _empty_lab_lesson(payload: LabWrite, token: str, client: ServiceClient
     """A lab lesson an earlier, interrupted write created: same chapter and title, nothing written in it."""
     curriculum = await editable_or_published(client, token, payload.courseId, "/curriculum")
     title = payload.lessonTitle.strip().casefold()
-    for section in curriculum.get("sections") or []:
-        if section.get("id") != payload.sectionId:
-            continue
-        for lesson in section.get("lessons") or []:
-            if lesson.get("lessonType") == "LAB" and (lesson.get("title") or "").strip().casefold() == title:
-                if not _written_lab(await _lab(client, token, payload.courseId, lesson["id"])):
-                    return lesson["id"]
+    same = [lesson for section in curriculum.get("sections") or [] if section.get("id") == payload.sectionId
+            for lesson in section.get("lessons") or []
+            if lesson.get("lessonType") == "LAB" and (lesson.get("title") or "").strip().casefold() == title]
+    for lesson in same:
+        if not _written_lab(await _lab(client, token, payload.courseId, lesson["id"])):
+            return lesson["id"]
     return None
 
 

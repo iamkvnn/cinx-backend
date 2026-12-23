@@ -173,6 +173,29 @@ def build_prompt(description: str, mode: str | None, runtime_id: str | None, pro
     return prompt
 
 
+def _checked(kind: str, output, mode: str | None, runtime_id: str | None, stack_id: str | None,
+             image_id: str | None) -> tuple[dict | None, list[str]]:
+    if kind == "PROJECT":
+        return check_project(output, stack_id)
+    if kind == "ENVIRONMENT":
+        return check_environment(output, image_id)
+    return check_draft(output, mode, runtime_id)
+
+
+async def _attempt(writer: Agent, prompt: str, fields: str, model: Model, run_settings, usage: RunUsage):
+    """(reply, None), or (None, why the reply cannot be used)."""
+    try:
+        result = await writer.run(prompt, model=model, model_settings=run_settings, usage=usage)
+    except OutputTokenLimitExceeded:
+        logger.info("Lab draft reply was cut off at the output limit")
+        return None, ("The reply was cut off before it ended: think briefly, and keep every text, file and case input "
+                      "short")
+    except UnexpectedModelBehavior as exc:
+        logger.info("Lab draft reply was refused: %s", exc.__cause__ or exc)
+        return None, f"The reply was not a JSON object with {fields}"
+    return result.output, None
+
+
 async def write_draft(description: str, mode: str | None, runtime_id: str | None, model: Model, usage: RunUsage, *,
                       kind: str = "CODE", stack_id: str | None = None, image_id: str | None = None,
                       passages: list | tuple = (), fix: dict | None = None,
@@ -188,23 +211,11 @@ async def write_draft(description: str, mode: str | None, runtime_id: str | None
     for _ in range(ATTEMPTS):
         prompt = build_prompt(description, mode, runtime_id, problems, kind=kind, stack_id=stack_id, image_id=image_id,
                               passages=passages, fix=fix)
-        try:
-            result = await writer.run(prompt, model=model, model_settings=run_settings, usage=usage)
-        except OutputTokenLimitExceeded:
-            logger.info("Lab draft reply was cut off at the output limit")
-            problems = ["The reply was cut off before it ended: think briefly, and keep every text, file and case input "
-                        "short"]
+        output, refusal = await _attempt(writer, prompt, fields, model, run_settings, usage)
+        if refusal:
+            problems = [refusal]
             continue
-        except UnexpectedModelBehavior as exc:
-            logger.info("Lab draft reply was refused: %s", exc.__cause__ or exc)
-            problems = [f"The reply was not a JSON object with {fields}"]
-            continue
-        if kind == "PROJECT":
-            payload, problems = check_project(result.output, stack_id)
-        elif kind == "ENVIRONMENT":
-            payload, problems = check_environment(result.output, image_id)
-        else:
-            payload, problems = check_draft(result.output, mode, runtime_id)
+        payload, problems = _checked(kind, output, mode, runtime_id, stack_id, image_id)
         if payload is not None:
             if fix and kind == "ENVIRONMENT":
                 _keep_recipe(payload, fix["draft"])

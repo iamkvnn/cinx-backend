@@ -202,6 +202,42 @@ async def usage(
     return await CreditService(db).remaining(user.user_id)
 
 
+def _for_panel(query, user: RequestUser, placement: Placement, scope_id: str | None):
+    """Narrows the list to the conversations one panel can continue."""
+    persona = resolve_persona(user, placement)
+    query = query.where(AgentSession.persona == persona.value)
+    # a learner has three panels: the lesson tutor, the lab tutor and the drawer on every other page
+    if persona is Persona.LEARNER:
+        own = (Placement.LESSON_PLAYER, Placement.LAB_PLAYER)
+        query = query.where(AgentSession.placement == placement.value if placement in own
+                            else AgentSession.placement.not_in([p.value for p in own]))
+    if placement in OBJECT_FIELDS or persona is not Persona.LEARNER:
+        query = query.where(AgentSession.placement == placement.value)
+    return query.where(AgentSession.scope_id == scope_id)
+
+
+async def _still_readable(user: RequestUser, rows) -> list:
+    """The conversations whose course the user can still reach; one check per course and panel."""
+    visible, checked = [], {}
+    for row in rows:
+        key = (row.persona, row.course_id, row.placement)
+        if key not in checked:
+            checked[key] = await _can_read(user, row)
+        if checked[key]:
+            visible.append(row)
+    return visible
+
+
+async def _can_read(user: RequestUser, row) -> bool:
+    try:
+        await require_access(chat_service.client, user, row)
+    except ProblemDetailException as exc:
+        if exc.status not in (403, 404):
+            raise
+        return False
+    return True
+
+
 @router.get("/sessions")
 async def list_sessions(
     limit: int = Query(default=20, ge=1, le=50),
@@ -215,33 +251,11 @@ async def list_sessions(
     _any_persona(user)
     query = select(AgentSession).where(AgentSession.user_id == user.user_id)
     if placement is not None:
-        persona = resolve_persona(user, placement)
-        query = query.where(AgentSession.persona == persona.value)
-        # a learner has three panels: the lesson tutor, the lab tutor and the drawer on every other page
-        if persona is Persona.LEARNER:
-            own = (Placement.LESSON_PLAYER, Placement.LAB_PLAYER)
-            query = query.where(AgentSession.placement == placement.value if placement in own
-                                else AgentSession.placement.not_in([p.value for p in own]))
-        if placement in OBJECT_FIELDS or persona is not Persona.LEARNER:
-            query = query.where(AgentSession.placement == placement.value)
-        query = query.where(AgentSession.scope_id == scope_id)
+        query = _for_panel(query, user, placement, scope_id)
     if course_id:
         query = query.where(AgentSession.course_id == course_id)
     rows = (await db.scalars(query.order_by(AgentSession.updated_at.desc(), AgentSession.id.desc()).limit(limit))).all()
-    visible, checked = [], {}
-    for row in rows:
-        key = (row.persona, row.course_id, row.placement)
-        if key not in checked:
-            try:
-                await require_access(chat_service.client, user, row)
-                checked[key] = True
-            except ProblemDetailException as exc:
-                if exc.status not in (403, 404):
-                    raise
-                checked[key] = False
-        if checked[key]:
-            visible.append(_session_view(row))
-    return {"items": visible}
+    return {"items": [_session_view(row) for row in await _still_readable(user, rows)]}
 
 
 @router.get("/sessions/{session_id}")
@@ -340,21 +354,25 @@ async def turn_materials(turn_id: str, db: AsyncSession = Depends(get_db), user:
     return {"passages": material_passages(turn.model_messages)}
 
 
-def material_passages(messages: list | None) -> list[dict]:
-    """Numbered like the material_sources event, as the model got them, so a later edit of the file changes nothing."""
-    passages = {}
+def _material_hits(messages: list | None):
+    """The passages every materials_search of the turn returned."""
     for message in messages or []:
         for part in message.get("parts", []):
             content = part.get("content")
-            if part.get("part_kind") != "tool-return" or part.get("tool_name") != "materials_search" or not isinstance(content, dict):
-                continue
-            for hit in content.get("results") or []:
-                if hit.get("segment") is None:
-                    continue
-                prefix, sep, rest = hit["excerpt"].partition("] ")
-                opened = sep and prefix.startswith("[") and len(prefix) <= 24
-                passages[(hit["materialId"], hit["segment"])] = {"id": hit["materialId"], "segment": hit["segment"] + 1,
-                                                                 "text": rest if opened else hit["excerpt"]}
+            if part.get("part_kind") == "tool-return" and part.get("tool_name") == "materials_search" and isinstance(content, dict):
+                yield from content.get("results") or []
+
+
+def material_passages(messages: list | None) -> list[dict]:
+    """Numbered like the material_sources event, as the model got them, so a later edit of the file changes nothing."""
+    passages = {}
+    for hit in _material_hits(messages):
+        if hit.get("segment") is None:
+            continue
+        prefix, sep, rest = hit["excerpt"].partition("] ")
+        opened = sep and prefix.startswith("[") and len(prefix) <= 24
+        passages[(hit["materialId"], hit["segment"])] = {"id": hit["materialId"], "segment": hit["segment"] + 1,
+                                                         "text": rest if opened else hit["excerpt"]}
     return list(passages.values())
 
 

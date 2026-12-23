@@ -127,6 +127,32 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+async def _still_current(db: AsyncSession, hits: list, ids: set, source: str, namespace: str | None) -> bool:
+    """Whether every hit still matches its document. Writers lock the documents before invalidating sessions, and a
+    replacement reuses the document id with new chunks, even for unversioned files."""
+    live = dict((await db.execute(select(KnowledgeDocument.id, KnowledgeDocument.version).where(
+        KnowledgeDocument.id.in_(ids), KnowledgeDocument.source_type == source,
+        KnowledgeDocument.namespace == namespace
+    ).order_by(KnowledgeDocument.id).with_for_update(read=True))).all())
+    chunks = set((await db.execute(select(KnowledgeChunk.id, KnowledgeChunk.document_id, KnowledgeChunk.content).where(
+        KnowledgeChunk.id.in_([h.chunk_id for h in hits]), KnowledgeChunk.source_type == source
+    ))).tuples().all())
+    return not any(h.document_id not in live or (h.revision is not None and live[h.document_id] != h.revision)
+                   or (h.chunk_id, h.document_id, h.content) not in chunks for h in hits)
+
+
+def _same_place(session: AgentSession, request: ChatRequest, persona: Persona, course: str | None) -> None:
+    """Refuses to continue a conversation from another screen or another resource."""
+    scoped = {*OBJECT_FIELDS, Placement.INSTRUCTOR_COURSE, Placement.LESSON_PLAYER,
+              Placement.ADMIN_OPERATIONS, Placement.ADMIN_MODERATION}
+    if ((request.placement in scoped or Placement(session.placement) in scoped)
+            and session.placement != request.placement.value):
+        raise ProblemDetailException(409, "CONFLICT", "The conversation belongs to another screen")
+    in_course = persona is Persona.INSTRUCTOR or request.placement in (Placement.LESSON_PLAYER, Placement.LAB_PLAYER)
+    if session.scope_id != scope_id(request) or (course and session.course_id != course and in_course):
+        raise ProblemDetailException(409, "CONFLICT", "The conversation belongs to another resource")
+
+
 class ChatService:
     def __init__(
         self,
@@ -406,9 +432,12 @@ class ChatService:
                 if prepared.request.mode:
                     TUTOR_MODE_TURNS.labels(prepared.request.mode.value, outcome).inc()
 
-    def _deps(self, db: AsyncSession, user: RequestUser, prepared: PreparedTurn) -> AgentDeps:
-        holder: dict[str, AgentDeps] = {}
-        lock = asyncio.Lock()
+    def _proposers(self, db: AsyncSession, user: RequestUser, prepared: PreparedTurn, holder: dict):
+        """The two tools that put something on an approval card."""
+        def card(action, note: str) -> dict[str, Any]:
+            return {"status": "PENDING_APPROVAL", "note": note,
+                    "pendingAction": {"id": action.id, "type": action.type, "version": action.version,
+                                      "preview": action.preview, "expiresAt": action.expires_at.isoformat()}}
 
         async def propose(type_id: str, payload: dict[str, Any]) -> dict[str, Any]:
             capability = holder["deps"].selected
@@ -418,12 +447,7 @@ class ChatService:
                 type_id=type_id, payload=payload, actor=user, persona=prepared.persona.value,
                 capability_id=capability.id, allowed_types=capability.action_types, session_id=prepared.session_id,
             )
-            return {
-                "status": "PENDING_APPROVAL",
-                "note": "Nothing is saved yet. Tell the user it is waiting for their approval in the panel.",
-                "pendingAction": {"id": action.id, "type": action.type, "version": action.version,
-                                  "preview": action.preview, "expiresAt": action.expires_at.isoformat()},
-            }
+            return card(action, "Nothing is saved yet. Tell the user it is waiting for their approval in the panel.")
 
         async def propose_memory(kind: str, text: str) -> dict[str, Any]:
             if not await db.get(MemoryConsent, user.user_id, populate_existing=True, with_for_update=True):
@@ -432,13 +456,12 @@ class ChatService:
                 type_id=MEMORY_SAVE, payload={"kind": kind, "text": text}, actor=user, persona=prepared.persona.value,
                 capability_id="learner.memory", allowed_types=frozenset({MEMORY_SAVE}), session_id=prepared.session_id,
             )
-            return {
-                "status": "PENDING_APPROVAL",
-                "note": "Nothing is remembered yet. The learner approves or dismisses it in the panel.",
-                "pendingAction": {"id": action.id, "type": action.type, "version": action.version,
-                                  "preview": action.preview, "expiresAt": action.expires_at.isoformat()},
-            }
+            return card(action, "Nothing is remembered yet. The learner approves or dismisses it in the panel.")
 
+        return propose, propose_memory
+
+    def _drafts(self, db: AsyncSession, user: RequestUser, prepared: PreparedTurn):
+        """The tools that read and change the draft waiting in this conversation."""
         async def find_draft(types: frozenset[str], pending: bool = True) -> dict[str, Any] | None:
             query = select(PendingAction).where(
                 PendingAction.session_id == prepared.session_id, PendingAction.actor_user_id == user.user_id,
@@ -451,6 +474,10 @@ class ChatService:
         async def revise_draft(action_id: str, payload: dict[str, Any]) -> dict[str, Any]:
             return _draft_view(await ActionService(db).update_draft(action_id, user, payload))
 
+        return find_draft, revise_draft
+
+    def _search(self, db: AsyncSession, prepared: PreparedTurn):
+        """Knowledge search that records which documents the conversation read."""
         async def search(query, source, top_k, namespace=None, whole_under=0):
             service = KnowledgeService(db, self.embedder)
             for _ in range(2):
@@ -458,18 +485,7 @@ class ChatService:
                 if not hits:
                     return []
                 ids = {h.document_id for h in hits}
-                # Writers lock these documents before invalidating sessions. A replacement
-                # reuses the document id but creates new chunks, even for unversioned files.
-                live = dict((await db.execute(select(KnowledgeDocument.id, KnowledgeDocument.version).where(
-                    KnowledgeDocument.id.in_(ids), KnowledgeDocument.source_type == source,
-                    KnowledgeDocument.namespace == namespace
-                ).order_by(KnowledgeDocument.id).with_for_update(read=True))).all())
-                chunks = set((await db.execute(select(KnowledgeChunk.id, KnowledgeChunk.document_id,
-                                                       KnowledgeChunk.content).where(
-                    KnowledgeChunk.id.in_([h.chunk_id for h in hits]), KnowledgeChunk.source_type == source
-                ))).tuples().all())
-                if any(h.document_id not in live or (h.revision is not None and live[h.document_id] != h.revision)
-                       or (h.chunk_id, h.document_id, h.content) not in chunks for h in hits):
+                if not await _still_current(db, hits, ids, source, namespace):
                     await db.commit()
                     continue
                 seen = set((await db.scalars(select(SessionSource.document_id).where(
@@ -480,6 +496,13 @@ class ChatService:
                 return hits
             return []
 
+        return search
+
+    def _deps(self, db: AsyncSession, user: RequestUser, prepared: PreparedTurn) -> AgentDeps:
+        holder: dict[str, AgentDeps] = {}
+        lock = asyncio.Lock()
+        propose, propose_memory = self._proposers(db, user, prepared, holder)
+        find_draft, revise_draft = self._drafts(db, user, prepared)
         deps = AgentDeps(
             user=user, persona=prepared.persona, placement=prepared.request.placement,
             context=prepared.request.context, session_id=prepared.session_id, available=prepared.available,
@@ -488,7 +511,7 @@ class ChatService:
             propose=_in_turn(lock, propose),
             find_draft=_in_turn(lock, find_draft),
             revise_draft=_in_turn(lock, revise_draft),
-            search_knowledge=_in_turn(lock, search),
+            search_knowledge=_in_turn(lock, self._search(db, prepared)),
             propose_memory=_in_turn(lock, propose_memory),
             lesson_drafts=_DraftsInTurn(AgentDraftAccess(db, self.client, user, parent_id=prepared.reservation_id,
                                                          model_ref=prepared.choice.ref if prepared.choice else None), lock),
@@ -499,31 +522,28 @@ class ChatService:
         holder["deps"] = deps
         return deps
 
+    async def _continued(self, db: AsyncSession, user: RequestUser, persona: Persona, request: ChatRequest,
+                         course: str | None) -> AgentSession:
+        """The named conversation, when this screen may go on with it."""
+        session = await db.get(AgentSession, request.sessionId, with_for_update=True)
+        if session is None or session.user_id != user.user_id:
+            raise ProblemDetailException(404, "RESOURCE_NOT_FOUND", "Session not found")
+        if session.persona != persona.value:
+            raise ProblemDetailException(409, "CONFLICT", "This session belongs to another assistant persona")
+        await require_access(self.client, user, session)
+        # a path drafted beside a lesson or a lab opens in the path workspace, where the same talk goes on
+        if (request.placement is Placement.LEARNING_PATH
+                and Placement(session.placement) in (Placement.LESSON_PLAYER, Placement.LAB_PLAYER)):
+            return session
+        _same_place(session, request, persona, course)
+        return session
+
     async def _session(self, db: AsyncSession, user: RequestUser, persona: Persona, request: ChatRequest) -> AgentSession:
         course = request.scopeCourseId or request.context.courseId
         if request.scopeCourseId and request.context.courseId and request.scopeCourseId != request.context.courseId:
             raise ProblemDetailException(409, "CONFLICT", "Page and course scope differ")
         if request.sessionId:
-            session = await db.get(AgentSession, request.sessionId, with_for_update=True)
-            if session is None or session.user_id != user.user_id:
-                raise ProblemDetailException(404, "RESOURCE_NOT_FOUND", "Session not found")
-            if session.persona != persona.value:
-                raise ProblemDetailException(409, "CONFLICT", "This session belongs to another assistant persona")
-            await require_access(self.client, user, session)
-            scoped = {*OBJECT_FIELDS, Placement.INSTRUCTOR_COURSE, Placement.LESSON_PLAYER,
-                      Placement.ADMIN_OPERATIONS, Placement.ADMIN_MODERATION}
-            # a path drafted beside a lesson or a lab opens in the path workspace, where the same talk goes on
-            if (request.placement is Placement.LEARNING_PATH
-                    and Placement(session.placement) in (Placement.LESSON_PLAYER, Placement.LAB_PLAYER)):
-                return session
-            if ((request.placement in scoped or Placement(session.placement) in scoped)
-                    and session.placement != request.placement.value):
-                raise ProblemDetailException(409, "CONFLICT", "The conversation belongs to another screen")
-            if (session.scope_id != scope_id(request) or
-                    (course and session.course_id != course and
-                     (persona is Persona.INSTRUCTOR or request.placement in (Placement.LESSON_PLAYER, Placement.LAB_PLAYER)))):
-                raise ProblemDetailException(409, "CONFLICT", "The conversation belongs to another resource")
-            return session
+            return await self._continued(db, user, persona, request, course)
         session = AgentSession(
             id=str(uuid.uuid4()), user_id=user.user_id, persona=persona.value, placement=request.placement.value,
             title=request.message[:120], created_at=utcnow(), updated_at=utcnow(),

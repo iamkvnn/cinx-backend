@@ -359,6 +359,60 @@ def _marked(content: str) -> bool:
     return start is None and regions > 0
 
 
+def _test_file_problems(path: str, content: str, stack: Stack) -> list[str]:
+    problems: list[str] = []
+    # under jsdom `URL` is the page's, which node's fs refuses: the whole test file fails to load
+    if re.search(r"readFileSync\(\s*new\s+URL\(", content):
+        problems.append(f"file '{path}': read project files by their path from the project root, such as "
+                        "readFileSync('index.html', 'utf8'), not through new URL")
+    if not re.fullmatch(stack.test_path, path):
+        problems.append(f"file '{path}': the stack's test command does not run a test at this path")
+    return problems
+
+
+def _python_problems(path: str, content: str) -> list[str]:
+    if path.endswith(".py"):
+        try:
+            ast.parse(content)
+        except SyntaxError as exc:
+            return [f"file '{path}' is not valid Python: {exc.msg} (line {exc.lineno})"]
+    return []
+
+
+def _file_problems(file: FileOut, stack: Stack) -> list[str]:
+    """What is wrong with one file the lab brings."""
+    path, content = file.path, file.content
+    problems: list[str] = []
+    if file.role not in _FILE_ROLES:
+        problems.append(f"file '{path}': role must be one of {', '.join(_FILE_ROLES)}")
+    if _size(content) > MAX_FILE_BYTES:
+        problems.append(f"file '{path}' is larger than {MAX_FILE_BYTES // 1024} KB")
+    # a page or a stylesheet may be handed over whole; code may not, its starter would be the solution
+    if file.role == "EDITABLE" and not _marked(content) and not path.endswith((".css", ".html")):
+        problems.append(f"file '{path}': an EDITABLE file needs BEGIN SOLUTION / END SOLUTION comment lines around "
+                        "the code learners write")
+    if file.role.endswith("_TEST"):
+        problems.extend(_test_file_problems(path, content, stack))
+    problems.extend(_python_problems(path, content))
+    return problems
+
+
+def _layout_problems(kept: list[dict], seen: set[str], stack: Stack) -> list[str]:
+    """What is wrong with the files taken together."""
+    problems: list[str] = []
+    everything = seen | set(stack.stack_files)
+    for path in sorted(seen):
+        parts = path.split("/")
+        if any("/".join(parts[:i]) in everything for i in range(1, len(parts))):
+            problems.append(f"file '{path}' sits under a path that is itself a file")
+    if kept and not any(f["role"] == "EDITABLE" and _marked(f["solution"]) for f in kept):
+        problems.append("mark at least one EDITABLE file with BEGIN SOLUTION / END SOLUTION around what learners write")
+    for role in ("EDITABLE", "VISIBLE_TEST", "HIDDEN_TEST"):
+        if not any(f["role"] == role for f in kept):
+            problems.append(f"the project needs at least one {role} file")
+    return problems
+
+
 def _project_files(files: list[FileOut], stack: Stack) -> tuple[list[dict], list[str]]:
     problems: list[str] = []
     kept: list[dict] = []
@@ -377,39 +431,12 @@ def _project_files(files: list[FileOut], stack: Stack) -> tuple[list[dict], list
         if path in seen:
             problems.append(f"file '{path}' is listed twice")
         seen.add(path)
-        if file.role not in _FILE_ROLES:
-            problems.append(f"file '{path}': role must be one of {', '.join(_FILE_ROLES)}")
-        if _size(content) > MAX_FILE_BYTES:
-            problems.append(f"file '{path}' is larger than {MAX_FILE_BYTES // 1024} KB")
         total += _size(content)
-        # a page or a stylesheet may be handed over whole; code may not, its starter would be the solution
-        if file.role == "EDITABLE" and not _marked(content) and not path.endswith((".css", ".html")):
-            problems.append(f"file '{path}': an EDITABLE file needs BEGIN SOLUTION / END SOLUTION comment lines around "
-                            "the code learners write")
-        # under jsdom `URL` is the page's, which node's fs refuses: the whole test file fails to load
-        if file.role.endswith("_TEST") and re.search(r"readFileSync\(\s*new\s+URL\(", content):
-            problems.append(f"file '{path}': read project files by their path from the project root, such as "
-                            "readFileSync('index.html', 'utf8'), not through new URL")
-        if file.role.endswith("_TEST") and not re.fullmatch(stack.test_path, path):
-            problems.append(f"file '{path}': the stack's test command does not run a test at this path")
-        if path.endswith(".py"):
-            try:
-                ast.parse(content)
-            except SyntaxError as exc:
-                problems.append(f"file '{path}' is not valid Python: {exc.msg} (line {exc.lineno})")
+        problems.extend(_file_problems(file, stack))
         kept.append({"path": path, "role": file.role, "solution": content, "starter": None, "starterEdited": False})
     if total > MAX_PROJECT_BYTES:
         problems.append(f"the files are larger than {MAX_PROJECT_BYTES // 1024} KB in all")
-    everything = seen | set(stack.stack_files)
-    for path in sorted(seen):
-        parts = path.split("/")
-        if any("/".join(parts[:i]) in everything for i in range(1, len(parts))):
-            problems.append(f"file '{path}' sits under a path that is itself a file")
-    if kept and not any(f["role"] == "EDITABLE" and _marked(f["solution"]) for f in kept):
-        problems.append("mark at least one EDITABLE file with BEGIN SOLUTION / END SOLUTION around what learners write")
-    for role in ("EDITABLE", "VISIBLE_TEST", "HIDDEN_TEST"):
-        if not any(f["role"] == role for f in kept):
-            problems.append(f"the project needs at least one {role} file")
+    problems.extend(_layout_problems(kept, seen, stack))
     return kept, problems
 
 
@@ -433,10 +460,8 @@ def _app_dir(value: str | None) -> str:
     return "" if folder == "." else folder
 
 
-def _recipe_problems(recipe: RecipeOut, packages: list[str], image_id: str) -> list[str]:
-    problems = [f"package '{p[:40]}' is not in the allowed list" for p in packages if p not in PACKAGES]
-    if len(packages) > MAX_PACKAGES:
-        problems.append(f"at most {MAX_PACKAGES} packages")
+def _service_problems(recipe: RecipeOut, image_id: str) -> list[str]:
+    problems: list[str] = []
     seen: set[str] = set()
     for entry in recipe.services:
         service = SERVICES.get(entry.id)
@@ -447,50 +472,84 @@ def _recipe_problems(recipe: RecipeOut, packages: list[str], image_id: str) -> l
         if entry.id in seen:
             problems.append(f"service '{entry.id[:40]}' is listed twice")
         seen.add(entry.id)
+    return problems
+
+
+def _relative(folder: str, path_shape: re.Pattern, forbidden: tuple[str, ...]) -> bool:
+    return bool(path_shape.fullmatch(folder)) and not any(x in forbidden for x in folder.split("/"))
+
+
+def _recipe_file_problems(recipe: RecipeOut) -> list[str]:
+    problems: list[str] = []
     if len(recipe.files) > MAX_RECIPE_FILES:
         problems.append(f"at most {MAX_RECIPE_FILES} recipe files")
     paths: set[str] = set()
     for file in recipe.files:
         path = file.path
-        if len(path) > 200 or not _RECIPE_PATH.fullmatch(path) or any(x in (".", "..") for x in path.split("/")):
+        if len(path) > 200 or not _relative(path, _RECIPE_PATH, (".", "..")):
             problems.append(f"recipe file '{path[:80]}' must be a relative path inside the work dir")
         elif path in paths:
             problems.append(f"recipe file '{path}' is listed twice")
         paths.add(path)
         if _size(file.content) > MAX_RECIPE_FILE_BYTES:
             problems.append(f"recipe file '{path[:80]}' is larger than {MAX_RECIPE_FILE_BYTES // 1024} KB")
+    return problems
+
+
+def _app_problems(app) -> list[str]:
+    if not app:
+        return []
+    problems: list[str] = []
+    if not app.command.strip() or len(app.command) > MAX_APP_COMMAND_CHARS or "\n" in app.command or "\r" in app.command:
+        problems.append(f"app.command must be one line of 1 to {MAX_APP_COMMAND_CHARS} characters")
+    folder = _app_dir(app.dir)
+    if folder and not _relative(folder, _APP_DIR, ("", ".", "..")):
+        problems.append("app.dir must be a relative folder of the work dir")
+    if app.port is not None and not 1 <= app.port <= 65535:
+        problems.append("app.port must be from 1 to 65535")
+    return problems
+
+
+def _recipe_problems(recipe: RecipeOut, packages: list[str], image_id: str) -> list[str]:
+    problems = [f"package '{p[:40]}' is not in the allowed list" for p in packages if p not in PACKAGES]
+    if len(packages) > MAX_PACKAGES:
+        problems.append(f"at most {MAX_PACKAGES} packages")
+    problems.extend(_service_problems(recipe, image_id))
+    problems.extend(_recipe_file_problems(recipe))
     if _size(recipe.learnerScript) > MAX_LEARNER_SCRIPT_BYTES:
         problems.append(f"learnerScript is larger than {MAX_LEARNER_SCRIPT_BYTES // 1024} KB")
     if _SUDO.search(recipe.learnerScript):
         problems.append("learnerScript cannot use sudo: nobody is root")
-    if app := recipe.app:
-        if not app.command.strip() or len(app.command) > MAX_APP_COMMAND_CHARS or "\n" in app.command or "\r" in app.command:
-            problems.append(f"app.command must be one line of 1 to {MAX_APP_COMMAND_CHARS} characters")
-        folder = _app_dir(app.dir)
-        if folder and (not _APP_DIR.fullmatch(folder) or any(x in ("", ".", "..") for x in folder.split("/"))):
-            problems.append("app.dir must be a relative folder of the work dir")
-        if app.port is not None and not 1 <= app.port <= 65535:
-            problems.append("app.port must be from 1 to 65535")
+    problems.extend(_app_problems(recipe.app))
+    return problems
+
+
+def _script_problems(number: int, step: StepOut) -> list[str]:
+    problems: list[str] = []
+    for name, script in (("checkScript", step.checkScript), ("solveScript", step.solveScript)):
+        if not script.strip() or _size(script) > MAX_SCRIPT_BYTES:
+            problems.append(f"step {number}: {name} is empty or longer than {MAX_SCRIPT_BYTES // 1024} KB")
+        elif _SUDO.search(script):
+            problems.append(f"step {number}: {name} cannot use sudo: nobody is root")
+    return problems
+
+
+def _one_step_problems(number: int, step: StepOut) -> list[str]:
+    problems: list[str] = []
+    if not step.title.strip() or len(step.title.strip()) > MAX_TITLE_CHARS:
+        problems.append(f"step {number}: title needs 1 to {MAX_TITLE_CHARS} characters")
+    if not step.body.strip() or _size(step.body) > MAX_TEXT_BYTES:
+        problems.append(f"step {number}: body is empty or longer than 64 KB")
+    problems.extend(_script_problems(number, step))
+    if len(step.hints) > MAX_HINTS or any(len(h) > MAX_HINT_CHARS for h in step.hints):
+        problems.append(f"step {number}: at most {MAX_HINTS} hints of at most {MAX_HINT_CHARS} characters")
     return problems
 
 
 def _step_problems(steps: list[StepOut]) -> list[str]:
     if not 1 <= len(steps) <= MAX_STEPS:
         return [f"give 1 to {MAX_STEPS} steps, got {len(steps)}"]
-    problems: list[str] = []
-    for number, step in enumerate(steps, 1):
-        if not step.title.strip() or len(step.title.strip()) > MAX_TITLE_CHARS:
-            problems.append(f"step {number}: title needs 1 to {MAX_TITLE_CHARS} characters")
-        if not step.body.strip() or _size(step.body) > MAX_TEXT_BYTES:
-            problems.append(f"step {number}: body is empty or longer than 64 KB")
-        for name, script in (("checkScript", step.checkScript), ("solveScript", step.solveScript)):
-            if not script.strip() or _size(script) > MAX_SCRIPT_BYTES:
-                problems.append(f"step {number}: {name} is empty or longer than {MAX_SCRIPT_BYTES // 1024} KB")
-            elif _SUDO.search(script):
-                problems.append(f"step {number}: {name} cannot use sudo: nobody is root")
-        if len(step.hints) > MAX_HINTS or any(len(h) > MAX_HINT_CHARS for h in step.hints):
-            problems.append(f"step {number}: at most {MAX_HINTS} hints of at most {MAX_HINT_CHARS} characters")
-    return problems
+    return [problem for number, step in enumerate(steps, 1) for problem in _one_step_problems(number, step)]
 
 
 def check_environment(out: EnvironmentOutput, image_id: str) -> tuple[dict | None, list[str]]:
