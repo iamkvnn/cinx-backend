@@ -186,6 +186,17 @@ def _cannot_change_kind(draft: dict[str, Any] | None, kind: str) -> dict[str, An
                      "lab. Offer to fix or rewrite it as it is, or to create a new lab lesson."}
 
 
+def _fix_of(draft: dict[str, Any] | None, errors: str) -> tuple[dict | None, dict[str, Any] | None]:
+    """What the writer is to repair, or why the lab cannot be repaired."""
+    if not errors:
+        return None, None
+    if not _written_lab(draft):
+        raise ModelRetry("There is no lab to fix in that lesson.")
+    if len(json.dumps(draft, ensure_ascii=False)) > MAX_FIX_DRAFT_CHARS:
+        return None, {"error": "The lab is too large to fix in one go; ask which part to rewrite."}
+    return {"draft": _content(draft), "errors": errors}, None
+
+
 async def _editable_sections(ctx: RunContext[AgentDeps], course_id: str) -> tuple[list, dict[str, Any] | None]:
     """The course's chapters, or why the instructor cannot write into them."""
     course = await editor_course(ctx, course_id)
@@ -239,13 +250,9 @@ async def lab_propose(ctx: RunContext[AgentDeps], kind: Kind, description: str, 
     if refused:
         return refused
     setup = _setup(kind, draft or {}, runtime_id, mode, stack_id, image_id)
-    fix = None
-    if errors:
-        if not _written_lab(draft):
-            raise ModelRetry("There is no lab to fix in that lesson.")
-        if len(json.dumps(draft, ensure_ascii=False)) > MAX_FIX_DRAFT_CHARS:
-            return {"error": "The lab is too large to fix in one go; ask which part to rewrite."}
-        fix = {"draft": _content(draft), "errors": errors}
+    fix, refused = _fix_of(draft, errors)
+    if refused:
+        return refused
     return await _write_and_propose(ctx, course_id, target, kind, description, setup, draft, fix)
 
 
