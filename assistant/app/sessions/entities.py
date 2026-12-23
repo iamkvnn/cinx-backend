@@ -1,9 +1,16 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base, JsonDoc
+
+
+class SessionSource(Base):
+    """Documents on which a conversation or its summary may depend."""
+    __tablename__ = "agent_session_source"
+    session_id: Mapped[str] = mapped_column(ForeignKey("agent_session.id", ondelete="CASCADE"), primary_key=True)
+    document_id: Mapped[str] = mapped_column(String(160), primary_key=True, index=True)
 
 
 class AgentSession(Base):
@@ -15,7 +22,8 @@ class AgentSession(Base):
     persona: Mapped[str] = mapped_column(String(20))
     placement: Mapped[str] = mapped_column(String(40))
     title: Mapped[str | None] = mapped_column(String(200), nullable=True)
-    # the course an instructor conversation is about, so each course reopens its own
+    context_reset_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    scope_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     course_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # The next turn starts with this capability loaded; the agent may still switch.
     last_capability_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
@@ -36,11 +44,20 @@ class AgentTurn(Base):
     __table_args__ = (
         UniqueConstraint("session_id", "idempotency_key", name="uq_agent_turn_idempotency"),
         Index("ix_agent_turn_session_created", "session_id", "created_at"),
+        Index("uq_agent_turn_request", "request_owner_id", "client_request_id", unique=True),
+        Index("uq_agent_turn_retry", "retry_of_turn_id", unique=True),
+        Index("uq_agent_turn_running", "session_id", unique=True,
+              postgresql_where=text("status = 'RUNNING'"), sqlite_where=text("status = 'RUNNING'")),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     session_id: Mapped[str] = mapped_column(ForeignKey("agent_session.id", ondelete="CASCADE"))
     idempotency_key: Mapped[str] = mapped_column(String(120))
+    # Older rows have no client request identity.
+    request_owner_id: Mapped[str | None] = mapped_column(String(64))
+    client_request_id: Mapped[str | None] = mapped_column(String(120))
+    request_fingerprint: Mapped[str | None] = mapped_column(String(64))
+    retry_of_turn_id: Mapped[str | None] = mapped_column(String(36))
     status: Mapped[str] = mapped_column(String(20))
     user_message: Mapped[str] = mapped_column(Text)
     answer: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -50,7 +67,7 @@ class AgentTurn(Base):
     events: Mapped[list | None] = mapped_column(JsonDoc, nullable=True)
     input_tokens: Mapped[int] = mapped_column(Integer, default=0)
     output_tokens: Mapped[int] = mapped_column(Integer, default=0)
-    # One reservation per attempt: a failed turn retried under the same key is held again.
+    # An explicit retry has a separate turn and reservation.
     reservation_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     credits_charged: Mapped[int] = mapped_column(Integer, default=0)
     error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
@@ -78,7 +95,7 @@ class AgentTurnEvent(Base):
 
 
 class AdminToolAudit(Base):
-    """One row per tool an admin's copilot ran: the admin persona reads data an admin sees only with MFA."""
+    """One row per tool an admin's copilot ran: the admin persona reads data only admins see."""
 
     __tablename__ = "admin_tool_audit"
     __table_args__ = (Index("ix_admin_tool_audit_user_time", "user_id", "occurred_at"),)

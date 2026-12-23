@@ -1,7 +1,9 @@
 """Suggest a rubric grade for one submission; the instructor's grader fills it in as a draft and they save it themselves."""
 
+import asyncio
 from typing import Any
 
+import httpx
 from pydantic import BaseModel, Field
 from pydantic_ai import FunctionToolset, ModelRetry, RunContext
 
@@ -10,11 +12,46 @@ from app.agent.persona import Placement
 from app.agent.registry import Capability, LegalClass, Persona, RiskTier, registry
 from app.agent.turns import called, returned
 from app.capabilities.instructor.common import call_learning
+from app.core.config import settings
+from app.core.http_clients import internal_get
+from app.materials.extract import PDF, UnsupportedMaterial, extract
+from app.security.service_token import service_access_token
 from app.security.untrusted import untrusted
+from app.tools.http import ToolHttpError
 
 
 GRADING_SUGGESTION = "GRADING_SUGGESTION"
 MAX_TEXT_CHARS = 20_000
+
+
+def is_pdf(file_name: str | None) -> bool:
+    return (file_name or "").lower().endswith(".pdf")
+
+
+async def submission_pdf_text(submission_id: str, attachment_id: str, file_name: str,
+                              transport: httpx.AsyncBaseTransport | None = None) -> str | None:
+    """A submitted PDF's text, page by page; None when the file is gone or has no text, such as a scan.
+
+    Raises ToolHttpError when learning cannot serve it for now.
+    """
+    token = await service_access_token("cinx-learning-internal")
+    try:
+        response = await internal_get(
+            settings.LEARNING_SERVICE_BASE_URL, token,
+            f"/internal/assessments/submissions/{submission_id}/attachments/{attachment_id}/content",
+            accept=None, transport=transport, timeout=settings.LEARNING_INTERNAL_TIMEOUT_SECONDS)
+    except httpx.HTTPError as exc:
+        raise ToolHttpError(503, "UPSTREAM_UNAVAILABLE", "learning is unreachable", True) from exc
+    if response.status_code == 404:
+        return None
+    if response.status_code >= 400:
+        raise ToolHttpError(response.status_code, "UPSTREAM_REFUSED", f"learning answered {response.status_code}",
+                            response.status_code >= 500)
+    try:
+        units = await asyncio.to_thread(extract, response.content, PDF, file_name)
+    except UnsupportedMaterial:
+        return None
+    return "\n".join(f"[{unit.locator}] {unit.text}" for unit in units)[:MAX_TEXT_CHARS] or None
 
 
 class CriterionSuggestion(BaseModel):
@@ -55,7 +92,8 @@ async def grading_get_submission(ctx: RunContext[AgentDeps]) -> dict[str, Any]:
             "submissionId": submission.get("id"),
             "content": untrusted(submission.get("content"), "learner_submission"),
             "attachments": [{"attachmentId": a.get("id"), "fileName": untrusted(a.get("fileName"), "learner_file_name"),
-                             "textReadable": a.get("textReadable")} for a in submission.get("attachments") or []],
+                             "textReadable": bool(a.get("textReadable")) or is_pdf(a.get("fileName"))}
+                            for a in submission.get("attachments") or []],
         },
     }
 
@@ -66,25 +104,42 @@ async def grading_read_attachment(ctx: RunContext[AgentDeps], attachment_id: str
     Args:
         attachment_id: An attachmentId from grading_get_submission.
     """
-    _, submission_id = _ids(ctx)
-    body = await call_learning(
-        ctx, "GET", f"/api/v1/assessments/assignment-submissions/{submission_id}/attachments/{attachment_id}/text")
+    # the grading view is read with the instructor's token, so a PDF is fetched only from a submission they may grade
+    body, submission = await _grading(ctx)
     if "error" in body:
         return body
-    content = body.get("content") or ""
+    file = next((a for a in (submission or {}).get("attachments") or [] if a.get("id") == attachment_id), None)
+    if file is None:
+        return {"error": "That attachment is not part of the open submission."}
+    _, submission_id = _ids(ctx)
+    if is_pdf(file.get("fileName")):
+        try:
+            content = await submission_pdf_text(submission_id, attachment_id, file["fileName"])
+        except ToolHttpError as exc:
+            return {"error": exc.for_model()}
+        if content is None:
+            return {"error": "No text can be read from this PDF, such as a scan. Say so."}
+    else:
+        body = await call_learning(
+            ctx, "GET", f"/api/v1/assessments/assignment-submissions/{submission_id}/attachments/{attachment_id}/text")
+        if "error" in body:
+            return body
+        content = body.get("content") or ""
     return {"attachmentId": attachment_id, "content": untrusted(content, "learner_attachment", MAX_TEXT_CHARS),
             "truncated": len(content) > MAX_TEXT_CHARS}
 
 
 async def grading_suggest(
-    ctx: RunContext[AgentDeps], criterion_scores: list[CriterionSuggestion], feedback: str
+    ctx: RunContext[AgentDeps], criterion_scores: list[CriterionSuggestion], feedback: str, instructor_note: str = ""
 ) -> dict[str, Any]:
     """Hand the suggestion to the instructor's grader. It fills the inputs as a draft; nothing is saved.
     Give every rubric criterion exactly once, with a reason quoting or pointing at the work.
 
     Args:
         criterion_scores: One entry per criterion: its criterionId, points (0..maxPoints) and the reason.
-        feedback: Feedback to the learner, in their language, kind and specific.
+        feedback: Feedback to the learner only, in their language, kind and specific. Nothing meant for the instructor:
+            never that a file could not be read.
+        instructor_note: What only the instructor should know, such as a file you could not read; empty when nothing.
     """
     body, submission = await _grading(ctx)
     if "error" in body:
@@ -107,6 +162,7 @@ async def grading_suggest(
             "submissionId": submission.get("id"),
             "criterionScores": [s.model_dump() for s in criterion_scores],
             "feedback": feedback.strip()[:5000],
+            "instructorNote": instructor_note.strip()[:1000],
         },
     }
 

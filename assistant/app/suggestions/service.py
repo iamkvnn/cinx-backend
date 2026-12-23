@@ -1,5 +1,7 @@
 """Background suggestions: one row per event, a gate before any model call, then one run charged one quota unit."""
 
+import hashlib
+import json
 import math
 import uuid
 from collections.abc import Callable
@@ -8,10 +10,12 @@ from datetime import datetime, timedelta, timezone
 import anyio
 from pydantic_ai.models import Model
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.billing.credits import CreditService, credits_for
 from app.billing.entities import CreditReservation, UserFeature
+from app.core.business_time import BUSINESS_ZONE
 from app.core.config import settings
 from app.core.metrics import SUGGESTIONS
 from app.core.problem import ProblemDetailException
@@ -32,11 +36,19 @@ def _utc_now() -> datetime:
 
 
 def _day_start(now: datetime) -> datetime:
-    return now.replace(hour=0, minute=0, second=0, microsecond=0)
+    instant = now if now.tzinfo else now.replace(tzinfo=timezone.utc)
+    return instant.astimezone(BUSINESS_ZONE).replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
 
 
 def subject_of(row: AiSuggestion) -> Subject:
     return Subject(row.subject_type, row.subject_id, row.course_id, row.actor_id, row.scope_id)
+
+
+def input_hash(inputs) -> str:
+    # Course excerpts can be re-ranked independently of edits to the question.
+    data = inputs.data.get("question", inputs.data.get("snapshot", inputs.data))
+    raw = json.dumps([inputs.owner_id, data], sort_keys=True, separators=(",", ":"), default=str)
+    return hashlib.sha256(raw.encode()).hexdigest()
 
 
 async def record(sessions: async_sessionmaker[AsyncSession], kind: Kind, payload: dict, event_id: str,
@@ -44,10 +56,10 @@ async def record(sessions: async_sessionmaker[AsyncSession], kind: Kind, payload
     """The PENDING row of this event; None for a duplicate whose run has already started or ended."""
     subject = kind.subject(payload)
     async with sessions() as db:
-        existing = await db.scalar(select(AiSuggestion).where(AiSuggestion.source_event_id == event_id))
+        existing = await db.scalar(select(AiSuggestion).where(AiSuggestion.source_event_id == event_id, AiSuggestion.kind == kind.id))
         if existing is not None:
             # a redelivery after the commit but before the enqueue: enqueue again, the workflow id joins the first
-            return existing if existing.status == "PENDING" else None
+            return existing if existing.kind == kind.id and existing.status == "PENDING" else None
         now = clock()
         row = AiSuggestion(
             id=str(uuid.uuid4()), kind=kind.id, subject_type=subject.subject_type, subject_id=subject.subject_id,
@@ -55,7 +67,14 @@ async def record(sessions: async_sessionmaker[AsyncSession], kind: Kind, payload
             source_event_id=event_id, credits=0, created_at=now, updated_at=now,
         )
         db.add(row)
-        await db.commit()
+        try:
+            await db.commit()
+        except IntegrityError:
+            await db.rollback()
+            winner = await db.scalar(select(AiSuggestion).where(AiSuggestion.source_event_id == event_id, AiSuggestion.kind == kind.id))
+            if winner is None:
+                raise
+            return winner if winner.kind == kind.id and winner.status == "PENDING" else None
         return row
 
 
@@ -95,7 +114,7 @@ async def _blocked(db: AsyncSession, kind: Kind, row: AiSuggestion, now: datetim
 
 
 async def _over_daily_share(db: AsyncSession, kind: Kind, row: AiSuggestion, now: datetime) -> bool:
-    """One owner spends at most SUGGESTION_DAILY_SHARE of a monthly quota in one UTC day."""
+    """One owner spends at most SUGGESTION_DAILY_SHARE of a monthly quota in one Vietnam calendar day."""
     feature = await db.get(UserFeature, (row.owner_user_id, kind.quota_key))
     if feature is None or feature.unlimited or not feature.quota_limit:
         return False
@@ -107,10 +126,24 @@ async def _over_daily_share(db: AsyncSession, kind: Kind, row: AiSuggestion, now
 
 async def _skip(sessions: async_sessionmaker[AsyncSession], suggestion_id: str, reason: str, clock: Clock) -> None:
     async with sessions() as db:
-        row = await db.get(AiSuggestion, suggestion_id)
+        row = await db.get(AiSuggestion, suggestion_id, with_for_update=True)
+        if row is None or row.status != "PENDING":
+            return
         row.status, row.skip_reason, row.updated_at = "SKIPPED", reason, clock()
         await db.commit()
     SUGGESTIONS.labels(row.kind, "skipped").inc()
+
+
+async def _active_hold(db: AsyncSession, key: str, clock: Clock) -> bool:
+    hold = await db.get(CreditReservation, key, with_for_update=True, populate_existing=True)
+    if hold is None:
+        return False
+    expiry = hold.expires_at
+    if expiry and expiry.tzinfo is None:
+        expiry = expiry.replace(tzinfo=timezone.utc)
+    if hold.status != "RESERVED" or (expiry and expiry <= clock()):
+        raise ProblemDetailException(409, "RESERVATION_EXPIRED", "Suggestion hold is no longer active")
+    return True
 
 
 async def prepare(sessions: async_sessionmaker[AsyncSession], suggestion_id: str, clock: Clock = _utc_now) -> str | None:
@@ -119,9 +152,9 @@ async def prepare(sessions: async_sessionmaker[AsyncSession], suggestion_id: str
         row = await db.get(AiSuggestion, suggestion_id)
         if row is None or row.status != "PENDING":
             return None
-        reservation = f"suggestion-{row.id}"
+        reservation = str(uuid.uuid5(uuid.NAMESPACE_URL, f"cinx:suggestion:{row.id}"))
         # a retried step whose hold was committed carries on with it
-        if await db.get(CreditReservation, reservation) is not None:
+        if await _active_hold(db, reservation, clock):
             return reservation
         kind = KINDS[row.kind]
         reason = await _blocked(db, kind, row, clock())
@@ -135,8 +168,13 @@ async def prepare(sessions: async_sessionmaker[AsyncSession], suggestion_id: str
         await _skip(sessions, suggestion_id, exc.reason, clock)
         return None
     async with sessions() as db:
-        row = await db.get(AiSuggestion, suggestion_id)
+        row = await db.get(AiSuggestion, suggestion_id, with_for_update=True)
+        if row is None or row.status != "PENDING":
+            return None
+        if await _active_hold(db, reservation, clock):
+            return reservation
         row.owner_user_id = inputs.owner_id
+        row.input_hash = input_hash(inputs)
         if await _over_daily_share(db, kind, row, clock()):
             reason = "DAILY_SHARE"
         else:
@@ -165,6 +203,8 @@ async def produce(sessions: async_sessionmaker[AsyncSession], suggestion_id: str
         row = await db.get(AiSuggestion, suggestion_id)
         if row.status != "PENDING":
             return row.status.lower()
+        if not await _active_hold(db, reservation, clock):
+            raise ProblemDetailException(409, "RESERVATION_MISSING", "Missing suggestion hold")
         kind = KINDS[row.kind]
         subject = subject_of(row)
     try:
@@ -173,18 +213,37 @@ async def produce(sessions: async_sessionmaker[AsyncSession], suggestion_id: str
         await release(sessions, suggestion_id, reservation, None, clock, skip_reason=exc.reason)
         return "skipped"
     async with sessions() as db:
+        reason = "INPUT_CHANGED" if row.input_hash and input_hash(inputs) != row.input_hash else await _blocked(db, kind, row, clock())
+        if inputs.owner_id != row.owner_user_id:
+            reason = "OWNER_CHANGED"
+        if reason:
+            await release(sessions, suggestion_id, reservation, None, clock, skip_reason=reason)
+            return "skipped"
         # background work nobody started by hand: always the platform's auto model, never a user's own key
         resolved = await ModelCatalog(db).resolve(row.owner_user_id, AUTO, ModelTier.DEFAULT, model_resolver)
     model = resolved.model
     with anyio.fail_after(settings.SUGGESTION_DEADLINE_SECONDS):
         output, usage = await kind.produce(inputs, model)
+    try:
+        current = await kind.read(subject)
+        if input_hash(current) != input_hash(inputs):
+            raise SkipSuggestion("INPUT_CHANGED")
+    except SkipSuggestion as exc:
+        await release(sessions, suggestion_id, reservation, None, clock, skip_reason=exc.reason)
+        return "skipped"
     async with sessions() as db:
-        row = await db.get(AiSuggestion, suggestion_id)
+        row = await db.get(AiSuggestion, suggestion_id, with_for_update=True)
+        if row.status != "PENDING":
+            return row.status.lower()
+        if not await _active_hold(db, reservation, clock):
+            raise ProblemDetailException(409, "RESERVATION_MISSING", "Missing suggestion hold")
+        charged = await CreditService(db, clock=clock, feature_key=kind.quota_key).settle(reservation, 1, commit=False)
+        if charged != 1:
+            raise ProblemDetailException(409, "RESERVATION_INVALID", "Suggestion quota was not settled")
         row.status, row.payload, row.model = "READY", output.model_dump(mode="json"), resolved.name
         row.credits = credits_for(resolved.name, usage.input_tokens, usage.output_tokens, resolved.weights)
         row.updated_at = clock()
         await db.commit()
-        await CreditService(db, clock=clock, feature_key=kind.quota_key).settle(reservation, 1)
     SUGGESTIONS.labels(kind.id, "ready").inc()
     return "ready"
 
@@ -193,7 +252,7 @@ async def release(sessions: async_sessionmaker[AsyncSession], suggestion_id: str
                   error: str | None, clock: Clock = _utc_now, skip_reason: str | None = None) -> None:
     """A run that made nothing: the hold is freed uncharged and the row says why."""
     async with sessions() as db:
-        row = await db.get(AiSuggestion, suggestion_id)
+        row = await db.get(AiSuggestion, suggestion_id, with_for_update=True)
         if row is None or row.status != "PENDING":
             return
         if skip_reason:
@@ -201,7 +260,7 @@ async def release(sessions: async_sessionmaker[AsyncSession], suggestion_id: str
         else:
             row.status, row.error = "FAILED", error
         row.updated_at = clock()
-        await db.commit()
         if reservation:
-            await CreditService(db, clock=clock, feature_key=KINDS[row.kind].quota_key).settle(reservation, 0)
+            await CreditService(db, clock=clock, feature_key=KINDS[row.kind].quota_key).settle(reservation, 0, commit=False)
+        await db.commit()
     SUGGESTIONS.labels(row.kind, "skipped" if skip_reason else "failed").inc()

@@ -894,30 +894,6 @@ operations:
       quota: null
     audit: service
 
-  - id: assistant.reminder-text-internal
-    owner: assistant
-    transport: http
-    exposure: internal
-    routes:
-      - method: POST
-        path: /internal/reminders/text
-    authentication:
-      required: true
-      tokenKind: service
-      audiences: [cinx-assistant-internal]
-      allowedClients:
-        - cinx-learning-service
-    authorization:
-      permissionsAll: [assistant.internal.reminder.write]
-      relationship: null
-      attributes:
-        - learning chooses the learner, hour and reason; the assistant only rewords the template it is sent
-        - switched off with capability learner.study_reminder (503); a rewrite adding a link or an unknown number is 422
-        - no learner credits are spent
-      entitlement: null
-      quota: null
-    audit: service
-
   - id: assistant.lesson-draft-internal
     owner: assistant
     transport: http
@@ -2405,6 +2381,8 @@ operations:
     routes:
       - method: GET
         path: /internal/assessments/submissions/{id}/grading-snapshot
+      - method: GET
+        path: /internal/assessments/submissions/{id}/attachments/{attachmentId}/content
     authentication:
       required: true
       tokenKind: service
@@ -2416,6 +2394,7 @@ operations:
       relationship: null
       attributes:
         - read-only; the assignment, its rubric, the submission text and readable attachments, the course owner id; no learner identity
+        - the content route returns the bytes of one submitted PDF up to 25 MB; in chat the assistant first reads the submission with the instructor's own token
         - the assistant calls it in the background when assignment.submission.created arrives and both gates are on; saving a grade stays the instructor's own call
       entitlement: null
       quota: null
@@ -2453,6 +2432,8 @@ operations:
         path: /internal/reporting/overview
       - method: GET
         path: /internal/reporting/finance/overview
+      - method: GET
+        path: /internal/reporting/admin/overview
     authentication:
       required: true
       tokenKind: service

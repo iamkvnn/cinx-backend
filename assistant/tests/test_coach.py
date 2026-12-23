@@ -163,6 +163,7 @@ class CoachTest(unittest.IsolatedAsyncioTestCase):
 
         self.learning.requests.clear()
         executor = ActionExecutor(self.sessions, client=self.client())
+        await support.hand_off(self.sessions, proposed["id"], "u1")
         self.assertEqual(await executor.execute(proposed["id"], "approver-token"), "EXECUTED")
         [put] = self.learning.requests
         self.assertEqual((put.method, put.url.path), ("PUT", "/api/v1/learning/study-plan"))

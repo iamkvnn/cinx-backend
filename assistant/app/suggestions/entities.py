@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Index, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base, JsonDoc
@@ -11,6 +11,7 @@ class AiSuggestion(Base):
 
     __tablename__ = "ai_suggestion"
     __table_args__ = (
+        UniqueConstraint("kind", "source_event_id", name="uq_suggestion_kind_event"),
         Index("ix_ai_suggestion_subject", "kind", "subject_id"),
         Index("ix_ai_suggestion_owner_day", "owner_user_id", "kind", "created_at"),
     )
@@ -39,7 +40,8 @@ class AiSuggestion(Base):
     outcome: Mapped[str | None] = mapped_column(String(20), nullable=True)
     outcome_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
-    source_event_id: Mapped[str] = mapped_column(String(64), unique=True)
+    source_event_id: Mapped[str] = mapped_column(String(64))
+    input_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 

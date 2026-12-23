@@ -19,11 +19,14 @@ from app.capabilities.instructor import (  # noqa: F401
     course_author,
     grading_assist,
     insights,
-    lab_draft,
+    lab_author,
     lesson_author,
     practice_items,
     qna_assist,
+    quiz_author,
     subtitles,
+    video_quiz,
 )
+from app.capabilities import product_guide  # noqa: F401
 from app.memory import actions as memory_actions  # noqa: F401
 from app.practice import service as practice_service  # noqa: F401  registers quiz.add_question

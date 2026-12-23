@@ -13,7 +13,7 @@ from app.agent.deps import AgentDeps
 from app.agent.persona import Placement
 from app.agent.registry import Capability, Persona, RiskTier, registry
 from app.agent.turns import called
-from app.capabilities.instructor.common import call_learning, course_on_screen
+from app.capabilities.instructor.common import editor_curriculum, call_learning, course_on_screen
 from app.tools.http import LEARNING, ServiceClient, ToolHttpError
 
 
@@ -108,7 +108,7 @@ async def _lesson_state(ctx: RunContext[AgentDeps], course_id: str, lesson: dict
 
 
 async def _video_lessons(ctx: RunContext[AgentDeps], course_id: str) -> list[dict[str, Any]] | dict[str, Any]:
-    body = await call_learning(ctx, "GET", f"/api/v1/courses/{course_id}/draft/curriculum")
+    body = await editor_curriculum(ctx, course_id)
     if "error" in body:
         return body
     return [{"lessonId": l.get("id"), "title": l.get("title") or ""}

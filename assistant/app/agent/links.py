@@ -1,5 +1,6 @@
 """Deep links the agent offers instead of moving the page: every id is checked and every title read from the service."""
 
+import re
 from typing import Any
 
 from app.agent.deps import AgentDeps
@@ -10,6 +11,26 @@ PATH_DRAFT_TYPES = frozenset({"learning_path.create"})
 # a lesson without a known length still bounds the moment
 MAX_SECONDS = 6 * 3600
 MAX_PER_TURN = 3
+
+
+def recommended_courses(deps: AgentDeps, answer: str) -> list[dict[str, Any]]:
+    """Use only results mentioned in the answer, in answer order, including prefetched searches."""
+    if not deps.course_cards or not deps.selected or deps.selected.id != "learner.course_search":
+        return []
+    text = " ".join(answer.casefold().split())
+    matches = []
+    for key, card in deps.course_cards.items():
+        title = " ".join(card["title"].casefold().split())
+        found = re.search(r"(?<!\w)" + re.escape(title) + r"(?!\w)|/courses/" + re.escape(key.casefold()) + r"(?![\w-])", text)
+        if found:
+            matches.append((found.start(), -len(title), found.end(), card))
+    cards = []
+    end = -1
+    for start, _, stop, card in sorted(matches, key=lambda item: item[:2]):
+        if start >= end:
+            cards.append(card)
+            end = stop
+    return cards[:MAX_PER_TURN]
 
 
 class LinkError(ValueError):

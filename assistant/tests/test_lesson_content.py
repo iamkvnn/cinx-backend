@@ -54,6 +54,18 @@ class LessonContentTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("-->", read["transcript"]["text"])
         self.assertEqual(read["inVideoQuestions"][0]["atSeconds"], 30)
 
+    async def test_a_lab_is_read_with_its_kind_and_its_addresses(self):
+        from app.capabilities.instructor.lesson_content import learning_read_lesson
+
+        def handler(request):
+            if request.url.path.endswith("/draft/curriculum"):
+                return ok({"sections": [{"id": "s1", "lessons": [{"id": "l1", "title": "Lab", "lessonType": "LAB"}]}]})
+            return ok({"draft": {"kind": "ENVIRONMENT", "imageId": "ubuntu-node", "statement": "curl http://127.0.0.1/"}})
+
+        read = await learning_read_lesson(ctx(handler), "l1")
+        self.assertEqual("ENVIRONMENT", read["kind"])
+        self.assertIn("127.0.0.1", read["statement"])
+
     async def test_an_unknown_lesson_is_said_so(self):
         from app.capabilities.instructor.lesson_content import learning_read_lesson
 

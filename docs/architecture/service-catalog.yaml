@@ -488,10 +488,6 @@ services:
         paths:
           - /internal/users/{id}
           - /internal/user-ids
-      - target: assistant
-        transport: openfeign (configured URL, not Eureka)
-        purpose: rewords a study reminder; on any error, a 5 s timeout or a switched-off capability the template is sent
-        paths: [/internal/reminders/text]
     publishes:
       - exchange: learning.events.exchange
         delivery: transactional-outbox
@@ -776,17 +772,15 @@ services:
       - pending actions, their approvals and the append-only action audit
       - capability kill switches, per-capability daily usage and AI policy acceptance
       - DBOS workflow state for action execution (schema dbos)
-      - "coding-lab drafts (capability instructor.lab_draft, table lab_draft): a proposal only; learning's authoring API stores it when the instructor applies it"
+      - "labs asked for in chat (capability instructor.lab_author, action lab.write): saved through learning's authoring API once the instructor approves; table lab_draft is no longer written"
     database:
       engine: postgres
       name: assistantdb
       schemaManagement: alembic
       migrations: assistant/alembic/versions
     gatewayRoutes:
-      - /api/v1/assistant/** (includes POST /api/v1/assistant/lab-drafts and GET /api/v1/assistant/lab-drafts/{id})
+      - /api/v1/assistant/**
       - /v3/api-docs/assistant
-    internalApi:
-      - { method: POST, path: /internal/reminders/text, caller: learning }
     synchronousDependencies:
       - target: commerce
         transport: HTTP

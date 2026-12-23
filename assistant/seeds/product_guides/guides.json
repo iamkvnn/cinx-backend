@@ -1,0 +1,762 @@
+[
+  {
+    "id": "memory",
+    "role": "learner",
+    "platform": "mobile",
+    "version": 1,
+    "title": "Quản lý bộ nhớ CozX trên điện thoại",
+    "steps": "Mở CozX trong ứng dụng, nhấn biểu tượng đồng hồ để xem lịch sử, sau đó chọn Quản lý bộ nhớ. Nhấn mũi tên quay lại để trở về lịch sử."
+  },
+  {
+    "id": "find",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Tìm khóa học",
+    "steps": "Trên thanh đầu trang chọn [Khám phá](/courses). Chọn khóa muốn xem để đọc thông tin chi tiết."
+  },
+  {
+    "id": "subtitles",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Bật phụ đề trong video",
+    "steps": "Khi xem bài học video, mở Phụ đề trên thanh điều khiển. Chọn tên ngôn ngữ trong danh sách. Chỉ chọn được bản phụ đề đã sẵn sàng. Nếu không có tiếng Việt trong danh sách thì chưa thể bật tiếng Việt cho video này."
+  },
+  {
+    "id": "certificate",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Xem và tải chứng chỉ",
+    "steps": "Trên thanh đầu trang chọn Học tập của tôi, rồi mở mục [Chứng chỉ](/my-learning?tab=certificates). Chọn chứng chỉ của khóa học đã được cấp. Dùng nút tải xuống trên chứng chỉ khi có tệp. Tra chính sách riêng nếu cần biết điều kiện nhận chứng chỉ."
+  },
+  {
+    "id": "memory",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Quản lý bộ nhớ CozX",
+    "steps": "Bấm ảnh đại diện góc trên bên phải, chọn Hồ sơ, rồi vào mục [CozX ghi nhớ](/user-profile?tab=assistant-memory) để quản lý dữ liệu cá nhân CozX ghi nhớ. Có thể sửa hoặc xóa từng mục. Tắt đồng ý ghi nhớ sẽ xóa toàn bộ bộ nhớ cá nhân. Xem kỹ xác nhận trước khi tắt. Lịch sử trò chuyện được quản lý riêng."
+  },
+  {
+    "id": "materials",
+    "role": "instructor",
+    "platform": "web",
+    "version": 1,
+    "title": "Tải tài liệu cho CozX trong Studio",
+    "steps": "Mở đúng khóa học trong Studio. Trong khung chat CozX mở menu @, chọn Tải tệp lên (PDF, DOCX, PPTX) rồi chọn tệp trên máy, tối đa 25 MB. Tài liệu gắn với khóa này."
+  },
+  {
+    "id": "reading",
+    "role": "instructor",
+    "platform": "web",
+    "version": 1,
+    "title": "Kiểm tra CozX đã đọc tài liệu chưa",
+    "steps": "Mở menu @ trong CozX của khóa học trên Studio. Xem dòng trạng thái bên dưới tên tệp. Đang đọc nghĩa là tệp đang được xử lý. Đã đọc cho biết số trang hoặc slide đã xử lý, chưa khẳng định tất cả đã được dùng trong câu trả lời."
+  },
+  {
+    "id": "review",
+    "role": "admin",
+    "platform": "admin",
+    "version": 1,
+    "title": "Tìm khóa học chờ duyệt",
+    "steps": "Trong giao diện quản trị, mở Khóa học. Ở danh sách khóa học dùng bộ lọc trạng thái và chọn Chờ duyệt. Mở khóa cần xem. Việc lọc danh sách không phê duyệt khóa."
+  },
+  {
+    "id": "password",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Đổi hoặc đặt mật khẩu",
+    "steps": "Bấm ảnh đại diện góc trên bên phải, chọn Hồ sơ, rồi vào mục [Bảo mật](/user-profile?tab=security). Ở phần Mật khẩu, nhấn Đổi mật khẩu, nhập Mật khẩu hiện tại và Mật khẩu mới rồi xác nhận. Các thiết bị khác sẽ bị đăng xuất. Tài khoản chỉ đăng nhập bằng Google thì thấy nút Đặt mật khẩu."
+  },
+  {
+    "id": "forgot-password",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Quên mật khẩu",
+    "steps": "Ở trang [Đăng nhập](/login), nhấn Quên mật khẩu? rồi nhập email và nhấn Gửi mã. Nhập mã 6 số nhận qua email cùng mật khẩu mới, rồi nhấn Đổi mật khẩu. Chưa nhận được mã thì đợi hết thời gian chờ rồi gửi lại."
+  },
+  {
+    "id": "two-step",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Bật hoặc tắt xác thực 2 lớp",
+    "steps": "Bấm ảnh đại diện góc trên bên phải, chọn Hồ sơ, rồi vào mục [Bảo mật](/user-profile?tab=security), phần Xác thực 2 lớp. Nhấn Bật, quét mã bằng ứng dụng xác thực rồi nhập Mã 6 số. Lưu lại các mã dự phòng. Muốn tắt thì nhấn Tắt và nhập mã 6 số. Một số tài khoản bắt buộc bật nên không tắt được."
+  },
+  {
+    "id": "devices",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Đăng xuất khỏi thiết bị khác",
+    "steps": "Bấm ảnh đại diện góc trên bên phải, chọn Hồ sơ, rồi vào mục [Bảo mật](/user-profile?tab=security), phần Thiết bị đăng nhập. Nhấn Đăng xuất ở từng thiết bị, hoặc nhấn Đăng xuất mọi thiết bị khác. Thiết bị đang dùng giữ nguyên."
+  },
+  {
+    "id": "profile",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Đổi tên, ảnh đại diện, thông tin cá nhân",
+    "steps": "Bấm ảnh đại diện góc trên bên phải, chọn Hồ sơ, rồi vào mục [Hồ sơ cá nhân](/user-profile?tab=profile). Nhấn Đổi ảnh để chọn ảnh JPG, PNG hoặc WebP tối đa 1 MB. Sửa Họ và tên, Số điện thoại, Giới tính, Giới thiệu rồi nhấn Lưu hồ sơ. Email chỉ đọc, không đổi được ở đây."
+  },
+  {
+    "id": "language",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Đổi ngôn ngữ giao diện",
+    "steps": "Bấm ảnh đại diện góc trên bên phải, chọn Hồ sơ, rồi vào mục [Hồ sơ cá nhân](/user-profile?tab=profile), ở phần Ngôn ngữ chọn Tiếng Việt hoặc English. Lựa chọn được lưu trên thiết bị đang dùng."
+  },
+  {
+    "id": "display",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Tắt hiệu ứng trang trí",
+    "steps": "Bấm ảnh đại diện góc trên bên phải, chọn Hồ sơ, rồi vào mục [Hiển thị](/user-profile?tab=display) và gạt công tắc Hiệu ứng trang trí. Công tắc này áp dụng cho cú CozX, màn mừng khi xong bài và lửa chuỗi ngày."
+  },
+  {
+    "id": "notifications",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Xem và đánh dấu thông báo",
+    "steps": "Bấm ảnh đại diện góc trên bên phải, chọn [Thông báo](/user-profile?tab=notifications). Lọc Tất cả hoặc Chưa đọc, nhấn Đọc tất cả để đánh dấu hết. Từng thông báo có thể đánh dấu đã đọc, chưa đọc hoặc xoá."
+  },
+  {
+    "id": "learning-profile",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Đổi mục tiêu và hồ sơ học tập",
+    "steps": "Bấm ảnh đại diện góc trên bên phải, chọn Hồ sơ, rồi vào mục [Hồ sơ học tập](/user-profile?tab=learning). Chọn mục đích học, trình độ, thời gian mỗi ngày, ngôn ngữ bài giảng và chủ đề quan tâm, rồi nhấn Lưu hồ sơ học tập. Có thể tắt Cho cinx dùng hồ sơ này để gợi ý."
+  },
+  {
+    "id": "own-key",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Dùng model và key AI riêng",
+    "steps": "Bấm ảnh đại diện góc trên bên phải, chọn Hồ sơ, rồi vào mục [Model và key riêng](/user-profile?tab=assistant-models) để thêm hoặc xoá key của bạn. Khi trò chuyện với CozX, chọn model ở nút Model trong khung nhập; mục Key của bạn không trừ credit. Không gửi key vào khung chat."
+  },
+  {
+    "id": "wishlist",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Lưu khoá vào danh sách yêu thích",
+    "steps": "Ở trang khoá học, nhấn Yêu thích. Xem lại danh sách: bấm ảnh đại diện, chọn Hồ sơ, rồi vào mục [Yêu thích](/user-profile?tab=wishlist). Nhấn Bỏ yêu thích để gỡ."
+  },
+  {
+    "id": "friends",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Kết bạn",
+    "steps": "Nhấn Kết bạn trên người bạn gặp ở Campus. Xem lời mời, chấp nhận, từ chối hoặc huỷ kết bạn: bấm ảnh đại diện, chọn Hồ sơ, rồi vào mục [Bạn bè](/user-profile?tab=friends)."
+  },
+  {
+    "id": "buy",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Mua khoá học",
+    "steps": "Ở trang khoá, nhấn Mua ngay hoặc thêm vào giỏ. Bấm biểu tượng [Giỏ hàng](/cart) trên thanh đầu trang, chọn các khoá muốn mua rồi nhấn Tiến hành thanh toán. Ở trang Thanh toán, chọn phương thức đang có và nhấn Đặt hàng. Khoá mở ngay khi thanh toán xong."
+  },
+  {
+    "id": "voucher",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Dùng mã giảm giá",
+    "steps": "Bấm biểu tượng [Giỏ hàng](/cart) trên thanh đầu trang, chọn khoá, nhập mã vào ô Nhập mã giảm giá rồi nhấn Áp dụng. Số tiền giảm hiện ở phần Tóm tắt. Nhấn Bỏ voucher để gỡ mã."
+  },
+  {
+    "id": "orders",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Xem đơn hàng và thanh toán tiếp",
+    "steps": "Bấm ảnh đại diện góc trên bên phải, chọn Hồ sơ, rồi vào mục [Lịch sử mua](/user-profile?tab=purchase-history) rồi chọn đơn. Đơn Chờ thanh toán có nút Thanh toán và Huỷ đơn. Nếu huỷ, lượt dùng voucher của đơn không được hoàn lại."
+  },
+  {
+    "id": "plan",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Nâng cấp, đổi hoặc huỷ gói đăng ký",
+    "steps": "Bấm ảnh đại diện góc trên bên phải, chọn [Gói của tôi](/plans), chọn tab Học viên hoặc Giảng viên. Nhấn Nâng cấp hoặc Chọn gói để đổi. Muốn huỷ thì nhấn Huỷ gói rồi xác nhận; gói vẫn dùng được đến hết kỳ đã trả. Nếu đã đặt đổi gói, nhấn Huỷ thay đổi để giữ gói cũ."
+  },
+  {
+    "id": "my-learning",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Tìm khoá đang học và học tiếp",
+    "steps": "Trên thanh đầu trang chọn [Học tập của tôi](/my-learning). Nhấn Học tiếp để vào đúng bài đang dừng. Lọc theo Đang học, Chưa bắt đầu, Đã xong, tìm ở ô Tìm khoá và đổi cách sắp xếp nếu có nhiều khoá."
+  },
+  {
+    "id": "complete-lesson",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Khi nào bài học được tính hoàn thành",
+    "steps": "Video tự hoàn thành khi xem 80% và trả lời đủ câu hỏi trong video nếu có. Bài đọc nhấn Đánh dấu đã đọc. Bài tập tính hoàn thành khi nộp. Bài lab cần nộp đạt mức điểm ghi trên bài."
+  },
+  {
+    "id": "video-speed",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Đổi tốc độ và chất lượng video",
+    "steps": "Khi xem video, dùng mục Tốc độ và Chất lượng trên thanh điều khiển. Nút Toàn màn hình nằm cùng thanh này."
+  },
+  {
+    "id": "notes",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Ghi chú trong bài học",
+    "steps": "Trong bài học, mở tab Ghi chú hoặc nhấn phím N, viết rồi nhấn Lưu ghi chú. Với video, ghi chú gắn mốc thời gian và bấm vào mốc để tua tới. Xem Bài này hoặc Cả khoá, có thể sửa và xoá."
+  },
+  {
+    "id": "transcript",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Đọc lời giảng của video",
+    "steps": "Trong bài học video, mở phần Lời giảng để đọc theo thời gian. Bấm vào một dòng để tua tới đoạn đó. Phần này chỉ có khi video đã có phụ đề."
+  },
+  {
+    "id": "ask-question",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Hỏi giảng viên trong khoá",
+    "steps": "Trong bài học, mở tab Hỏi đáp. Nhập câu hỏi và phần mô tả thêm rồi nhấn Đăng câu hỏi. Có thể xem câu hỏi của Bài này hoặc Cả khoá, bình chọn Hữu ích và trả lời người khác. Cần đã ghi danh khoá."
+  },
+  {
+    "id": "quiz",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Làm và xem lại bài quiz",
+    "steps": "Mở bài quiz trong khoá, trả lời từng câu rồi nhấn Nộp bài. Sau khi nộp, nhấn Xem lại bài làm nếu giảng viên cho phép xem lại. Số lần làm phụ thuộc cài đặt của bài."
+  },
+  {
+    "id": "assignment",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Nộp bài tập",
+    "steps": "Mở bài tập trong khoá, đọc ĐỀ BÀI, viết mô tả ở phần Bài nộp của bạn và đính kèm ít nhất một tệp, tối đa 10 MB. Nhấn Nộp bài rồi xác nhận. Bài tập chỉ nộp một lần; điểm và nhận xét hiện ngay tại bài sau khi giảng viên chấm."
+  },
+  {
+    "id": "lab",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Chạy và nộp bài lab lập trình",
+    "steps": "Trong bài lab, viết mã ở trình soạn, nhấn Chạy thử để chạy test mẫu, không tính điểm. Nhấn Nộp bài để chấm cả test ẩn và ghi điểm. Tab Gợi ý mở từng gợi ý, không trừ điểm; tab Lần nộp xem các lần trước. Khôi phục mã ban đầu nếu muốn làm lại."
+  },
+  {
+    "id": "get-certificate",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Gửi yêu cầu nhận chứng chỉ",
+    "steps": "Học xong khoá có chứng chỉ và đạt các quiz, bài tập, rồi nhấn Nhận chứng chỉ ở màn hoàn thành khoá. Theo dõi yêu cầu: chọn Học tập của tôi trên thanh đầu trang, mở mục [Chứng chỉ](/my-learning?tab=certificates). Nếu yêu cầu bị từ chối, xem lý do rồi nhấn Gửi lại khi đã đủ điều kiện."
+  },
+  {
+    "id": "rate-course",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Đánh giá khoá học",
+    "steps": "Mở trang khoá đã học, ở phần Bạn thấy khoá này thế nào? chọn số sao, viết ít nhất 10 ký tự rồi nhấn Gửi đánh giá. Có thể sửa đánh giá của mình sau đó."
+  },
+  {
+    "id": "report-content",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Báo cáo nội dung vi phạm",
+    "steps": "Nhấn Báo cáo ở câu hỏi, câu trả lời hoặc đánh giá vi phạm, chọn lý do rồi nhấn Gửi báo cáo. Đội ngũ cinx sẽ xem xét."
+  },
+  {
+    "id": "new-path",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Tạo lộ trình học",
+    "steps": "Trên thanh đầu trang chọn Lộ trình học, rồi chọn [Lộ trình mới](/learning-paths/new). Chọn Nhờ AI dựng để kể mục tiêu và thời gian, Bắt đầu từ mẫu, hoặc Tự chọn bài. Sửa bản nháp cho vừa ý rồi nhấn Tạo lộ trình. Khoá chưa có sẽ vào giỏ hàng."
+  },
+  {
+    "id": "edit-path",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Sửa, chia sẻ hoặc bỏ lộ trình",
+    "steps": "Trên thanh đầu trang chọn [Lộ trình học](/learning-paths) rồi chọn lộ trình. Nhấn Chỉnh trong workspace để sửa rồi nhấn Cập nhật lộ trình. Nhấn Chia sẻ lộ trình để chép liên kết. Nhấn Bỏ lộ trình và xác nhận nếu không theo nữa."
+  },
+  {
+    "id": "week-plan",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Lập kế hoạch học theo tuần",
+    "steps": "Ở Trang chủ, tại thẻ Hôm nay, chọn [Mở lịch tuần](/week). Chọn học theo lộ trình hoặc các khoá đang học, chọn ngày rảnh và số phút mỗi ngày rồi nhấn Tạo kế hoạch. Muốn sửa sau này thì nhấn ĐỔI ở phần Kế hoạch của bạn, chỉnh rồi nhấn Lưu kế hoạch."
+  },
+  {
+    "id": "busy-today",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Báo bận và dời lịch học hôm nay",
+    "steps": "Ở Trang chủ, tại thẻ Hôm nay, chọn [Mở lịch tuần](/week) và nhấn Hôm nay tôi bận. Các phiên hôm nay chuyển sang những ngày rảnh kế tiếp. Nhấn Hoàn tác nếu đổi ý."
+  },
+  {
+    "id": "reminder",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Bật nhắc học mỗi ngày",
+    "steps": "Ở Trang chủ, tại thẻ Hôm nay, chọn [Mở lịch tuần](/week). Ở phần Nhắc học bật Nhắc mình học mỗi ngày và chọn giờ. Giờ nhắc nằm trong khoảng 8 giờ đến 20 giờ."
+  },
+  {
+    "id": "review",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Ôn lại câu đã làm sai",
+    "steps": "Ở Trang chủ, nhấn [Ôn ngay](/review) ở thẻ câu cần ôn. Trả lời rồi nhấn Kiểm tra. Câu đúng lên hộp cao hơn và lâu hơn mới gặp lại; câu sai về hộp 1."
+  },
+  {
+    "id": "tutor-modes",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Chọn cách CozX hỗ trợ trong bài học",
+    "steps": "Mở CozX trong bài học và chọn chế độ Giải thích, Gợi ý hoặc Kiểm tra hiểu bài. Bỏ chế độ để trò chuyện bình thường. Nút Thêm ngữ cảnh gắn thêm bài học, lộ trình hoặc kế hoạch tuần vào câu hỏi."
+  },
+  {
+    "id": "chat-history",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Xem lại hoặc mở cuộc trò chuyện mới với CozX",
+    "steps": "Mở CozX, nhấn Lịch sử trò chuyện để chọn cuộc cũ, hoặc nhấn Cuộc trò chuyện mới."
+  },
+  {
+    "id": "report-answer",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Báo câu trả lời sai của CozX",
+    "steps": "Dưới câu trả lời, nhấn Báo câu trả lời sai, chọn lý do, thêm ghi chú nếu muốn rồi nhấn Gửi."
+  },
+  {
+    "id": "owl",
+    "role": "learner",
+    "platform": "web",
+    "version": 2,
+    "title": "Đổi trang phục cho CozX",
+    "steps": "Bấm ảnh đại diện góc trên bên phải, chọn Hồ sơ, rồi vào mục [CozX của tôi](/user-profile?tab=owl), chọn món để thử trên cú rồi nhấn Mặc cho CozX. Muốn tắt hiển thị cú thì vào mục [Hiển thị](/user-profile?tab=display) trong Hồ sơ."
+  },
+  {
+    "id": "become-instructor",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Đăng ký làm giảng viên",
+    "steps": "Bấm ảnh đại diện góc trên bên phải, chọn [Dạy trên cinx](/teach). Tải CV dạng PDF tối đa 5 MB, viết phần Giới thiệu bản thân rồi nhấn Gửi đơn. Có kết quả, bạn nhận thông báo. Khi đơn được duyệt, đăng nhập lại một lần để mở Studio."
+  },
+  {
+    "id": "policies",
+    "role": "learner",
+    "platform": "web",
+    "version": 1,
+    "title": "Đọc điều khoản và chính sách",
+    "steps": "Ở cuối trang có Điều khoản và Chính sách bảo mật; muốn xem tất cả thì mở [danh sách chính sách](/policies) rồi chọn văn bản cần đọc."
+  },
+  {
+    "id": "subtitles",
+    "role": "learner",
+    "platform": "mobile",
+    "version": 1,
+    "title": "Bật phụ đề trong video",
+    "steps": "Khi xem video, mở Phụ đề trên trình phát rồi chọn ngôn ngữ, hoặc chọn Tắt. Chỉ có những phụ đề đã sẵn sàng của video đó."
+  },
+  {
+    "id": "certificate",
+    "role": "learner",
+    "platform": "mobile",
+    "version": 1,
+    "title": "Xem và tải chứng chỉ",
+    "steps": "Mở Học tập, chọn Chứng chỉ. Chọn chứng chỉ ở tab Đã cấp rồi nhấn Tải về hoặc Chép link."
+  },
+  {
+    "id": "profile",
+    "role": "learner",
+    "platform": "mobile",
+    "version": 2,
+    "title": "Đổi tên, ảnh đại diện, thông tin cá nhân",
+    "steps": "Nhấn ảnh đại diện ở góc trên để mở Hồ sơ, chọn Hồ sơ cá nhân. Nhấn Đổi ảnh hoặc sửa thông tin rồi nhấn Lưu hồ sơ. Ảnh JPG, PNG hoặc WebP, tối đa 1 MB."
+  },
+  {
+    "id": "password",
+    "role": "learner",
+    "platform": "mobile",
+    "version": 2,
+    "title": "Đổi hoặc đặt mật khẩu",
+    "steps": "Nhấn ảnh đại diện ở góc trên để mở Hồ sơ, chọn Bảo mật rồi nhấn Đổi mật khẩu. Cũng ở đây có Xác thực 2 lớp và Thiết bị đăng nhập."
+  },
+  {
+    "id": "week-plan",
+    "role": "learner",
+    "platform": "mobile",
+    "version": 1,
+    "title": "Lập kế hoạch học theo tuần",
+    "steps": "Mở Tuần của tôi, chọn nguồn học, ngày rảnh và số phút mỗi ngày rồi nhấn Tạo kế hoạch. Nhấn ĐỔI ở Kế hoạch của bạn để sửa, hoặc Hôm nay tôi bận để dời lịch hôm nay."
+  },
+  {
+    "id": "reminder",
+    "role": "learner",
+    "platform": "mobile",
+    "version": 1,
+    "title": "Bật nhắc học mỗi ngày",
+    "steps": "Mở Tuần của tôi, ở phần Nhắc học bật Nhắc mình học mỗi ngày và chọn giờ."
+  },
+  {
+    "id": "new-path",
+    "role": "learner",
+    "platform": "mobile",
+    "version": 1,
+    "title": "Tạo lộ trình học",
+    "steps": "Mở Lộ trình học, chọn Nhờ AI dựng, Bắt đầu từ mẫu hoặc Tự chọn bài, rồi tạo lộ trình từ bản nháp."
+  },
+  {
+    "id": "plan",
+    "role": "learner",
+    "platform": "mobile",
+    "version": 1,
+    "title": "Nâng cấp, đổi hoặc huỷ gói đăng ký",
+    "steps": "Mở Gói của tôi để xem gói đang dùng và so sánh các gói. Huỷ gói bằng nút Huỷ gói rồi xác nhận."
+  },
+  {
+    "id": "language",
+    "role": "learner",
+    "platform": "mobile",
+    "version": 2,
+    "title": "Đổi ngôn ngữ giao diện",
+    "steps": "Nhấn ảnh đại diện ở góc trên để mở Hồ sơ, chọn Hồ sơ cá nhân, ở mục Ngôn ngữ chọn Tiếng Việt hoặc English. Lựa chọn lưu trên thiết bị này."
+  },
+  {
+    "id": "create-course",
+    "role": "instructor",
+    "platform": "web",
+    "version": 1,
+    "title": "Tạo khoá học mới",
+    "steps": "Trong Studio nhấn Tạo khoá học. Nhập Tên khoá học, chọn Danh mục, viết Mô tả ngắn và Giá gốc lớn hơn 0 rồi nhấn Tạo và bắt đầu soạn."
+  },
+  {
+    "id": "curriculum",
+    "role": "instructor",
+    "platform": "web",
+    "version": 1,
+    "title": "Thêm, đổi tên, sắp xếp chương và bài",
+    "steps": "Mở khoá trong Nội dung khoá học, chọn Soạn khoá. Ở Giáo trình nhấn Thêm chương hoặc Thêm bài. Mở menu thao tác của chương hoặc bài để Đổi tên, Chuyển lên, Chuyển xuống hoặc Xoá."
+  },
+  {
+    "id": "video",
+    "role": "instructor",
+    "platform": "web",
+    "version": 1,
+    "title": "Tải video bài học lên",
+    "steps": "Mở bài video trong trình soạn, kéo video vào hoặc nhấn Chọn video. Nhận MP4, MOV hoặc WebM. Nhấn Thay video để đổi."
+  },
+  {
+    "id": "subtitles",
+    "role": "instructor",
+    "platform": "web",
+    "version": 1,
+    "title": "Tạo, tải lên và duyệt phụ đề",
+    "steps": "Mở bài video trong trình soạn, phần Phụ đề. Nhấn Tạo bằng AI hoặc Tải file .vtt. Phụ đề AI ở trạng thái Chờ duyệt; học viên chỉ thấy sau khi bạn duyệt. Phải duyệt trước rồi mới dịch sang ngôn ngữ khác được."
+  },
+  {
+    "id": "quiz",
+    "role": "instructor",
+    "platform": "web",
+    "version": 1,
+    "title": "Soạn câu hỏi và cài đặt quiz",
+    "steps": "Mở bài quiz trong trình soạn, nhấn Soạn câu hỏi. Thêm câu, chọn kiểu câu hỏi, đánh dấu đáp án đúng rồi nhấn Lưu câu hỏi. Phần Cài đặt chỉnh số câu mỗi lượt, số lần làm, thời lượng, cho xem lại và cách tính điểm."
+  },
+  {
+    "id": "quiz-ai",
+    "role": "instructor",
+    "platform": "web",
+    "version": 1,
+    "title": "Nhờ CozX sinh câu hỏi quiz",
+    "steps": "Mở bài quiz trong trình soạn, dùng phần Sinh câu hỏi bằng CozX. Câu hỏi dựa trên tài liệu và nội dung khoá. Xem từng câu rồi duyệt; câu chưa duyệt không được thêm vào quiz."
+  },
+  {
+    "id": "assignment",
+    "role": "instructor",
+    "platform": "web",
+    "version": 1,
+    "title": "Soạn bài tập và tiêu chí chấm",
+    "steps": "Mở bài tập trong trình soạn, viết Đề bài và nhấn Thêm tệp nếu có tài liệu. Khi chấm trong Hộp việc, nhấn Thêm tiêu chí cho đề, nhập các tiêu chí có tổng điểm bằng 10 rồi nhấn Lưu tiêu chí."
+  },
+  {
+    "id": "lab",
+    "role": "instructor",
+    "platform": "web",
+    "version": 1,
+    "title": "Soạn và phát hành bài lab",
+    "steps": "Mở bài lab trong trình soạn, nhấn Mở trình soạn để viết đề, lời giải và test case. Đợi kiểm tra xong, sửa các lỗi được báo rồi nhấn Phát hành. Học viên chưa vào được bài khi lab chưa phát hành."
+  },
+  {
+    "id": "price",
+    "role": "instructor",
+    "platform": "web",
+    "version": 1,
+    "title": "Đặt giá bán và bật chứng chỉ",
+    "steps": "Trong trình soạn, mở Giá bán & chứng chỉ. Nhập Giá gốc, Giá sau giảm nếu có. Bật Cấp chứng chỉ khi học viên học xong nếu khoá có chứng chỉ."
+  },
+  {
+    "id": "cover",
+    "role": "instructor",
+    "platform": "web",
+    "version": 1,
+    "title": "Thêm ảnh bìa và video giới thiệu",
+    "steps": "Trong trình soạn, mở Trang giới thiệu. Nhấn Thêm ảnh; ảnh 16:9, tối thiểu 1280×720, tối đa 5 MB. Kéo để đổi thứ tự, ảnh đầu tiên là ảnh bìa. Video giới thiệu là tuỳ chọn."
+  },
+  {
+    "id": "submit-review",
+    "role": "instructor",
+    "platform": "web",
+    "version": 1,
+    "title": "Gửi duyệt hoặc rút yêu cầu duyệt",
+    "steps": "Trong trình soạn hoặc trang Tổng quan của khoá, nhấn Gửi duyệt và kiểm tra lại thông tin. Khi đang chờ, nhấn Rút yêu cầu duyệt nếu cần sửa thêm. Khoá cần đủ nội dung các bài và ít nhất một ảnh bìa."
+  },
+  {
+    "id": "update-live-course",
+    "role": "instructor",
+    "platform": "web",
+    "version": 1,
+    "title": "Sửa khoá đang bán",
+    "steps": "Mở Soạn khoá và sửa như bình thường. Học viên vẫn thấy bản đang bán cho tới khi bạn nhấn Gửi duyệt bản cập nhật và bản đó được duyệt. Nếu bị trả về, xem góp ý, sửa rồi gửi lại."
+  },
+  {
+    "id": "archive",
+    "role": "instructor",
+    "platform": "web",
+    "version": 1,
+    "title": "Lưu trữ, khôi phục hoặc xoá khoá",
+    "steps": "Mở khoá, chọn Cài đặt. Nhấn Lưu trữ để ngừng bán; học viên đã mua vẫn học được. Nhấn Khôi phục để mở bán lại. Xoá chỉ dành cho khoá nháp chưa từng mở bán. Chỉ chủ khoá làm được."
+  },
+  {
+    "id": "team",
+    "role": "instructor",
+    "platform": "web",
+    "version": 1,
+    "title": "Mời người cùng dạy",
+    "steps": "Mở khoá, chọn Đội ngũ rồi nhấn Mời người cùng dạy và chọn vai trò. Quản lý được soạn, gửi duyệt, chấm bài, trả lời và duyệt chứng chỉ; Biên tập chỉ soạn nội dung. Cũng ở đây có đổi vai trò, gỡ người và chuyển quyền chủ khoá."
+  },
+  {
+    "id": "invitation",
+    "role": "instructor",
+    "platform": "web",
+    "version": 1,
+    "title": "Nhận lời mời dạy chung",
+    "steps": "Trong Kênh giảng viên (bấm ảnh đại diện, chọn Kênh giảng viên), chọn [Khoá học](/instructor/courses) ở thanh bên. Chọn tab Lời mời rồi nhận hoặc từ chối."
+  },
+  {
+    "id": "grading",
+    "role": "instructor",
+    "platform": "web",
+    "version": 1,
+    "title": "Chấm bài tập",
+    "steps": "Trong Kênh giảng viên (bấm ảnh đại diện, chọn Kênh giảng viên), chọn [Hộp việc](/instructor/inbox) ở thanh bên, chọn nhóm bài nộp. Chấm Theo tiêu chí hoặc Chấm nhanh, viết nhận xét rồi nhấn Lưu & bài tiếp. Nút Gợi ý chấm (AI) chỉ gợi ý; bạn quyết định điểm cuối."
+  },
+  {
+    "id": "answer-questions",
+    "role": "instructor",
+    "platform": "web",
+    "version": 1,
+    "title": "Trả lời câu hỏi của học viên",
+    "steps": "Trong Kênh giảng viên (bấm ảnh đại diện, chọn Kênh giảng viên), chọn [Hộp việc](/instructor/inbox) ở thanh bên, chọn nhóm câu hỏi. Viết câu trả lời, chọn nhiều câu để trả lời chung, hoặc nhấn Nhờ CozX soạn. Nếu có Gợi ý AI soạn sẵn, nhấn Dùng nháp rồi đọc lại trước khi gửi."
+  },
+  {
+    "id": "reviews",
+    "role": "instructor",
+    "platform": "web",
+    "version": 1,
+    "title": "Phản hồi đánh giá của học viên",
+    "steps": "Trong Kênh giảng viên (bấm ảnh đại diện, chọn Kênh giảng viên), chọn [Hộp việc](/instructor/inbox) ở thanh bên, chọn nhóm đánh giá rồi viết phản hồi hoặc nhấn Cảm ơn nhanh. Phản hồi hiện công khai dưới đánh giá. Nhấn Báo vi phạm nếu đánh giá không phù hợp."
+  },
+  {
+    "id": "certificates",
+    "role": "instructor",
+    "platform": "web",
+    "version": 1,
+    "title": "Duyệt yêu cầu chứng chỉ",
+    "steps": "Trong Kênh giảng viên (bấm ảnh đại diện, chọn Kênh giảng viên), chọn [Chứng chỉ](/instructor/certificates) ở thanh bên. Mở tab Chờ duyệt. Kiểm tra tên in và điều kiện, chọn các yêu cầu rồi duyệt; tab Đã cấp và Từ chối để xem lại."
+  },
+  {
+    "id": "certificate-rules",
+    "role": "instructor",
+    "platform": "web",
+    "version": 1,
+    "title": "Đổi điều kiện cấp chứng chỉ và tự duyệt",
+    "steps": "Mở khoá, chọn Cài đặt, ở phần Chứng chỉ nhấn Sửa điều kiện. Chỉnh phần trăm bài hoàn thành, điểm tối thiểu và bật hoặc tắt tự duyệt."
+  },
+  {
+    "id": "auto-drafts",
+    "role": "instructor",
+    "platform": "web",
+    "version": 1,
+    "title": "Bật hoặc tắt CozX tự soạn nháp trả lời",
+    "steps": "Mở khoá, chọn Cài đặt, phần CozX tự động, bật hoặc tắt Soạn nháp khi học viên đặt câu hỏi. Mỗi nháp dùng một lượt trong gói. Công tắc Tự gợi ý điểm khi học viên nộp bài nằm ở màn chấm bài tập."
+  },
+  {
+    "id": "learners",
+    "role": "instructor",
+    "platform": "web",
+    "version": 1,
+    "title": "Xem tiến độ học viên và xuất danh sách",
+    "steps": "Mở khoá, chọn Học viên. Lọc Đang học, Hoàn thành, Lâu không học hoặc tìm theo tên. Nhấn Xuất CSV để tải danh sách."
+  },
+  {
+    "id": "revenue",
+    "role": "instructor",
+    "platform": "web",
+    "version": 1,
+    "title": "Xem doanh thu và số liệu khoá",
+    "steps": "Mở khoá, chọn Tổng quan để xem học viên mới, doanh thu, tỉ lệ hoàn thành, đánh giá và bài học viên hay dừng. Chỉ chủ khoá xem được doanh thu."
+  },
+  {
+    "id": "ai-lesson",
+    "role": "instructor",
+    "platform": "web",
+    "version": 1,
+    "title": "Soạn bài và dựng video bằng AI",
+    "steps": "Trong bài học, nhấn Tạo bằng AI để mở Soạn bài bằng CozX. Nói mục tiêu bài, duyệt dàn cảnh rồi chờ CozX viết từng cảnh. Sửa lời giảng hoặc hình, sau đó nhấn Xuất để chọn Bài đọc PDF, Slides hoặc Video lồng tiếng. Slides và video tuỳ theo gói."
+  },
+  {
+    "id": "public-profile",
+    "role": "instructor",
+    "platform": "web",
+    "version": 1,
+    "title": "Sửa hồ sơ giảng viên",
+    "steps": "Trong Kênh giảng viên, mở menu tài khoản rồi chọn [Hồ sơ](/instructor/profile). Sửa ảnh, Tên hiển thị và Giới thiệu rồi nhấn Lưu thay đổi. Nhấn Xem trang công khai để kiểm tra."
+  },
+  {
+    "id": "preview",
+    "role": "instructor",
+    "platform": "web",
+    "version": 1,
+    "title": "Xem khoá như học viên",
+    "steps": "Mở menu của khoá rồi chọn Xem như học viên, hoặc nhấn Xem thử trong trình soạn."
+  },
+  {
+    "id": "course-review",
+    "role": "admin",
+    "platform": "admin",
+    "version": 1,
+    "title": "Duyệt hoặc từ chối khoá học",
+    "steps": "Ở thanh bên trái của trang quản trị, chọn [Khóa học](/courses), lọc trạng thái Chờ duyệt rồi mở khoá. Xem nội dung, phần So sánh thay đổi và Kiểm khoá tự động. Nhấn Phê duyệt, hoặc từ chối kèm lý do. CozX chỉ gợi ý, bạn quyết định."
+  },
+  {
+    "id": "lab-review",
+    "role": "admin",
+    "platform": "admin",
+    "version": 1,
+    "title": "Duyệt bài lab máy root",
+    "steps": "Ở thanh bên trái của trang quản trị, chọn [Duyệt lab root](/lab-reviews), chọn bài Chờ duyệt. Đọc Đề bài, Công thức, các script và image, nhấn Xem bản trước để so sánh, rồi duyệt hoặc từ chối kèm lý do."
+  },
+  {
+    "id": "reports",
+    "role": "admin",
+    "platform": "admin",
+    "version": 1,
+    "title": "Xử lý báo cáo vi phạm",
+    "steps": "Ở thanh bên trái của trang quản trị, chọn [Báo cáo](/reports), chọn báo cáo Chờ xử lý để xem nội dung và lý do. Nhấn Bỏ qua báo cáo nếu không vi phạm, hoặc Xóa nội dung vi phạm."
+  },
+  {
+    "id": "lock-user",
+    "role": "admin",
+    "platform": "admin",
+    "version": 1,
+    "title": "Khoá hoặc mở khoá tài khoản",
+    "steps": "Ở thanh bên trái của trang quản trị, chọn [Người dùng](/users), chọn người dùng. Nhấn Khóa tài khoản, nhập lý do và thời hạn khoá theo ngày. Nhấn Mở khóa tài khoản để mở lại."
+  },
+  {
+    "id": "instructors",
+    "role": "admin",
+    "platform": "admin",
+    "version": 1,
+    "title": "Duyệt đơn và quản lý giảng viên",
+    "steps": "Ở thanh bên trái của trang quản trị, chọn [Giảng viên](/instructors), lọc Chờ duyệt rồi mở hồ sơ, nhấn Xem CV để đọc. Phê duyệt hoặc từ chối kèm lý do. Với giảng viên đang dạy có thao tác Chấm dứt hợp tác."
+  },
+  {
+    "id": "coupons",
+    "role": "admin",
+    "platform": "admin",
+    "version": 1,
+    "title": "Tạo mã giảm giá",
+    "steps": "Ở thanh bên trái của trang quản trị, chọn [Mã giảm giá](/coupons), nhấn Thêm mã mới. Nhập Mã code, loại giảm, mức giảm, đơn tối thiểu, thời gian hiệu lực, tổng lượt dùng và lượt mỗi người rồi lưu."
+  },
+  {
+    "id": "policies",
+    "role": "admin",
+    "platform": "admin",
+    "version": 1,
+    "title": "Tạo và đăng chính sách",
+    "steps": "Ở thanh bên trái của trang quản trị, chọn [Chính sách](/policies), tạo chính sách mới ở dạng bản nháp, nhập các mục nội dung và ngày hiệu lực. Nhấn Đăng tải để công khai. Bản đã công khai có thể lưu trữ."
+  },
+  {
+    "id": "featured",
+    "role": "admin",
+    "platform": "admin",
+    "version": 1,
+    "title": "Chọn nội dung nổi bật",
+    "steps": "Ở thanh bên trái của trang quản trị, chọn [Nội dung nổi bật](/featured) để chọn Lộ trình nổi bật, Khoá nổi bật và Đánh giá nổi bật. Thêm, sửa, đổi thứ tự hoặc tắt hiển thị từng mục."
+  },
+  {
+    "id": "daily-quiz",
+    "role": "admin",
+    "platform": "admin",
+    "version": 1,
+    "title": "Quản lý câu đố mỗi ngày",
+    "steps": "Ở thanh bên trái của trang quản trị, chọn [Câu đố mỗi ngày](/daily-quiz), nhấn Thêm câu đố, nhập câu hỏi, đáp án đúng và giải thích rồi nhấn Lưu câu đố. Mục Có trong vòng xoay quyết định câu đó có được dùng."
+  },
+  {
+    "id": "ai-models",
+    "role": "admin",
+    "platform": "admin",
+    "version": 1,
+    "title": "Thêm model AI và nhà cung cấp",
+    "steps": "Ở thanh bên trái của trang quản trị, chọn [Model AI](/ai-models). Thêm nhà cung cấp trước, rồi Thêm model với tên, cửa sổ ngữ cảnh, token trả lời tối đa và hệ số credit. Nhấn Thử kết nối trước khi cho người dùng chọn."
+  },
+  {
+    "id": "ai-reports",
+    "role": "admin",
+    "platform": "admin",
+    "version": 1,
+    "title": "Xem câu trả lời AI bị báo sai",
+    "steps": "Ở thanh bên trái của trang quản trị, chọn [Báo sai từ AI](/ai-reports), chọn báo cáo để đọc câu hỏi và câu trả lời. Nhấn Đã xử lý hoặc Bỏ qua."
+  },
+  {
+    "id": "categories",
+    "role": "admin",
+    "platform": "admin",
+    "version": 1,
+    "title": "Thêm hoặc sửa danh mục khoá học",
+    "steps": "Ở thanh bên trái của trang quản trị, chọn [Danh mục](/categories), thêm danh mục mới hoặc sửa Tên danh mục rồi lưu."
+  }
+]

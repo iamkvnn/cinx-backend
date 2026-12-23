@@ -1,4 +1,5 @@
-"""Checks of a lab proposal before it is returned. The literal rules mirror cinx-web/src/shared/lib/lab-values.ts."""
+"""Checks of a lab proposal before it is returned. The literal rules mirror cinx-web/src/shared/lib/lab-values.ts;
+PROJECT and ENVIRONMENT rules mirror learning's LabProjectValidator and LabEnvironmentValidator."""
 
 import ast
 import json
@@ -8,10 +9,15 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from app.lab_drafts.catalog import RUNTIMES, VALUE_TYPES, Runtime
+from app.lab_drafts.catalog import (IMAGES, MAX_APP_COMMAND_CHARS, MAX_FILE_BYTES, MAX_LEARNER_SCRIPT_BYTES, MAX_PACKAGES,
+                                    MAX_PROJECT_BYTES, MAX_PROJECT_FILES, MAX_RECIPE_FILE_BYTES, MAX_RECIPE_FILES,
+                                    MAX_SCRIPT_BYTES, MAX_STEPS, PACKAGES, RUNTIMES, SERVICES, STACKS, VALUE_TYPES,
+                                    Runtime, Stack)
 
 
 MIN_CASES, MAX_CASES, VISIBLE_CASES = 6, 10, 3
+# an SQL query runs once with no input, so its cases are alike: a shown one and the hidden one publishing needs
+SQL_RUNTIME = "postgres-16"
 MIN_HINTS, MAX_HINTS = 2, 3
 MAX_PARAMS = 6
 MAX_SOURCE_BYTES = 64 * 1024
@@ -19,6 +25,20 @@ MAX_INPUT_BYTES = 64 * 1024
 MAX_STATEMENT_CHARS = 8000
 MAX_NAME_CHARS = 80
 MAX_HINT_CHARS = 500
+MIN_ESTIMATED_MINUTES, MAX_ESTIMATED_MINUTES = 5, 240
+MAX_PATH_CHARS = 400
+MAX_TITLE_CHARS = 200
+MAX_TEXT_BYTES = 64 * 1024
+
+_FILE_ROLES = ("EDITABLE", "READ_ONLY", "VISIBLE_TEST", "HIDDEN_TEST")
+_RECIPE_PATH = re.compile(r"[A-Za-z0-9._@+-]+(/[A-Za-z0-9._@+-]+)*")
+_APP_DIR = re.compile(r"[A-Za-z0-9._/-]+")
+# a marker comment in any syntax learning derives a starter from
+_MARKER = r"^\s*(?://|#|--|<!--)\s*{}\b"
+_BEGIN = re.compile(_MARKER.format("BEGIN SOLUTION"))
+_END = re.compile(_MARKER.format("END SOLUTION"))
+# STANDARD machines give nobody root
+_SUDO = re.compile(r"(?:^|[;&|(])[ \t]*sudo\s", re.MULTILINE)
 
 _IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,39}$")
 _INT_LIMIT = 2 ** 31
@@ -221,9 +241,13 @@ def check_draft(out: DraftOutput, mode: str, runtime_id: str) -> tuple[dict | No
                 ast.parse(code)
             except SyntaxError as exc:
                 problems.append(f"the solution is not valid Python: {exc.msg} (line {exc.lineno})")
-    problems += _case_problems(out.cases, mode, signature, runtime)
+    sql = runtime.id == SQL_RUNTIME
+    cases = [CaseOut(), CaseOut()] if sql else out.cases
+    if not sql:
+        problems += _case_problems(cases, mode, signature, runtime)
     hints = [h.strip() for h in out.hints]
-    if not MIN_HINTS <= len(hints) <= MAX_HINTS or any(not h or len(h) > MAX_HINT_CHARS for h in hints):
+    # "..." is a reply that never wrote its hints, and its statement is usually the model's own notes
+    if not MIN_HINTS <= len(hints) <= MAX_HINTS or any(not h.strip(".… ") or len(h) > MAX_HINT_CHARS for h in hints):
         problems.append(f"give {MIN_HINTS} to {MAX_HINTS} non-empty hints of at most {MAX_HINT_CHARS} characters")
     if problems:
         return None, problems
@@ -235,7 +259,262 @@ def check_draft(out: DraftOutput, mode: str, runtime_id: str) -> tuple[dict | No
         "statement": statement,
         "solutionCode": code,
         # the first three are what learners see, whatever the model flagged
-        "cases": [{"name": c.name.strip() or f"Test {i}", "input": c.input.strip("\n"), "visible": i <= VISIBLE_CASES}
-                  for i, c in enumerate(out.cases, 1)],
+        "cases": [{"name": c.name.strip() or f"Test {i}", "input": c.input.strip("\n"), "visible": i <= (1 if sql else VISIBLE_CASES)}
+                  for i, c in enumerate(cases, 1)],
         "hints": hints,
+    }, []
+
+
+class FileOut(BaseModel):
+    path: str
+    role: str
+    content: str
+
+
+class ProjectOutput(BaseModel):
+    statement: str
+    files: list[FileOut] = Field(max_length=MAX_PROJECT_FILES)
+    hints: list[str] = Field(max_length=20)
+    estimatedMinutes: int
+
+
+class ServiceOut(BaseModel):
+    id: str
+    learnerEditable: bool = True
+    boot: bool = True
+    learnerRestarts: bool = True
+
+
+class RecipeFileOut(BaseModel):
+    path: str
+    content: str
+    executable: bool = False
+
+
+class AppOut(BaseModel):
+    command: str
+    dir: str = ""
+    port: int | None = None
+
+
+class RecipeOut(BaseModel):
+    packages: list[str] = Field(default_factory=list, max_length=100)
+    services: list[ServiceOut] = Field(default_factory=list, max_length=20)
+    files: list[RecipeFileOut] = Field(default_factory=list, max_length=100)
+    learnerScript: str = ""
+    app: AppOut | None = None
+
+
+class StepOut(BaseModel):
+    title: str
+    body: str
+    checkScript: str
+    solveScript: str
+    hints: list[str] = Field(default_factory=list, max_length=20)
+
+
+class EnvironmentOutput(BaseModel):
+    statement: str
+    recipe: RecipeOut
+    steps: list[StepOut] = Field(max_length=40)
+    estimatedMinutes: int
+
+
+def _size(text: str) -> int:
+    return len(text.encode("utf-8"))
+
+
+def _statement_problems(statement: str, minutes: int) -> list[str]:
+    problems: list[str] = []
+    if not 20 <= len(statement) <= MAX_STATEMENT_CHARS:
+        problems.append(f"the statement needs 20 to {MAX_STATEMENT_CHARS} characters")
+    if not MIN_ESTIMATED_MINUTES <= minutes <= MAX_ESTIMATED_MINUTES:
+        problems.append(f"estimatedMinutes must be from {MIN_ESTIMATED_MINUTES} to {MAX_ESTIMATED_MINUTES}")
+    return problems
+
+
+def _path_problem(path: str) -> str | None:
+    if not path.strip() or len(path) > MAX_PATH_CHARS:
+        return f"a path needs 1 to {MAX_PATH_CHARS} characters"
+    if path.startswith("/") or "\\" in path or any(ord(c) < 32 or ord(c) == 127 for c in path):
+        return "must be a relative path with / separators"
+    if any(part in ("", ".", "..") for part in path.split("/")):
+        return "must not contain empty, . or .. segments"
+    return None
+
+
+def _marked(content: str) -> bool:
+    """At least one complete BEGIN/END SOLUTION region with something in it, and no marker left unpaired."""
+    lines = content.split("\n")
+    start, regions = None, 0
+    for i, line in enumerate(lines):
+        if _BEGIN.match(line):
+            if start is not None:
+                return False
+            start = i
+        elif _END.match(line):
+            if start is None or not any(x.strip() for x in lines[start + 1:i]):
+                return False
+            start, regions = None, regions + 1
+    return start is None and regions > 0
+
+
+def _project_files(files: list[FileOut], stack: Stack) -> tuple[list[dict], list[str]]:
+    problems: list[str] = []
+    kept: list[dict] = []
+    seen: set[str] = set()
+    total = 0
+    for file in files:
+        path, content = file.path, file.content
+        if problem := _path_problem(path):
+            problems.append(f"file '{path[:80]}': {problem}")
+            continue
+        if path in stack.stack_files:
+            # learning restores these; an unchanged echo is dropped, a change is refused
+            if content.strip() not in ("", stack.stack_files[path].strip()):
+                problems.append(f"file '{path}' belongs to the stack: leave it out")
+            continue
+        if path in seen:
+            problems.append(f"file '{path}' is listed twice")
+        seen.add(path)
+        if file.role not in _FILE_ROLES:
+            problems.append(f"file '{path}': role must be one of {', '.join(_FILE_ROLES)}")
+        if _size(content) > MAX_FILE_BYTES:
+            problems.append(f"file '{path}' is larger than {MAX_FILE_BYTES // 1024} KB")
+        total += _size(content)
+        # a page or a stylesheet may be handed over whole; code may not, its starter would be the solution
+        if file.role == "EDITABLE" and not _marked(content) and not path.endswith((".css", ".html")):
+            problems.append(f"file '{path}': an EDITABLE file needs BEGIN SOLUTION / END SOLUTION comment lines around "
+                            "the code learners write")
+        # under jsdom `URL` is the page's, which node's fs refuses: the whole test file fails to load
+        if file.role.endswith("_TEST") and re.search(r"readFileSync\(\s*new\s+URL\(", content):
+            problems.append(f"file '{path}': read project files by their path from the project root, such as "
+                            "readFileSync('index.html', 'utf8'), not through new URL")
+        if file.role.endswith("_TEST") and not re.fullmatch(stack.test_path, path):
+            problems.append(f"file '{path}': the stack's test command does not run a test at this path")
+        if path.endswith(".py"):
+            try:
+                ast.parse(content)
+            except SyntaxError as exc:
+                problems.append(f"file '{path}' is not valid Python: {exc.msg} (line {exc.lineno})")
+        kept.append({"path": path, "role": file.role, "solution": content, "starter": None, "starterEdited": False})
+    if total > MAX_PROJECT_BYTES:
+        problems.append(f"the files are larger than {MAX_PROJECT_BYTES // 1024} KB in all")
+    everything = seen | set(stack.stack_files)
+    for path in sorted(seen):
+        parts = path.split("/")
+        if any("/".join(parts[:i]) in everything for i in range(1, len(parts))):
+            problems.append(f"file '{path}' sits under a path that is itself a file")
+    if kept and not any(f["role"] == "EDITABLE" and _marked(f["solution"]) for f in kept):
+        problems.append("mark at least one EDITABLE file with BEGIN SOLUTION / END SOLUTION around what learners write")
+    for role in ("EDITABLE", "VISIBLE_TEST", "HIDDEN_TEST"):
+        if not any(f["role"] == role for f in kept):
+            problems.append(f"the project needs at least one {role} file")
+    return kept, problems
+
+
+def check_project(out: ProjectOutput, stack_id: str) -> tuple[dict | None, list[str]]:
+    statement = out.statement.strip()
+    files, file_problems = _project_files(out.files, STACKS[stack_id])
+    problems = _statement_problems(statement, out.estimatedMinutes) + file_problems
+    hints = [h.strip() for h in out.hints]
+    if not MIN_HINTS <= len(hints) <= MAX_HINTS or any(not h or len(h) > MAX_HINT_CHARS for h in hints):
+        problems.append(f"give {MIN_HINTS} to {MAX_HINTS} non-empty hints of at most {MAX_HINT_CHARS} characters")
+    if problems:
+        return None, problems
+    return {"statement": statement, "files": files, "hints": hints, "estimatedMinutes": out.estimatedMinutes}, []
+
+
+def _app_dir(value: str | None) -> str:
+    """The runner takes only a clean folder: the work dir itself is "", never "." or "./"."""
+    folder = (value or "").strip().rstrip("/")
+    while folder.startswith("./"):
+        folder = folder[2:]
+    return "" if folder == "." else folder
+
+
+def _recipe_problems(recipe: RecipeOut, packages: list[str], image_id: str) -> list[str]:
+    problems = [f"package '{p[:40]}' is not in the allowed list" for p in packages if p not in PACKAGES]
+    if len(packages) > MAX_PACKAGES:
+        problems.append(f"at most {MAX_PACKAGES} packages")
+    seen: set[str] = set()
+    for entry in recipe.services:
+        service = SERVICES.get(entry.id)
+        if service is None:
+            problems.append(f"service '{entry.id[:40]}' is not in the allowed list")
+        elif service.images and image_id not in service.images:
+            problems.append(f"service '{entry.id}' is not offered on the image {image_id}")
+        if entry.id in seen:
+            problems.append(f"service '{entry.id[:40]}' is listed twice")
+        seen.add(entry.id)
+    if len(recipe.files) > MAX_RECIPE_FILES:
+        problems.append(f"at most {MAX_RECIPE_FILES} recipe files")
+    paths: set[str] = set()
+    for file in recipe.files:
+        path = file.path
+        if len(path) > 200 or not _RECIPE_PATH.fullmatch(path) or any(x in (".", "..") for x in path.split("/")):
+            problems.append(f"recipe file '{path[:80]}' must be a relative path inside the work dir")
+        elif path in paths:
+            problems.append(f"recipe file '{path}' is listed twice")
+        paths.add(path)
+        if _size(file.content) > MAX_RECIPE_FILE_BYTES:
+            problems.append(f"recipe file '{path[:80]}' is larger than {MAX_RECIPE_FILE_BYTES // 1024} KB")
+    if _size(recipe.learnerScript) > MAX_LEARNER_SCRIPT_BYTES:
+        problems.append(f"learnerScript is larger than {MAX_LEARNER_SCRIPT_BYTES // 1024} KB")
+    if _SUDO.search(recipe.learnerScript):
+        problems.append("learnerScript cannot use sudo: nobody is root")
+    if app := recipe.app:
+        if not app.command.strip() or len(app.command) > MAX_APP_COMMAND_CHARS or "\n" in app.command or "\r" in app.command:
+            problems.append(f"app.command must be one line of 1 to {MAX_APP_COMMAND_CHARS} characters")
+        folder = _app_dir(app.dir)
+        if folder and (not _APP_DIR.fullmatch(folder) or any(x in ("", ".", "..") for x in folder.split("/"))):
+            problems.append("app.dir must be a relative folder of the work dir")
+        if app.port is not None and not 1 <= app.port <= 65535:
+            problems.append("app.port must be from 1 to 65535")
+    return problems
+
+
+def _step_problems(steps: list[StepOut]) -> list[str]:
+    if not 1 <= len(steps) <= MAX_STEPS:
+        return [f"give 1 to {MAX_STEPS} steps, got {len(steps)}"]
+    problems: list[str] = []
+    for number, step in enumerate(steps, 1):
+        if not step.title.strip() or len(step.title.strip()) > MAX_TITLE_CHARS:
+            problems.append(f"step {number}: title needs 1 to {MAX_TITLE_CHARS} characters")
+        if not step.body.strip() or _size(step.body) > MAX_TEXT_BYTES:
+            problems.append(f"step {number}: body is empty or longer than 64 KB")
+        for name, script in (("checkScript", step.checkScript), ("solveScript", step.solveScript)):
+            if not script.strip() or _size(script) > MAX_SCRIPT_BYTES:
+                problems.append(f"step {number}: {name} is empty or longer than {MAX_SCRIPT_BYTES // 1024} KB")
+            elif _SUDO.search(script):
+                problems.append(f"step {number}: {name} cannot use sudo: nobody is root")
+        if len(step.hints) > MAX_HINTS or any(len(h) > MAX_HINT_CHARS for h in step.hints):
+            problems.append(f"step {number}: at most {MAX_HINTS} hints of at most {MAX_HINT_CHARS} characters")
+    return problems
+
+
+def check_environment(out: EnvironmentOutput, image_id: str) -> tuple[dict | None, list[str]]:
+    assert image_id in IMAGES
+    statement = out.statement.strip()
+    recipe = out.recipe
+    packages = list(dict.fromkeys(recipe.packages))
+    if recipe.app:
+        recipe.app.dir = _app_dir(recipe.app.dir)
+    problems = (_statement_problems(statement, out.estimatedMinutes) + _recipe_problems(recipe, packages, image_id)
+                + _step_problems(out.steps))
+    if problems:
+        return None, problems
+    return {
+        "statement": statement,
+        "recipe": {
+            "packages": packages,
+            "services": [s.model_dump() for s in recipe.services],
+            "files": [f.model_dump() for f in recipe.files],
+            "learnerScript": recipe.learnerScript,
+            "app": recipe.app.model_dump() if recipe.app else None,
+        },
+        "steps": [{"id": f"step-{i}", "title": s.title.strip(), "body": s.body.strip(), "checkScript": s.checkScript,
+                   "solveScript": s.solveScript, "hints": [h.strip() for h in s.hints if h.strip()]}
+                  for i, s in enumerate(out.steps, 1)],
+        "estimatedMinutes": out.estimatedMinutes,
     }, []

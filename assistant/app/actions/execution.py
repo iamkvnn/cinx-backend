@@ -5,16 +5,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.actions.entities import PendingAction
 from app.actions.service import ActionService, now
 from app.actions.types import ActionStatus, ActionTypeRegistry, action_types
+from app.core.config import settings
 from app.core.metrics import ACTIONS
-from app.tools.http import ServiceClient, ToolHttpError, service_client
-
-
-class RetryableExecution(Exception):
-    """The target service failed transiently; the workflow step retries with backoff."""
+from app.tools.http import LEARNING, ServiceClient, ToolHttpError, service_client
 
 
 class ActionExecutor:
-    """Carries out one approved action exactly as approved. Safe to call again: the target dedupes on the key."""
+    """Claim one approval once. A lost response requires a read at the destination."""
 
     def __init__(
         self,
@@ -26,12 +23,14 @@ class ActionExecutor:
         self.client = client
         self.types = types
 
-    async def execute(self, action_id: str, approver_token: str | None) -> str:
+    async def execute(self, action_id: str, approver_token: str | None, version: int | None = None) -> str:
         async with self.session_factory() as db:
-            action = await db.get(PendingAction, action_id)
+            action = await db.get(PendingAction, action_id, with_for_update=True)
             if action is None:
                 raise ValueError(f"Pending action {action_id} not found")
-            if action.status in (ActionStatus.EXECUTED.value, ActionStatus.FAILED.value):
+            if version is not None and version != action.version:
+                return "REAPPROVAL_REQUIRED"
+            if action.status != ActionStatus.APPROVED.value:
                 return action.status
             if approver_token is None:
                 # Recovered after a restart: the approver's token was never stored, so ask again.
@@ -45,14 +44,31 @@ class ActionExecutor:
                 result = await action_type.execute(payload, action.idempotency_key, approver_token, self.client)
             except ToolHttpError as exc:
                 if exc.retryable:
-                    raise RetryableExecution(exc.for_model()) from exc
+                    return await self.reconcile(db, action, approver_token)
                 return await self._finish(db, action, ok=False, code=exc.code, detail=exc.detail)
             return await self._finish(db, action, ok=True, result=result)
 
+    async def reconcile(self, db, action, token):
+        if action.type == "learning_path.create" and token:
+            try:
+                path = await self.client.request(LEARNING, "GET", "/api/v1/learning/paths/by-operation", token,
+                                                 params={"operationId": action.idempotency_key})
+            except ToolHttpError:
+                path = None
+            if isinstance(path, dict) and path.get("id"):
+                return await self._finish(db, action, ok=True, result={
+                    "learningPathId": path["id"], "status": path.get("status"),
+                    "url": f"{settings.WEB_APP_BASE_URL.rstrip('/')}/learning-paths/{path['id']}",
+                })
+        if action.error_code == "RECONCILIATION_REQUIRED":
+            return action.status
+        return await self._finish(db, action, ok=False, code="RECONCILIATION_REQUIRED",
+                                  detail="Check the destination before repeating this operation")
+
     async def fail(self, action_id: str, code: str, detail: str) -> str:
         async with self.session_factory() as db:
-            action = await db.get(PendingAction, action_id)
-            if action is None or action.status in (ActionStatus.EXECUTED.value, ActionStatus.FAILED.value):
+            action = await db.get(PendingAction, action_id, with_for_update=True)
+            if action is None or action.status not in (ActionStatus.APPROVED.value, ActionStatus.EXECUTING.value):
                 return action.status if action else ActionStatus.FAILED.value
             return await self._finish(db, action, ok=False, code=code, detail=detail)
 

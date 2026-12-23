@@ -161,7 +161,7 @@ channels:
       implementation: com.cinx.commerce.order.application.OrderPaidPublisher
     x-consumers:
       - service: reporting
-        queue: reporting.commerce.queue
+        queue: reporting.order-status.queue
         bindingKey: commerce.order.status-changed
 
   campusActivityCompleted:
@@ -2858,7 +2858,7 @@ components:
 
     StudyReminderDue:
       name: StudyReminderDue
-      summary: A study reminder learning chose and wrote (template or the assistant's rewrite); notification only delivers it.
+      summary: A study reminder learning chose and wrote from a template; notification only delivers it.
       headers:
         $ref: "#/components/schemas/EventHeaders"
       payload:

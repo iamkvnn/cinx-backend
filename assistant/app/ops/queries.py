@@ -30,6 +30,7 @@ def check_query(language: Language, query: str, range_minutes: int) -> None:
 async def run(language: Language, query: str, range_minutes: int, limit: int | None = None,
               transport: httpx.AsyncBaseTransport | None = None) -> dict[str, Any]:
     check_query(language, query, range_minutes)
+    source = "Prometheus" if language == "PROMQL" else "Loki"
     end = time.time()
     start = end - range_minutes * 60
     async with client_for(transport=transport) as client:
@@ -45,18 +46,28 @@ async def run(language: Language, query: str, range_minutes: int, limit: int | N
                                                     "limit": min(limit or settings.OPS_MAX_LOG_LINES, settings.OPS_MAX_LOG_LINES),
                                                     "direction": "backward"},
                                             timeout=settings.OPS_QUERY_TIMEOUT_SECONDS)
+        except httpx.TimeoutException as exc:
+            raise ToolHttpError(504, "OBSERVABILITY_TIMEOUT", f"{source} timed out", True) from exc
         except httpx.HTTPError as exc:
-            raise ToolHttpError(503, "OBSERVABILITY_UNAVAILABLE", "Prometheus or Loki is unreachable", True) from exc
-    if response.status_code >= 400:
+            raise ToolHttpError(503, "OBSERVABILITY_UNAVAILABLE", f"{source} is unreachable", True) from exc
+    if not response.is_success:
         detail = redact(response.text[:300])
-        raise ToolHttpError(response.status_code, "QUERY_REJECTED", detail, False)
-    data = (response.json() or {}).get("data") or {}
-    return _summarise(language, data)
+        if response.status_code in (502, 503, 504):
+            raise ToolHttpError(response.status_code, "OBSERVABILITY_UNAVAILABLE", f"{source} is unavailable", True)
+        raise ToolHttpError(response.status_code, "QUERY_REJECTED", f"{source}: {detail}", False)
+    try:
+        payload = response.json()
+        data = payload["data"]
+        if payload.get("status", "success") != "success" or not isinstance(data.get("result"), list):
+            raise ValueError("Missing results")
+        return _summarise(language, data)
+    except (KeyError, AttributeError, TypeError, IndexError, ValueError) as exc:
+        raise ToolHttpError(502, "OBSERVABILITY_INVALID_RESPONSE", f"{source} returned invalid data", False) from exc
 
 
 def _summarise(language: Language, data: dict[str, Any]) -> dict[str, Any]:
     result = data.get("result") or []
-    if language == "PROMQL":
+    if language == "PROMQL" or data.get("resultType") == "matrix":
         series = []
         for item in result[:MAX_SERIES]:
             values = [float(v[1]) for v in item.get("values") or [] if v[1] not in ("NaN", "+Inf", "-Inf")]
@@ -68,6 +79,6 @@ def _summarise(language: Language, data: dict[str, Any]) -> dict[str, Any]:
     for stream in result:
         labels = {k: v for k, v in (stream.get("stream") or {}).items() if k in ("service", "container", "stream")}
         for timestamp, line in stream.get("values") or []:
-            lines.append({"at": int(int(timestamp) / 1e6), "labels": labels, "line": redact(line)[:500]})
+            lines.append({"at": int(int(timestamp) / 1e6), "labels": redact_labels(labels), "line": redact(line)[:500]})
     lines.sort(key=lambda row: row["at"], reverse=True)
     return {"lines": lines[:settings.OPS_MAX_LOG_LINES], "truncated": len(lines) > settings.OPS_MAX_LOG_LINES}

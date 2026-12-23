@@ -9,7 +9,7 @@ import re
 import uuid
 from collections.abc import AsyncIterator, Iterable, Sequence
 from dataclasses import dataclass, replace
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import Field
 from pydantic_ai import (
@@ -24,13 +24,13 @@ from pydantic_ai import (
     ToolReturn,
     UsageLimits,
 )
-from pydantic_ai.messages import ModelMessage, ModelResponse
+from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart
 from pydantic_ai.models import Model
 from pydantic_ai.settings import ModelSettings
 from pydantic_ai.tools import ToolDefinition
 
 from app.agent import links, prompts
-from app.agent.answers import map_event, said_with_the_card, sse_event, validate_output
+from app.agent.answers import LINK_CARDS, editing_lesson, map_event, said_with_the_card, sse_event, unconfirmed_edit, validate_output
 from app.agent.cards import (  # noqa: F401  re-exported: callers and tests import these from here
     CARD_RETRIES,
     CARD_TOOLS,
@@ -80,10 +80,6 @@ async def select_capability(ctx: RunContext[AgentDeps], capability_id: str) -> s
     capability = ctx.deps.available.get(capability_id)
     if capability is None:
         raise ModelRetry(f"Unknown capability {capability_id!r}. Choose one of: {', '.join(ctx.deps.available)}")
-    if capability.id not in ctx.deps.admitted:
-        if not await ctx.deps.admit(capability):
-            return f"QUOTA_EXCEEDED: the daily limit for {capability.id} is used up. Tell the user to try again tomorrow."
-        ctx.deps.admitted.add(capability.id)
     ctx.deps.selected = capability
     return loaded_note(capability)
 
@@ -94,16 +90,11 @@ def loaded_note(capability: Capability) -> str:
             f"{capability.id} itself is not a tool.")
 
 
-async def preload_single(deps: AgentDeps) -> bool:
-    """A page with one capability needs no choice: load it before the model's first step, quota permitting."""
+def preload_single(deps: AgentDeps) -> bool:
+    """A page with one capability needs no choice: load it before the model's first step."""
     if deps.selected is not None or len(deps.available) != 1:
         return False
-    capability = next(iter(deps.available.values()))
-    if capability.id not in deps.admitted:
-        if not await deps.admit(capability):
-            return False
-        deps.admitted.add(capability.id)
-    deps.selected, deps.preloaded = capability, True
+    deps.selected, deps.preloaded = next(iter(deps.available.values())), True
     return True
 
 
@@ -129,7 +120,8 @@ async def _prepare_link(ctx: RunContext[AgentDeps], tool: ToolDefinition) -> Too
 
 
 # the text written before a link call is often only "let me open it", so the answer is asked for after the card
-LINK_NOTE = ("The card is on screen below your answer. Write the complete answer now: answer every part of the question "
+LINK_NOTE = ("The card is on screen below your answer. Text you wrote before this call is still shown: if it already "
+             "answers, add one short line at most. Otherwise write the complete answer now: answer every part of the question "
              "directly, with the names, numbers or timestamps you found, and correct a wrong assumption in it. If the "
              "lesson a search found holds the answer, use what it says. Do not announce the card, paste a URL or call "
              "share_link again.")
@@ -180,7 +172,7 @@ async def remember(ctx: RunContext[AgentDeps], kind: str, text: str) -> dict[str
         text: One short sentence in the learner's language, e.g. "Become a Java backend developer in 6 months".
     """
     if not ctx.deps.memory_enabled or ctx.deps.propose_memory is None:
-        return "Memory is off for this learner. Do not offer to remember things."
+        return "Memory is off for this learner: say so, and that they can turn it on under memory management in the chat history."
     try:
         return await ctx.deps.propose_memory(kind.upper(), text)
     except ValueError as exc:
@@ -232,16 +224,30 @@ async def propose_scene_outline(
     ctx: RunContext[AgentDeps],
     title: Annotated[str, Field(min_length=1, max_length=160)],
     items: Annotated[list[OutlineItem], Field(min_length=2, max_length=MAX_SCENES)],
+    materials_only: bool = False,
+    lesson_language: Literal["vi", "en"] | None = None,
+    lesson_id: str | None = None,
 ) -> ToolReturn:
     """Show the instructor the list of scenes you plan, to approve or change, before you write or restructure a draft.
 
     Args:
         title: The lesson's title.
+        lesson_id: The lesson the scenes are for; leave empty for the lesson on screen.
+        materials_only: True if the instructor requires the lesson to use only their materials.
+        lesson_language: The requested content language, independent of chat. Use it for the scene titles too.
         items: The scenes in order: kind, a short title and the seconds. Kinds: title (the opening), bullets (points
             to read), code (anything shown as code: a query, a command, a snippet; an example of one is a code scene,
             not bullets), compare (two things side by side), takeaway (the closing).
     """
-    data = {"id": uuid.uuid4().hex[:12], "title": title, "items": [item.model_dump() for item in items]}
+    if materials_only and not ctx.deps.material_refs:
+        raise ModelRetry("Search the requested materials first. If unavailable ask for the missing source.")
+    lesson_id = lesson_id or ctx.deps.context.lessonId
+    if not lesson_id:
+        raise ModelRetry("No lesson on screen: find it with learning_get_draft_curriculum and pass lesson_id.")
+    data = {"id": uuid.uuid4().hex[:12], "title": title, "materialsOnly": materials_only,
+            "items": [item.model_dump() for item in items], "lessonId": lesson_id}
+    if lesson_language:
+        data["lessonLanguage"] = lesson_language
     ctx.deps.waiting = True
     return card_return("The outline is on screen. Your turn ends here: do not write the draft until the instructor approves "
                  f"it or asks for changes. Outline id: {data['id']}.", "outline", data)
@@ -256,6 +262,10 @@ async def report_progress(
     id: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,40}$")] = "progress",
 ) -> ToolReturn:
     """Show a checklist for work of several steps; call it again with the same id to update it as steps finish.
+
+    List only what you do in this reply. The card does not change afterwards, so a step that waits for an approval or a
+    later request never gets ticked: say what comes next in your answer instead. For the same reason a note never says
+    that something waits for approval; a proposal you made is a finished step, and its own card shows whether it was approved.
 
     Args:
         title: What the work is, in the instructor's language.
@@ -344,7 +354,7 @@ async def stream_turn(
 ) -> AsyncIterator[dict[str, Any] | TurnResult]:
     """Yield SSE-shaped events, then the TurnResult last. ``usage`` is filled even if the run fails."""
     # loaded before the first step (the page's only capability, or the tutor a mode pins): the client hears it now
-    if await preload_single(deps) or (deps.preloaded and deps.selected):
+    if preload_single(deps) or (deps.preloaded and deps.selected):
         yield sse_event("capability_selected", {"capabilityId": deps.selected.id, "title": deps.selected.title})
     async with agent.run_stream_events(
         message,
@@ -356,15 +366,44 @@ async def stream_turn(
         usage=usage,
     ) as events:
         streamed_text = held_text = False
+        # kept: answer text followed by nothing but a link card. written and called: those of the current response
+        kept = written = ""
+        called: set[str] = set()
         async for event in events:
             # A new model response replaces text already shown (narration before tools, or a rejected answer).
             if isinstance(event, PartStartEvent) and event.index == 0 and streamed_text and not deps.waiting:
-                streamed_text = False
-                yield sse_event("text_reset", {})
+                if called and called <= LINK_CARDS:
+                    if written:
+                        kept = "\n\n".join(filter(None, [kept, written.strip()]))
+                        yield sse_event("text_delta", {"delta": "\n\n"})
+                else:
+                    streamed_text = False
+                    yield sse_event("text_reset", {})
+                    if kept:
+                        streamed_text = True
+                        yield sse_event("text_delta", {"delta": kept + "\n\n"})
+            if isinstance(event, PartStartEvent) and event.index == 0:
+                written, called = "", set()
+            if isinstance(event, FunctionToolCallEvent):
+                called.add(event.part.tool_name)
             if isinstance(event, AgentRunResultEvent):
                 usage = event.result.usage
                 new_messages = event.result.new_messages()
                 answer = said_with_the_card(new_messages) if deps.waiting else event.result.output
+                if deps.waiting and unconfirmed_edit(deps, answer, new_messages):
+                    answer = ""  # A question or proposal is not a saved edit.
+                if held_text and new_messages and not deps.waiting:
+                    # Use the validated fallback, never a rejected citation, on the next turn.
+                    if isinstance(new_messages[-1], ModelResponse):
+                        new_messages = [*new_messages[:-1], ModelResponse(parts=[TextPart(content=answer)],
+                                                                         usage=new_messages[-1].usage,
+                                                                         finish_reason=new_messages[-1].finish_reason)]
+                # the checked answer joins or drops the kept text; the screen is redrawn when it shows something else
+                if kept and not held_text and not deps.waiting and answer != f"{kept}\n\n{written.strip()}":
+                    yield sse_event("text_reset", {})
+                    yield sse_event("text_delta", {"delta": answer})
+                for course in links.recommended_courses(deps, answer):
+                    yield sse_event("link", course)
                 if held_text and answer:
                     yield sse_event("text_delta", {"delta": answer})
                 yield TurnResult(
@@ -381,8 +420,11 @@ async def stream_turn(
                 continue
             for mapped in map_event(event, deps):
                 # an answer that code still has to check is not shown while it is written, so none of it is taken back
-                if mapped["event"] == "text_delta" and deps.selected and deps.selected.answer_check:
+                if mapped["event"] == "text_delta" and (editing_lesson(deps) or
+                                                        (deps.selected and deps.selected.answer_check)):
                     held_text = True
                     continue
-                streamed_text = streamed_text or mapped["event"] == "text_delta"
+                if mapped["event"] == "text_delta":
+                    streamed_text = True
+                    written += mapped["data"]["delta"]
                 yield mapped

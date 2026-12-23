@@ -1,3 +1,5 @@
+from collections.abc import Sequence
+
 from pydantic_ai.messages import ModelMessage
 
 
@@ -37,3 +39,15 @@ def succeeded(messages: list[ModelMessage], tool_name: str) -> bool:
         for message in messages
         for part in message.parts
     )
+
+
+def talk(history: Sequence[ModelMessage], turns: int = 8, chars: int = 800) -> str:
+    """What was said so far, without the tool traffic."""
+    said = []
+    for item in history:
+        for part in item.parts:
+            if part.part_kind == "user-prompt" and isinstance(part.content, str):
+                said.append(f"Learner: {part.content[:chars]}")
+            elif part.part_kind == "text" and part.content.strip():
+                said.append(f"Assistant: {part.content[:chars]}")
+    return "\n".join(said[-turns:])

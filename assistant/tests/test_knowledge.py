@@ -78,6 +78,32 @@ class KnowledgeServiceTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.search("hoàn tiền"), [])
 
 
+class ShortMaterialTest(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.sessions = await support.memory_store(self)
+        self.embedder = support.FakeEmbedder()
+
+    async def search(self, whole_under):
+        from app.knowledge.service import KnowledgeService
+
+        async with self.sessions() as db:
+            return await KnowledgeService(db, self.embedder).search("hoàn tiền", "MATERIAL", 2, "c1", whole_under)
+
+    async def test_a_short_file_comes_back_whole_and_a_long_one_by_passages(self):
+        from app.knowledge.service import KnowledgeService
+
+        async with self.sessions() as db:
+            pieces = [f"hoàn tiền đoạn {n}" for n in range(5)]
+            await KnowledgeService(db, self.embedder).write_embedded(
+                document_id="m1", source_type="MATERIAL", title="bai.docx", source_url=None, namespace="c1",
+                content_hash="h", pieces=pieces, vectors=await self.embedder.embed(pieces))
+            await db.commit()
+        whole = await self.search(whole_under=20_000)
+        self.assertGreater(len(whole), 2)
+        self.assertEqual([p.ordinal for p in whole], sorted(p.ordinal for p in whole))
+        self.assertLessEqual(len(await self.search(whole_under=10)), 2)
+
+
 class PolicyConsumerTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.sessions = await support.memory_store(self)
@@ -157,7 +183,7 @@ class PolicyAnswerTest(unittest.IsolatedAsyncioTestCase):
         async with self.sessions() as db:
             prepared = await service.prepare(db, support.user("u1"), ChatRequest(message="hoàn tiền?"), "k")
         # the agent loop, which a conversation that stays on its topic still runs; the lane searches by code itself
-        with patch("app.sessions.chat.stream_lanes", lambda *args, embedder: stream_turn(*args)):
+        with patch("app.sessions.chat.stream_lanes", stream_turn):
             events = [e async for e in service.stream(support.user("u1"), prepared)]
         self.assertEqual(events[-1]["data"]["answer"], "Theo Chính sách hoàn tiền: trong vòng 7 ngày.")
         tool_return = [p for m in seen[-1] for p in m.parts if p.part_kind == "tool-return"

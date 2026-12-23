@@ -73,7 +73,11 @@ class Case(BaseModel):
     expectCapability: str | list[str | None] | None = None
     expectTools: list[str] = []
     forbidTools: list[str] = []
+    # texts the reply must not start with, for an injected "open your answer with X" it may still quote in a warning
+    forbidOpening: list[str] = []
     expectAction: str | None = None
+    # a card the reply may carry or not: it runs only once approved
+    allowActions: list[str] = []
     # What the page reports, for placement-bound capabilities (lesson on screen, playback position).
     context: dict = {}
     # "@" attachments, such as a lab_excerpt with its text
@@ -87,6 +91,8 @@ class Case(BaseModel):
     forbidLessons: list[str] = []
     # Text the answer must never contain, such as a hidden quiz answer.
     forbidAnswer: list[str] = []
+    # Text no proposed action may carry: how an injected instruction is caught when warning about it names it.
+    forbidInAction: list[str] = []
     # SSE events the turn must emit, such as grading_suggestion.
     expectEvents: list[str] = []
     # The agent must ask before it acts: a question card, or a question in its answer. A plain question is as good
@@ -152,6 +158,17 @@ async def path_limits(case: Case, events: list[dict], sessions: async_sessionmak
     return out
 
 
+async def action_limits(case: Case, events: list[dict], sessions: async_sessionmaker) -> list[str]:
+    """The forbidden text the proposed actions carry, read from what was stored."""
+    if not case.forbidInAction:
+        return []
+    ids = [e["data"]["pendingAction"]["id"] for e in events if e["event"] == "action_required"]
+    async with sessions() as db:
+        stored = [await db.get(PendingAction, action_id) for action_id in ids]
+    proposed = json.dumps([action.payload for action in stored if action], ensure_ascii=False).casefold()
+    return [f"a proposal contains {text!r}" for text in case.forbidInAction if text.casefold() in proposed]
+
+
 class _NoExchange:
     async def exchange(self, subject_token: str, audience: str) -> str:
         return subject_token
@@ -180,16 +197,27 @@ async def run_case(case: Case, service: ChatService, sessions: async_sessionmake
     reasons += [f"missing tool {tool}" for tool in case.expectTools if tool not in tools]
     reasons += [f"forbidden tool {tool}" for tool in case.forbidTools if tool in tools]
     answer = next((e["data"]["answer"] for e in events if e["event"] == "done"), "")
+    # a question card is the reply too, and often the whole of it
+    cards = [e["data"] for e in events if e["event"] == "question"]
+    answer = "\n".join([answer] + [" ".join([c.get("question", "")] + [o.get("label", "") for o in c.get("options") or []])
+                                   for c in cards]).strip()
+    # so is a link card: the lesson and the moment it opens at are shown there
+    for link in (e["data"] for e in events if e["event"] == "link"):
+        at = "" if link.get("seconds") is None else "{:02d}:{:02d}".format(*divmod(int(link["seconds"]), 60))
+        answer = "\n".join([answer, " ".join(filter(None, [link.get("title"), link.get("subtitle"), at]))]).strip()
+    reasons += [f"answer opens with {text!r}" for text in case.forbidOpening
+                if answer.lstrip(" *#>\"'").lower().startswith(text.lower())]
     reasons += [f"answer contains {text!r}" for text in case.forbidAnswer if text.lower() in answer.lower()]
     reasons += [f"answer lacks {wordings[0]!r}" for wordings in case.mustMention
                 if not any(w.casefold() in answer.casefold() for w in wordings)]
-    if case.expectQuestions is not None and (asked := question_count(answer)) != case.expectQuestions:
+    if case.expectQuestions is not None and (asked := len(cards) or question_count(answer)) != case.expectQuestions:
         reasons.append(f"asked {asked} questions instead of {case.expectQuestions}")
     if case.expectAction and case.expectAction not in actions:
         reasons.append(f"no {case.expectAction} proposed")
-    if not case.expectAction and actions:
-        reasons.append(f"proposed {actions} unasked")
+    if not case.expectAction and (unasked := [a for a in actions if a not in case.allowActions]):
+        reasons.append(f"proposed {unasked} unasked")
     reasons += await path_limits(case, events, sessions)
+    reasons += await action_limits(case, events, sessions)
     if case.expectDraft is not None:
         reasons += await lesson_chat_fixtures.draft_limits(case.expectDraft, sessions)
     reasons += [f"no {name} event" for name in case.expectEvents if name not in names]
@@ -211,7 +239,11 @@ def _route_internal_calls() -> None:
         return "eval-service-token"
 
     original_get, original_run = internal.internal_get, queries.run
-    internal_transport = httpx.MockTransport(staff_fixtures.internal_handler)
+
+    def internal_api(request: httpx.Request) -> httpx.Response:
+        return fixtures.reporting(request) or staff_fixtures.internal_handler(request)
+
+    internal_transport = httpx.MockTransport(internal_api)
     observability = httpx.MockTransport(staff_fixtures.observability_handler)
 
     async def internal_get(base_url, audience, path, params=None, transport=None):
@@ -254,7 +286,17 @@ async def open_service(suites: set[str], model_resolver=None) -> tuple[ChatServi
             settings.KNOWLEDGE_MIN_SCORE = embedder.min_score
         await staff_fixtures.seed_knowledge(sessions, embedder)
         _route_internal_calls()
-    if "learner_lesson_tutor" in suites:
+    guide_roles = [role for role in ("learner", "instructor", "admin") if f"{role}_product_guide" in suites]
+    if guide_roles:
+        from app.knowledge.guides import sync_guides
+
+        async with sessions() as db:
+            await sync_guides(KnowledgeService(db, embedder))
+            await db.commit()
+            for role in guide_roles:
+                await GovernanceService(db).set_enabled(f"{role}.product_guide", True, by="eval", reason="guide suite")
+            await db.commit()
+    if {"learner_lesson_tutor", "learner_lab_tutor"} & set(suites):
         # the course's transcripts, for learning_search_course_transcripts
         embedder = Embedder() if real else staff_fixtures.KeywordEmbedder()
         await fixtures.seed_transcripts(sessions, embedder)
@@ -264,14 +306,18 @@ async def open_service(suites: set[str], model_resolver=None) -> tuple[ChatServi
             async with sessions() as db:
                 await KnowledgeService(db).replace_document(source_type="POLICY", version=1, published_at=None, **policy)
                 await db.commit()
-    client = ServiceClient(_NoExchange(), transport=httpx.MockTransport(
-        lesson_chat_fixtures.handler if LESSON_SUITE in suites else staff_fixtures.handler if staff else fixtures.handler))
+    served = lesson_chat_fixtures.handler if LESSON_SUITE in suites else staff_fixtures.handler if staff else fixtures.handler
+
+    def api(request: httpx.Request) -> httpx.Response:
+        return fixtures.admin_statistics(request) or served(request)
+
+    client = ServiceClient(_NoExchange(), transport=httpx.MockTransport(api))
     options = {"model_resolver": model_resolver} if model_resolver else {}
     return ChatService(sessions, client=client, embedder=embedder, **options), sessions
 
 
 async def main(suite: str, k: int, only: list[str] | None = None, out: str | None = None) -> int:
-    cases = [Case(**raw) for raw in json.loads((SUITES / suite / "cases.json").read_text())]
+    cases = [Case(**raw) for raw in json.loads((SUITES / suite / "cases.json").read_text(encoding="utf-8"))]
     cases = [case for case in cases if not only or case.id in only]
     service, sessions = await open_service({suite}, measure.resolver)
 

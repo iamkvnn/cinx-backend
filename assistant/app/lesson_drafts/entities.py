@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base, JsonDoc
@@ -36,6 +36,8 @@ class LessonDraft(Base):
     layout_hints: Mapped[dict | None] = mapped_column(JsonDoc, nullable=True)
     # DRAFTING (the first draft is being written), OPEN, or FAILED (the first draft could not be written)
     status: Mapped[str] = mapped_column(String(10))
+    run_id: Mapped[str | None] = mapped_column(String(36))
+    dispatch_pending: Mapped[bool] = mapped_column(Boolean, default=False)
     error: Mapped[str | None] = mapped_column(String(60), nullable=True)
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     # list of Scene (app/lesson_drafts/schemas.py), in order
@@ -47,6 +49,18 @@ class LessonDraft(Base):
     credits: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class LessonDraftFailure(Base):
+    """Failure history is independent of editable scene revisions."""
+
+    __tablename__ = "lesson_draft_failure"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    draft_id: Mapped[str] = mapped_column(ForeignKey("lesson_draft.id", ondelete="CASCADE"), index=True)
+    scene_number: Mapped[int | None] = mapped_column(Integer)
+    error: Mapped[str] = mapped_column(String(60))
+    reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class LessonDraftRevision(Base):

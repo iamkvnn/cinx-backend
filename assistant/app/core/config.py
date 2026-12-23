@@ -1,4 +1,4 @@
-from pydantic import AliasChoices, Field
+from pydantic import AliasChoices, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -30,7 +30,8 @@ class Settings(BaseSettings):
     LLM_FAST_MODEL: str = "openai/gpt-oss-20b"
     LLM_TIMEOUT_SECONDS: float = 60.0
     # thinking and answer share this budget: at 4096 a reasoning model can spend it all before writing
-    LLM_MAX_OUTPUT_TOKENS: int = 8192
+    # thinking and the answer share it: at 8192 a model that thinks long left answers cut in half
+    LLM_MAX_OUTPUT_TOKENS: int = 16384
     # Seals API keys at rest (the platform's provider keys and users' own): base64 of 32 bytes. Empty: no key can be stored.
     ASSISTANT_VAULT_KEY: str = ""
     # An admin-added OpenAI-compatible server on a private or loopback address (Ollama in dev) is refused unless set.
@@ -64,6 +65,8 @@ class Settings(BaseSettings):
     LLM_MODEL_CONTEXT: dict[str, int] = {}
     LLM_CONTEXT_WINDOW_FALLBACK: int = 32768
     # A conversation compacts before a turn once the last one filled this share of the window.
+    PRODUCT_GUIDES_ENABLED: bool = True
+    AGENT_CONTEXT_WARN_AT: float = 0.75
     AGENT_COMPACT_AT: float = 0.85
     AGENT_COMPACT_KEEP_TURNS: int = 4
     ENTITLEMENT_QUEUE: str = "assistant.subscription-entitlement.queue"
@@ -102,9 +105,8 @@ class Settings(BaseSettings):
     # (a question in ~10 s instead of 1-3 min of thinking); gpt-oss on vLLM has no "none".
     PRACTICE_REASONING_EFFORT: str = ""
     # One lab draft (up to two model calls); its credit hold lives twice as long.
-    LAB_DRAFT_DEADLINE_SECONDS: float = 900.0
     # output tokens per call, reasoning included: a statement, a solution, ten cases and hints
-    LAB_DRAFT_MAX_OUTPUT_TOKENS: int = 24000
+    LAB_DRAFT_MAX_OUTPUT_TOKENS: int = 40000
     LAB_DRAFT_REASONING_EFFORT: str = ""
     # The first lesson draft (an outline when it has none, then one call per scene) on LESSON_DRAFT_MODEL, the
     # default model when empty; the deadline bounds the outline call
@@ -118,14 +120,11 @@ class Settings(BaseSettings):
     LESSON_DRAFT_CREDIT_CAP: int = 60
     # contracts/lesson-style (icon packs, layout metrics and guide); empty finds the repository's or the image's own
     LESSON_STYLE_CONTRACT_DIR: str = ""
-    # A study reminder's wording: learning waits 5 s and then sends its template, so the model gets less.
-    REMINDER_DEADLINE_SECONDS: float = 4.5
-    REMINDER_REASONING_EFFORT: str = ""
     LEARNING_INTERNAL_TIMEOUT_SECONDS: float = 20.0
     REPORTING_SERVICE_BASE_URL: str = "http://reporting:8091"
     # read-only observability for the admin operations copilot
-    PROMETHEUS_URL: str = "http://prometheus:9090"
-    LOKI_URL: str = "http://loki:3100"
+    PROMETHEUS_URL: str = Field(default="http://prometheus:9090", validation_alias=AliasChoices("PROMETHEUS_URL", "OPS_PROMETHEUS_URL"))
+    LOKI_URL: str = Field(default="http://loki:3100", validation_alias=AliasChoices("LOKI_URL", "OPS_LOKI_URL"))
     OPS_QUERY_TIMEOUT_SECONDS: float = 15.0
     OPS_MAX_RANGE_HOURS: int = 24
     OPS_MAX_LOG_LINES: int = 500
@@ -166,6 +165,15 @@ class Settings(BaseSettings):
     PENDING_ACTION_TTL_HOURS: int = 72
     AI_POLICY_VERSION: int = 1
     THREADPOOL_SIZE: int = 100
+
+    @model_validator(mode="after")
+    def validate_context_thresholds(self):
+        if not 0 < self.AGENT_CONTEXT_WARN_AT < self.AGENT_COMPACT_AT <= 1:
+            raise ValueError("Expected 0 < AGENT_CONTEXT_WARN_AT < AGENT_COMPACT_AT <= 1")
+        return self
+
+    def context_thresholds(self) -> dict[str, float]:
+        return {"warnAt": self.AGENT_CONTEXT_WARN_AT, "compactAt": self.AGENT_COMPACT_AT}
 
     model_config = SettingsConfigDict(env_file=("../env/local.env", ".env"), env_file_encoding="utf-8", extra="ignore")
 

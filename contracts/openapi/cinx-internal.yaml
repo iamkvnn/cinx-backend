@@ -59,64 +59,6 @@ paths:
                   scenes: { type: array, items: { type: object } }
         '404':
           description: No open draft with this id
-  /internal/reminders/text:
-    post:
-      tags: [assistant-internal]
-      operationId: writeStudyReminderText
-      summary: Reword a study reminder learning chose; any error means learning sends its template
-      description: |
-        The assistant is not in Eureka; learning calls it at a configured address and waits at most 5 seconds.
-        A rewrite that adds a link or a number the facts and template do not hold is refused with 422.
-      security: [{ serviceBearer: [] }]
-      x-cinx-audience: cinx-assistant-internal
-      x-cinx-token-kind: service
-      x-cinx-permission: assistant.internal.reminder.write
-      x-cinx-allowed-clients: [cinx-learning-service]
-      x-cinx-owner: assistant
-      x-cinx-consumers: [learning]
-      x-cinx-provider: assistant/app/api/internal_reminders.py
-      x-cinx-client: learning/src/main/java/com/cinx/learning/reminder/infrastructure/client/AssistantReminderClient.java
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [reason, template]
-              properties:
-                reason:
-                  type: string
-                  enum: [PLAN_SESSION_PENDING, STREAK_AT_RISK, REVIEWS_DUE, DAILY_GOAL_PENDING, INACTIVE]
-                facts:
-                  type: object
-                  maxProperties: 10
-                  additionalProperties:
-                    oneOf: [{ type: string, maxLength: 300 }, { type: integer }]
-                template:
-                  type: object
-                  additionalProperties: false
-                  required: [title, body]
-                  properties:
-                    title: { type: string, minLength: 1, maxLength: 200 }
-                    body: { type: string, minLength: 1, maxLength: 500 }
-      responses:
-        '200':
-          description: The rewritten reminder
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: false
-                required: [title, body]
-                properties:
-                  title: { type: string, maxLength: 60 }
-                  body: { type: string, maxLength: 180 }
-        '401': { $ref: '#/components/responses/ProblemDetail' }
-        '403': { $ref: '#/components/responses/ProblemDetail' }
-        '422': { $ref: '#/components/responses/ProblemDetail' }
-        '503': { $ref: '#/components/responses/ProblemDetail' }
-        '504': { $ref: '#/components/responses/ProblemDetail' }
   /internal/entitlements/users/{userId}:
     get:
       tags: [commerce-internal]
@@ -851,6 +793,36 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiResponseGradingSnapshot'
 
+  /internal/assessments/submissions/{id}/attachments/{attachmentId}/content:
+    get:
+      tags: [learning-internal]
+      operationId: getSubmissionPdfContent
+      summary: Bytes of a PDF attached to a submission, at most 25 MB, for the assistant to read its text when grading
+      security: [{ serviceBearer: [] }]
+      x-cinx-audience: cinx-learning-internal
+      x-cinx-token-kind: service
+      x-cinx-permission: learning.internal.grading.read
+      x-cinx-allowed-clients: [cinx-assistant-service]
+      x-cinx-owner: learning
+      x-cinx-consumers: [assistant]
+      x-cinx-provider: learning/src/main/java/com/cinx/learning/assessment/api/internal/InternalGradingController.java
+      x-cinx-client: assistant/app/capabilities/instructor/grading_assist.py
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: attachmentId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: The file's bytes.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+
   /internal/courses/materials/content:
     get:
       tags: [learning-internal]
@@ -945,6 +917,40 @@ paths:
       responses:
         '200':
           description: The same body as GET /api/v1/reporting/finance/overview.
+          content:
+            application/json:
+              schema: { type: object }
+
+  /internal/reporting/admin/overview:
+    get:
+      tags: [reporting-internal]
+      operationId: getAdminOverviewInternal
+      summary: Revenue, orders, buyers, enrollments and top courses for a range of days, at most 366; the assistant calls it only for an admin holding reporting.finance.read
+      security: [{ serviceBearer: [] }]
+      x-cinx-audience: cinx-reporting-internal
+      x-cinx-token-kind: service
+      x-cinx-permission: reporting.internal.overview.read
+      x-cinx-allowed-clients: [cinx-assistant-service]
+      x-cinx-owner: reporting
+      x-cinx-consumers: [assistant]
+      x-cinx-provider: reporting/src/main/java/com/cinx/reporting/reporting/api/internal/InternalReportingController.java
+      x-cinx-client: assistant/app/capabilities/admin/metrics.py
+      parameters:
+        - name: startDate
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: endDate
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: groupBy
+          in: query
+          required: false
+          schema: { type: string, enum: [DAY, MONTH], default: MONTH }
+      responses:
+        '200':
+          description: The same body as GET /api/v1/reporting/admin/overview.
           content:
             application/json:
               schema: { type: object }
@@ -1231,8 +1237,9 @@ components:
               type: array
               items:
                 type: object
-                required: [fileName]
+                required: [id, fileName]
                 properties:
+                  id: { type: string, description: Read a PDF's bytes by this id. }
                   fileName: { type: string }
                   text: { type: string, nullable: true, description: Null for a file that is not text or is over 512 KB. }
             graded: { type: boolean }

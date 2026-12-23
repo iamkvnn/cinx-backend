@@ -3,14 +3,13 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agent.registry import Capability, CapabilityRegistry, registry
-from app.core.business_time import business_today
+from app.agent.registry import CapabilityRegistry, registry
 from app.core.config import settings
-from app.governance.entities import AiPolicyAcceptance, CapabilityState, CapabilityUsage
+from app.governance.entities import AiPolicyAcceptance, CapabilityState
 
 
 class GovernanceService:
-    """Kill switches, per-capability quotas and AI policy acceptance."""
+    """Kill switches and AI policy acceptance."""
 
     def __init__(self, db: AsyncSession, capabilities: CapabilityRegistry = registry):
         self.db = db
@@ -37,22 +36,6 @@ class GovernanceService:
         state.updated_at = datetime.now(timezone.utc)
         await self.db.commit()
         return state
-
-    async def consume_turn(self, user_id: str, capability: Capability) -> bool:
-        """Count one turn against the daily quota; False when the quota is spent."""
-        if capability.daily_quota is None:
-            return True
-        today = business_today()
-        key = {"user_id": user_id, "capability_id": capability.id, "usage_day": today}
-        usage = await self.db.get(CapabilityUsage, key, with_for_update=True)
-        if usage is None:
-            usage = CapabilityUsage(**key, turns=0)
-            self.db.add(usage)
-        if usage.turns >= capability.daily_quota:
-            return False
-        usage.turns += 1
-        await self.db.commit()
-        return True
 
     async def policy_accepted(self, user_id: str) -> bool:
         return await self.db.get(AiPolicyAcceptance, (user_id, settings.AI_POLICY_VERSION)) is not None

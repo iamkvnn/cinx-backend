@@ -21,6 +21,7 @@ from app.materials.entities import CourseMaterial
 from app.materials.extract import UnsupportedMaterial, extract, kind_of
 from app.security.auth import RequestUser
 from app.security.service_token import service_access_token
+from app.sessions.privacy import invalidate_context
 from app.tools.http import LEARNING, ServiceClient, ToolHttpError
 
 
@@ -104,6 +105,7 @@ class MaterialService:
         if material is None or material.course_id != course_id:
             raise ProblemDetailException(404, "RESOURCE_NOT_FOUND", "Material not found")
         await KnowledgeService(self.db).drop_documents([document_id(material_id)])
+        await invalidate_context(self.db, course=course_id)
         await self.db.delete(material)
         await self.db.commit()
 

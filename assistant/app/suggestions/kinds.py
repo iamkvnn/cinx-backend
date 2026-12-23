@@ -60,6 +60,8 @@ class Kind:
     subject: Callable[[dict[str, Any]], Subject]
     read: Callable[[Subject], Awaitable[Inputs]]
     produce: Callable[[Inputs, Model], Awaitable[tuple[BaseModel, RunUsage]]]
+    # Outcome is reported after the instructor submits the grade or answer.
+    read_outcome: Callable[[Subject], Awaitable[Inputs]] | None = None
 
 
 KINDS: dict[str, Kind] = {}

@@ -14,7 +14,8 @@ from app.core.problem import ProblemDetailException
 from app.materials.service import ensure_course_editor
 from app.security.auth import RequestUser, current_user, require_permission
 from app.suggestions.entities import AiAutomationSetting, AiSuggestion
-from app.suggestions.kinds import KINDS, Kind
+from app.suggestions.kinds import KINDS, Kind, SkipSuggestion
+from app.suggestions.service import input_hash, subject_of
 from app.tools.http import LEARNING, ToolHttpError, service_client
 
 
@@ -60,6 +61,13 @@ async def latest_suggestion(kind: str = Query(...), subjectId: str = Query(..., 
             require_permission(user, USE_INSTRUCTOR)
         return {"suggestion": None}
     await _may_read(user, found, row.course_id)
+    if row.status == "READY" and row.input_hash and not row.outcome:
+        try:
+            current = await found.read(subject_of(row))
+            if input_hash(current) != row.input_hash:
+                return {"suggestion": None}
+        except SkipSuggestion:
+            return {"suggestion": None}
     return {"suggestion": _view(row)}
 
 
@@ -71,12 +79,30 @@ class OutcomeRequest(BaseModel):
 async def record_outcome(suggestion_id: str, request: OutcomeRequest, db: AsyncSession = Depends(get_db),
                          user: RequestUser = Depends(current_user)):
     """What the person did with a ready suggestion; the acceptance rate is the quality signal the evals use."""
-    row = await db.get(AiSuggestion, suggestion_id)
+    row = await db.get(AiSuggestion, suggestion_id, with_for_update=True)
     if row is None:
         raise ProblemDetailException(404, "RESOURCE_NOT_FOUND", "Suggestion not found")
     await _may_read(user, _kind(row.kind), row.course_id)
     if row.status != "READY":
         raise ProblemDetailException(409, "SUGGESTION_NOT_READY", "Only a ready suggestion can be used or dismissed")
+    if row.outcome:
+        if row.outcome == request.outcome and row.outcome_by == user.user_id:
+            return {"suggestion": _view(row)}
+        raise ProblemDetailException(409, "CONFLICT", "The suggestion has already been handled")
+    latest = await db.scalar(select(AiSuggestion.id).where(
+        AiSuggestion.kind == row.kind, AiSuggestion.subject_id == row.subject_id
+    ).order_by(AiSuggestion.created_at.desc(), AiSuggestion.id.desc()).limit(1))
+    if latest != row.id:
+        raise ProblemDetailException(409, "CONFLICT", "A newer suggestion exists")
+    if row.input_hash:
+        kind = _kind(row.kind)
+        reader = kind.read_outcome if request.outcome != "DISMISSED" and kind.read_outcome else kind.read
+        try:
+            current = await reader(subject_of(row))
+        except SkipSuggestion:
+            current = None
+        if current is None or input_hash(current) != row.input_hash:
+            raise ProblemDetailException(409, "SUGGESTION_STALE", "The source changed. Refresh the suggestion.")
     row.outcome, row.outcome_by, row.updated_at = request.outcome, user.user_id, datetime.now(timezone.utc)
     await db.commit()
     SUGGESTION_OUTCOMES.labels(row.kind, request.outcome.lower()).inc()

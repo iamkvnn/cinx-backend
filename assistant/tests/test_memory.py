@@ -122,9 +122,9 @@ class MemorySaveActionTest(unittest.IsolatedAsyncioTestCase):
         from app.actions.types import action_types
         from app.memory.service import MemoryService
 
-        action = await self.propose({"kind": "GOAL", "text": "Học Java"})
         async with self.sessions() as db:
             await MemoryService(db).grant("u1")
+        action = await self.propose({"kind": "GOAL", "text": "Học Java"})
         save = action_types.get("memory.save")
         payload = save.payload_model.model_validate(action.payload)
         with mock.patch("app.core.database.SessionLocal", self.sessions):
@@ -133,6 +133,19 @@ class MemorySaveActionTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["memoryId"], again["memoryId"])
         async with self.sessions() as db:
             self.assertEqual([m.text for m in await MemoryService(db).list("u1")], ["Học Java"])
+
+    async def test_a_proposal_older_than_the_consent_is_not_saved(self):
+        from app.actions.types import action_types
+        from app.memory.service import MemoryService
+        from app.tools.http import ToolHttpError
+
+        action = await self.propose({"kind": "GOAL", "text": "Học Java"})
+        async with self.sessions() as db:
+            await MemoryService(db).grant("u1")
+        save = action_types.get("memory.save")
+        with mock.patch("app.core.database.SessionLocal", self.sessions), self.assertRaises(ToolHttpError) as raised:
+            await save.execute(save.payload_model.model_validate(action.payload), action.idempotency_key, "t", None)
+        self.assertEqual(raised.exception.code, "MEMORY_CONSENT_REQUIRED")
 
     async def test_without_consent_the_execution_fails_without_retry(self):
         from app.actions.types import action_types

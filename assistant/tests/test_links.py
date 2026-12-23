@@ -106,6 +106,24 @@ class LinkEventTest(ChatTestBase):
         self.assertIn("text_reset", names)
         self.assertEqual(next(e["data"]["answer"] for e in events if e["event"] == "done"), answer)
 
+    async def test_an_answer_written_before_the_card_is_kept(self):
+        answer = "Lộ trình có 6 bài, bạn đã xong 3 nên còn 3 bài, tiếp theo là bài L2."
+        service = self.service([
+            [answer, ("share_link", {"kind": "lesson", "course_id": "c1", "lesson_id": "c1-l2"})],
+            "Thẻ ở bên dưới.",
+        ])
+        _, events = await self.turn(service)
+        self.assertNotIn("text_reset", [e["event"] for e in events])
+        self.assertEqual(next(e["data"]["answer"] for e in events if e["event"] == "done"), answer + "\n\nThẻ ở bên dưới.")
+
+    async def test_the_kept_answer_is_joined_for_a_capability_that_holds_its_text(self):
+        from app.agent.answers import said_before_a_link
+        from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
+
+        turn = [ModelResponse(parts=[TextPart(content="Ở 02:10 và 01:15."), ToolCallPart(tool_name="share_link", args={})]),
+                ModelResponse(parts=[TextPart(content="Để mình đọc."), ToolCallPart(tool_name="search", args={})])]
+        self.assertEqual(said_before_a_link(turn), "Ở 02:10 và 01:15.")
+
     async def test_the_same_link_twice_is_one_card_and_a_turn_shares_at_most_three(self):
         lesson = {"kind": "lesson", "course_id": "c1", "lesson_id": "c1-l1"}
         service = self.service([

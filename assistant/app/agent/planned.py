@@ -17,10 +17,11 @@ from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart
 from pydantic_ai.models import Model
 from pydantic_ai.settings import ModelSettings
 
-from app.agent import router
+from app.agent import language
 from app.agent.answers import CallLog, sse_event
 from app.agent.deps import AgentDeps
 from app.agent.runtime import TurnResult, context_tokens, share_link, stream_turn, usage_limits
+from app.agent.turns import talk
 from app.capabilities.learner.catalog_tools import learning_get_course_curriculum, learning_search_courses
 from app.capabilities.learner.learning_path import (
     MAX_PHASES,
@@ -38,10 +39,6 @@ from app.llm.gateway import model_settings
 logger = logging.getLogger(__name__)
 
 MAX_COURSES = 6
-# the learning_path examples that ask for a new path; the others open, ask about or change one
-NEW_PATH = frozenset({"lập lộ trình học", "lập cho mình lộ trình học cho người mới", "tạo lộ trình học một chủ đề",
-                      "kế hoạch học để trở thành", "build me a learning path", "roadmap to become",
-                      "lập lộ trình tối đa 3 khoá dưới 1 triệu", "xếp lộ trình vừa ngân sách của mình"})
 
 
 class Brief(BaseModel):
@@ -91,13 +88,10 @@ PLAN_RULES = (
 )
 
 
-async def wants_new_path(message: str, deps: AgentDeps, embedder) -> bool:
-    """The message is closest to an example that asks for a new path, and no draft is being worked on."""
-    capability = deps.available[learning_path.id]
-    _, _, example = (await router.scores(message, [capability], embedder))[0]
-    if example not in NEW_PATH or deps.find_draft is None:
+async def no_open_draft(deps: AgentDeps) -> bool:
+    """A draft that was not saved is carried on by the agent, not planned over."""
+    if deps.find_draft is None:
         return False
-    # a draft that was not saved is carried on by the agent, not planned over
     draft = await deps.find_draft(PATH_DRAFT, pending=False)
     return draft is None or draft["status"] == "EXECUTED"
 
@@ -113,7 +107,8 @@ async def stream_path(message: str, deps: AgentDeps, history: Sequence[ModelMess
     try:
         asked = message
         if history:
-            asked = f"<conversation>\n{_talk(history)}\n</conversation>\n\nLatest message: {message}"
+            asked = f"<conversation>\n{talk(history)}\n</conversation>\n\nLatest message: {message}"
+        asked = language.instruction(deps.reply_language) + "\n\n" + asked
         profile = await learner_get_profile(ctx)
         data = json.dumps(profile, ensure_ascii=False)
         brief = await structured.ask(model, Brief, BRIEF_RULES, f"{asked}\n\n<data>{data}</data>", **call)
@@ -160,7 +155,7 @@ async def stream_path(message: str, deps: AgentDeps, history: Sequence[ModelMess
                 added = await learning_path_add_phase(ctx, phase.name, [LearningPathItem(**item) for item in items])
             except Exception:
                 logger.warning("A phase of the planned path was not saved", exc_info=True)
-                answer = _incomplete(plan.message, [p.name for p in plan.phases[index:]])
+                answer = language.PARTIAL_PATH.text(deps.reply_language, names=", ".join(p.name for p in plan.phases[index:]))
                 break
             for event in log.add("learning_path_add_phase", {"phase": phase.name, "items": items}, added):
                 yield event
@@ -176,16 +171,6 @@ async def stream_path(message: str, deps: AgentDeps, history: Sequence[ModelMess
     yield TurnResult(answer=answer, new_messages=new_messages, capability_id=learning_path.id,
                      input_tokens=usage.input_tokens or 0, output_tokens=usage.output_tokens or 0,
                      context_tokens=context_tokens(new_messages))
-
-
-def _incomplete(planned_message: str, missing: list[str]) -> str:
-    names = ", ".join(missing)
-    # the plan's own message says the draft is ready, so it cannot be used; CozX speaks Vietnamese or English
-    if planned_message.isascii():
-        return (f"Only part of the draft was saved. These phases are still empty: {names}. "
-                "Ask me to continue and I will fill them.")
-    return (f"Bản nháp mới lưu được một phần, các giai đoạn còn trống: {names}. "
-            "Bạn nhắn mình làm tiếp để điền nốt nhé.")
 
 
 async def _plan(model: Model, prompt: str, lessons: dict[int, dict[str, str]], prices: dict[str, int],
@@ -236,18 +221,6 @@ def problems(plan: Plan, lessons: dict[int, dict[str, str]], prices: dict[str, i
     if kept := sorted(set(order) & set(plan.left_out)):
         out.append(f"the learner asked to leave out lessons {kept}")
     return out
-
-
-def _talk(history: Sequence[ModelMessage], turns: int = 8, chars: int = 800) -> str:
-    """What was said so far, without the tool traffic."""
-    said = []
-    for item in history:
-        for part in item.parts:
-            if part.part_kind == "user-prompt" and isinstance(part.content, str):
-                said.append(f"Learner: {part.content[:chars]}")
-            elif part.part_kind == "text" and part.content.strip():
-                said.append(f"Assistant: {part.content[:chars]}")
-    return "\n".join(said[-turns:])
 
 
 def _pick(found: list[dict[str, Any]]) -> list[dict[str, Any]]:

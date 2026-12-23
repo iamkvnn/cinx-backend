@@ -27,7 +27,7 @@ flowchart LR
     Notification -->|sign-in codes by SMTP| Mailpit[Mailpit :1025]
     Learning -->|service token request| Auth
     Learning -->|OpenFeign /internal/users| User
-    Learning -->|OpenFeign /internal/reminders/text| Assistant
+    Learning -->|OpenFeign /internal/lesson-drafts| Assistant
     Notification -->|OpenFeign profile details| User
     Notification -->|OpenFeign active role recipients| Auth
     Notification -->|OpenFeign /internal| Learning

@@ -137,7 +137,7 @@ async def search_transcripts(service: KnowledgeService, query: str, course_id: s
             continue
         seen.add(moment)
         passages.append(Passage(document_id, title, source_url, content, round(score, 4),
-                                BOTH if close and worded else VECTOR if close else KEYWORD))
+                                BOTH if close and worded else VECTOR if close else KEYWORD, chunk_id=chunk_id))
         if len(passages) >= top_k:
             break
     return passages
