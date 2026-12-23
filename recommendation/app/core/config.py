@@ -11,7 +11,6 @@ from app.messaging.routing_keys import (
 
 class Settings(BaseSettings):
     APP_NAME: str = "recommendation"
-    APP_ENV: str = "dev"
 
     DB_HOST: str
     DB_PORT: int
@@ -24,10 +23,7 @@ class Settings(BaseSettings):
     RABBITMQ_USER: str = Field(validation_alias=AliasChoices("RABBITMQ_USERNAME", "RABBITMQ_USER"))
     RABBITMQ_PASSWORD: str
     RABBITMQ_EXCHANGE: str = "learning.events.exchange"
-    RABBITMQ_EXCHANGE_TYPE: str = "topic"
     RABBITMQ_QUEUE: str = "recommendation.course.queue"
-    RABBITMQ_DLX: str = "dlx.exchange"
-    RABBITMQ_DLQ: str = "recommendation.course.dead.queue"
     RABBITMQ_ROUTING_KEYS: str = (
         "course.course.published,course.course.updated,course.course.archived"
     )
@@ -50,17 +46,12 @@ class Settings(BaseSettings):
     # New schema changes are applied by Alembic; runtime bootstrap is rejected.
     SCHEMA_BOOTSTRAP_ENABLED: bool = False
 
-    RECONCILE_BATCH_SIZE: int = 100
     INTERACTION_THRESHOLD_FOR_CONTENT_BASED: int = 3
 
     # Budget for every model call of one agent turn together.
-    AGENT_TURN_DEADLINE_SECONDS: float = 90.0
     # Cosine floor for semantic course candidates; calibrate with evals/search.py.
     AGENT_SEARCH_MIN_SCORE: float = 0.35
     AGENT_POLICY_MIN_SCORE: float = 0.3
-    AGENT_MAX_RUNS_PER_IDEMPOTENCY_KEY: int = 3
-    AGENT_RUN_RETENTION_DAYS: int = 30
-    AGENT_SESSION_RETENTION_DAYS: int = 90
     # Duplicate events are recognised for this long.
     EVENT_INBOX_RETENTION_DAYS: int = 30
     # /recommendations/me slates a later interaction can refer to.
@@ -78,10 +69,8 @@ class Settings(BaseSettings):
     AUTH_ISSUER_URI: str = "http://localhost:8888"
     AUTH_JWK_SET_URI: str = "http://localhost:8888/.well-known/jwks.json"
     AUTH_AUDIENCE: str = "cinx-api"
-    LEARNING_SERVICE_BASE_URL: str = "http://learning:8084"
     # Public web app; course links in tool output and citations point here.
     WEB_APP_BASE_URL: str = "https://shiny.id.vn"
-    AGENT_MAX_SEARCH_RESULTS: int = 8
 
     # The module's own .env overrides the shared env/local.env.
     model_config = SettingsConfigDict(env_file=("../env/local.env", ".env"), env_file_encoding="utf-8", extra="ignore")

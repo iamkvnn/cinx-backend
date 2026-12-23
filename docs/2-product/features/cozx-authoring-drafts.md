@@ -10,14 +10,14 @@ What CozX may draft for an instructor, and the contract between the assistant an
   is a new lesson. When the request does not say, CozX asks, even with a lab open.
 - Nothing is written before approval. Approval creates the lesson and lab when missing and saves the draft without
   starting a check. A lab that already has content is replaced, and the card says so. A lab keeps its kind.
-- A lab edited after the card was made is not overwritten: approval is refused.
+- A lab edited after the card was made is not overwritten: approval is refused. Approving again what is already saved succeeds.
 - CozX does not run a lab. After a failed check the instructor may ask CozX to fix it; the result is another card.
 - ENVIRONMENT labs use the standard profile: allow-listed packages and catalog services, no setup script.
 - In the lab editor, "CozX viết nháp" and "Nhờ CozX sửa theo lỗi" save the lab, then put the request in the chat.
 - In the course editor chat the instructor may ask for a quiz. CozX proposes it on a card; nothing is written before
   approval. Scored types only: single choice, multiple choice, matching, ordering, short text.
 - The quiz goes into the quiz lesson on screen or named, else into a new quiz lesson in the named chapter. Questions
-  are appended to a quiz that already has some.
+  are appended to a quiz that already has some; a question already there is skipped.
 
 ## Contract: lab action
 

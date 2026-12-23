@@ -145,6 +145,33 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiResponseUser'
 
+  /internal/users/{userId}/instructor-verified:
+    get:
+      tags: [user-internal]
+      operationId: checkInstructorVerified
+      summary: Whether the user is a verified instructor
+      security: [{ serviceBearer: [] }]
+      x-cinx-audience: cinx-user-internal
+      x-cinx-token-kind: service
+      x-cinx-permission: user.internal.profile.read
+      x-cinx-allowed-clients: [cinx-learning-service]
+      x-cinx-owner: user
+      x-cinx-consumers: [learning]
+      x-cinx-provider: user/src/main/java/com/cinx/user/profile/api/InternalUserController.java
+      x-cinx-client: learning/src/main/java/com/cinx/learning/catalog/infrastructure/client/UserService.java
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Instructor verification status fetched successfully.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        '401': { $ref: '#/components/responses/ProblemDetail' }
+        '403': { $ref: '#/components/responses/ProblemDetail' }
   /internal/users/instructor-lookup:
     get:
       tags: [user-internal]
@@ -626,16 +653,16 @@ paths:
         '403': { $ref: '#/components/responses/ProblemDetail' }
         '404': { $ref: '#/components/responses/ProblemDetail' }
 
-  /internal/courses/{courseId}/lessons/{lessonId}/videos:
+  /internal/courses/{courseId}/lessons/{lessonId}/lecture-video:
     get:
       tags: [learning-internal]
-      operationId: getVideoLessonInternal
-      summary: A video lesson's playable media
+      operationId: getLectureVideoInternal
+      summary: "The video of a lesson for a live lecture: its URL and whether it is a preview"
       security: [{ serviceBearer: [] }]
       x-cinx-audience: cinx-learning-internal
       x-cinx-token-kind: service
       x-cinx-permission: learning.internal.course.read
-      x-cinx-allowed-clients: [cinx-commerce-service, cinx-notification-service, cinx-recommendation-service, cinx-campus-service]
+      x-cinx-allowed-clients: [cinx-campus-service]
       x-cinx-owner: learning
       x-cinx-consumers: [campus]
       x-cinx-provider: learning/src/main/java/com/cinx/learning/catalog/api/InternalCourseController.java
@@ -651,7 +678,7 @@ paths:
           schema: { type: string }
       responses:
         '200':
-          description: Video lesson fetched successfully.
+          description: Lecture video fetched successfully.
           content:
             application/json:
               schema: { type: object, additionalProperties: true }

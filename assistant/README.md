@@ -71,7 +71,7 @@ in one sitting, and measure the score floors again.
 
 ## CozX deployment
 
-Run the Assistant with one serving process. Drain the previous process before startup. Deploy the Learning participation and operation lookup endpoints first. Apply Alembic revision `0021_turn_identity`. Resolve duplicate running turns before migrating. The migration preserves ambiguous legacy sessions without inferring a course or object when IDs disagree. A scoped panel cannot restore these sessions.
+Run the Assistant with one serving process. Drain the previous process before startup. Deploy the Learning participation and operation lookup endpoints first. Apply the Alembic migrations (`alembic upgrade head`, through `0023_draft_dispatch`). Resolve duplicate running turns before migrating. The migration preserves ambiguous legacy sessions without inferring a course or object when IDs disagree. A scoped panel cannot restore these sessions.
 
 Deploy web, mobile and admin together with Assistant. Require a client update before using chat. Keep the existing Gateway path and disable buffering for SSE. See the [chat contract](../contracts/assistant/chat.md). Rolling back requires matching clients and server. Keep the expanded schema and ledger until outstanding holds have been reconciled.
 
@@ -124,7 +124,7 @@ reference kept on the conversation: `auto`, `platform:<entry>` or `own:<entry>`.
 - **`own:<entry>`** runs on the user's own key for Anthropic, OpenAI or Google (`app/models/keys.py`) and holds no
   credits. A refused key ends the turn with `MODEL_KEY_INVALID`; nothing falls back to the platform's model.
 - Background work a user starts (lesson drafts, practice questions) follows the same choice
-  (`app/models/jobs.py`); suggestions and reminders always run on `auto`.
+  (`app/models/jobs.py`); suggestions always run on `auto`.
 
 Keys are sealed with AES-256-GCM under `ASSISTANT_VAULT_KEY` (`app/models/vault.py`); without it no key can be stored
 and the key routes answer 503. Provider classes are built in `app/llm/gateway.py` › `build`: OpenAI's own models go

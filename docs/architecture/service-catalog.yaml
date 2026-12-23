@@ -276,7 +276,7 @@ services:
       migrations: auth/src/main/resources/db/migration
     cache:
       engine: redis
-      purpose: writes authorization-change keys (AuthorizationChangeKey, six-minute TTL) after each committed change, for the gateway
+      purpose: writes authorization-change keys (AuthorizationChangeKey, 16-minute TTL) after each committed change, for the gateway
     gatewayRoutes:
       - /api/v1/auth/**
       - /.well-known/jwks.json
@@ -468,6 +468,7 @@ services:
       - { method: POST, path: "/internal/courses/{id}/increase-enrollment" }
       - { method: GET, path: "/internal/courses/{courseId}/lessons/{lessonId}/quizzes" }
       - { method: GET, path: "/internal/courses/{courseId}/lessons/{lessonId}/videos" }
+      - { method: GET, path: "/internal/courses/{courseId}/lessons/{lessonId}/lecture-video" }
       - { method: GET, path: "/internal/video-questions/{id}/check-answer" }
       - { method: GET, path: "/internal/enrollments/courses/{courseId}/users" }
       - { method: GET, path: "/internal/instructors/{instructorId}/learners/{userId}/access" }
@@ -694,6 +695,7 @@ services:
     consumes:
       - { exchange: auth.events.exchange, queue: reporting.auth.queue, routingKeys: ["auth.#"] }
       - { exchange: cinx.domain.events, queue: reporting.commerce.queue, routingKeys: [commerce.order.paid] }
+      - { exchange: cinx.domain.events, queue: reporting.order-status.queue, routingKeys: [commerce.order.status-changed] }
       - { exchange: user.events.exchange, queue: reporting.user.queue, routingKeys: ["user.instructor.#"] }
       - { exchange: learning.events.exchange, queue: reporting.learning.queue, routingKeys: [learning.enrollment.granted] }
       - { exchange: cinx.domain.events, queue: reporting.subscription-entitlement.queue, routingKeys: [commerce.subscription.entitlements.changed] }
@@ -707,7 +709,7 @@ services:
     path: recommendation
     discoveryName: null
     port: 8090
-    deploymentStatus: "Manual during development; CI in recommendation-ci.yml (compile, unit tests, image build); not in Docker Compose."
+    deploymentStatus: "Manual during development; CI in .github/workflows/ci.yml (compile, unit tests, image build); not in Docker Compose."
     owns:
       - course and preference projections for recommendations
       - recommendation interactions and ranking
@@ -766,7 +768,7 @@ services:
     path: assistant
     discoveryName: null
     port: 8092
-    deploymentStatus: "In Docker Compose under the 'assistant' profile (service assistant, with postgres); vLLM runs under 'gpu'. CI in assistant-ci.yml (compile, unit tests, image build)."
+    deploymentStatus: "In Docker Compose under the 'assistant' profile (service assistant, with postgres); vLLM runs under 'gpu'. CI in .github/workflows/ci.yml (compile, unit tests, image build)."
     owns:
       - assistant sessions and turns (persona, placement, model message history)
       - pending actions, their approvals and the append-only action audit
@@ -793,7 +795,7 @@ services:
         transport: HTTP
         purpose: >-
           agent tools (curriculum, lesson transcripts, progress, study plan, goals, streak, quiz review, paths) and
-          approved actions (create a path, replace its lessons)
+          approved actions (paths, course summary and outline, lessons, labs and quizzes)
         paths:
           - /api/v1/courses
           - /api/v1/courses/{id}/curriculum
@@ -805,6 +807,9 @@ services:
           - /api/v1/learning/study-plan
           - /api/v1/learning/daily-goals
           - /api/v1/learning/streaks/me
+          - /api/v1/courses/{courseId}/sections/{sectionId}/lessons
+          - /api/v1/courses/{courseId}/lessons/{lessonId}/lab
+          - /api/v1/courses/{courseId}/lessons/{lessonId}/quizzes
           - /api/v1/assessments/lessons/{lessonId}/quiz-sessions
           - /api/v1/assessments/quiz-sessions/{id}
           - /api/v1/assessments/quiz-sessions/{id}/questions
@@ -861,6 +866,15 @@ services:
       - exchange: user.events.exchange
         queue: assistant.policy.queue
         routingKeys: [user.policy.published, user.policy.archived]
+      - exchange: cinx.domain.events
+        queue: assistant.transcripts.queue
+        routingKeys: [learning.course.transcripts.changed]
+      - exchange: cinx.domain.events
+        queue: assistant.lesson-deleted.queue
+        routingKeys: [learning.lesson.deleted]
+      - exchange: learning.events.exchange
+        queue: assistant.suggestions.queue
+        routingKeys: [the suggestion kinds of app/suggestions; see contracts/asyncapi]
     externalDependencies:
       - { target: auth, purpose: "JWT issuer, JWKS and token exchange (POST /oauth/token, client cinx-assistant)" }
       - { target: openai-compatible-llm, purpose: "LLM inference; self-hosted vLLM today, or a catalog entry on Anthropic, OpenAI or Google" }
@@ -915,7 +929,7 @@ services:
           - /internal/instructors/{instructorId}/video-lessons
           - /internal/enrollments/users/{userId}/video-lessons
           - /internal/courses/{id}/instructor-ids
-          - /internal/courses/{courseId}/lessons/{lessonId}/videos
+          - /internal/courses/{courseId}/lessons/{lessonId}/lecture-video
         authentication: service-jwt (cinx-campus-service, audience cinx-learning-internal)
       - target: user
         transport: HTTP
@@ -998,7 +1012,7 @@ services:
           - learning.subtitle.translate.requested
     externalDependencies:
       - { target: s3-compatible-storage, purpose: source and generated subtitle files }
-      - { target: digitalocean-inference, purpose: subtitle text processing }
+      - { target: openai-compatible-llm, purpose: subtitle text processing }
     verify:
       workingDirectory: subtitle-ai
       command: "python -m unittest discover -s tests"

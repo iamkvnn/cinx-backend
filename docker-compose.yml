@@ -34,7 +34,7 @@ services:
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
   # short-lived keys only: the gateway's search rate-limit counters (a minute) and auth's authorization-change
-  # keys (six minutes, AuthorizationChangeKey); losing them delays a revocation until tokens expire, so nothing is persisted
+  # keys (16 minutes, AuthorizationChangeKey); losing them delays a revocation until tokens expire, so nothing is persisted
   redis:
     image: redis:7-alpine
     container_name: redis

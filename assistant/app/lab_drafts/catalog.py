@@ -80,7 +80,6 @@ RUNTIMES: dict[str, Runtime] = {r.id: r for r in (
     Runtime("postgres-16", "PostgreSQL 16", "--", "", "", frozenset(), function_capable=False),
 )}
 
-MODES = ("FUNCTION", "PROGRAM")
 
 KINDS = ("CODE", "PROJECT", "ENVIRONMENT")
 
