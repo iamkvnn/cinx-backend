@@ -325,6 +325,9 @@ services:
     env_file:
     - ./env/dev/common.env
     - ./env/dev/render.env
+    environment:
+      # render.env turns this off for a host run; in the container Chrome has no usable sandbox
+      RENDER_CHROME_NO_SANDBOX: "true"
     build:
       context: .
       dockerfile: render/Dockerfile
