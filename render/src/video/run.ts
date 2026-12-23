@@ -1,7 +1,7 @@
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { BuildDeps } from "../build.js";
-import { failed, invalidRequest, short } from "../outcome.js";
+import { failed, invalidRequest, diagnostic, short } from "../outcome.js";
 import { toWebVtt } from "../subtitles/vtt.js";
 import { prepareStyleAssets } from "../style/assets.js";
 import { VoiceError } from "../tts/index.js";
@@ -59,7 +59,7 @@ export async function runVideoBuild(request: LessonBuildRequested, deps: BuildDe
       ({ ownVoiceName } = await video.prepareVoice(voice, { buildId, voiceSampleKey: request.voiceSampleKey }));
     } catch (err) {
       if (err instanceof VoiceError) return failed(buildId, err.code, err.message.slice(0, 500));
-      deps.log(`build ${buildId} could not prepare its voice: ${short(err)}`);
+      deps.log(`build ${buildId} could not prepare its voice: ${diagnostic(err)}`);
       return failed(buildId, "RENDER_FAILED", short(err));
     }
     const synthesize = video.makeSynthesize(workDir, ownVoiceName);
@@ -86,7 +86,7 @@ export async function runVideoBuild(request: LessonBuildRequested, deps: BuildDe
       }
     } catch (err) {
       if (err instanceof Cancelled || control.cancelled) return cancelledResult(buildId, 0);
-      deps.log(`build ${buildId} could not be narrated: ${short(err)}`);
+      deps.log(`build ${buildId} could not be narrated: ${diagnostic(err)}`);
       return failed(buildId, "RENDER_FAILED", short(err));
     }
 
@@ -120,7 +120,7 @@ export async function runVideoBuild(request: LessonBuildRequested, deps: BuildDe
       });
     } catch (err) {
       if (control.cancelled) return cancelledResult(buildId, Math.floor(control.renderedFrames / FPS));
-      deps.log(`build ${buildId} could not be rendered: ${short(err)}`);
+      deps.log(`build ${buildId} could not be rendered: ${diagnostic(err)}`);
       return failed(buildId, "RENDER_FAILED", short(err));
     } finally {
       stopServing();
@@ -133,7 +133,7 @@ export async function runVideoBuild(request: LessonBuildRequested, deps: BuildDe
       videoBytes = await store.putFile(videoKey, outputLocation, MP4);
       await store.put(subtitlesKey, vtt, VTT);
     } catch (err) {
-      deps.log(`build ${buildId} could not be uploaded: ${short(err)}`);
+      deps.log(`build ${buildId} could not be uploaded: ${diagnostic(err)}`);
       return failed(buildId, "UPLOAD_FAILED", short(err));
     }
     return {

@@ -85,7 +85,7 @@ test("when the broker never confirms, the delivery goes back to the queue unacke
 test("a handler that throws still produces RENDER_FAILED that is published and acked", async () => {
   const { events, published, io, deps } = harness({ run: async () => { throw new Error("chrome crashed"); } });
   assert.equal(await processDelivery(requestBody(), io, deps), "acked");
-  assert.deepEqual(published[0].event, { buildId: "b-1", code: "RENDER_FAILED", message: "chrome crashed" });
+  assert.deepEqual(published[0].event, { buildId: "b-1", code: "RENDER_FAILED", message: "The render worker could not complete the build." });
   assert.deepEqual(events, ["published", "ack"]);
 });
 

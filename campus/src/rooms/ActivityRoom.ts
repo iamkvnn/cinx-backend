@@ -67,7 +67,8 @@ export abstract class ActivityRoom<S extends ActivityState, M = unknown> extends
 
   protected resetActivities() {
     Object.assign(this.state.quiz, { phase: "idle", index: 0, total: 0, question: "", left: 0, answer: -1 });
-    Object.assign(this.state.lecture, { live: false, playing: false, position: 0, slide: 0, ...NO_VIDEO });
+    // the count starts here: left unset it stays NaN, and a viewer keeps an earlier lecture's link
+    Object.assign(this.state.lecture, { live: false, playing: false, position: 0, slide: 0, round: 0, ...NO_VIDEO });
     this.video = null;
     this.entitled.clear();
   }

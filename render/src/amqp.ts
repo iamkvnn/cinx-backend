@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import amqp, { type ConfirmChannel } from "amqplib";
-import { invalidRequest } from "./outcome.js";
+import { failed, invalidRequest, diagnostic } from "./outcome.js";
 import type { Config } from "./config.js";
 import { InvalidRequest, parseRequest } from "./request.js";
 import type { BuildResult, LessonBuildProgress, LessonBuildRequested } from "./types.js";
@@ -108,8 +108,8 @@ export async function processDelivery(content: Buffer, io: DeliveryIo, deps: Pro
     try {
       result = await deps.run(request);
     } catch (err) {
-      deps.log(`build ${buildId} failed unexpectedly: ${(err as Error)?.message ?? err}`);
-      result = { type: "failed", event: { buildId, code: "RENDER_FAILED", message: String((err as Error)?.message ?? err).slice(0, 500) } };
+      deps.log(`build ${buildId} failed unexpectedly: ${diagnostic(err)}`);
+      result = failed(buildId, "RENDER_FAILED", "The render worker could not complete the build.");
     }
   } catch (err) {
     if (!(err instanceof InvalidRequest)) {
