@@ -19,7 +19,6 @@ env:
 jobs:
   system-tests:
     name: System tests
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
