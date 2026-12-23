@@ -270,6 +270,14 @@ public class CourseAccessService implements ICourseAccessService {
     }
 
     @Override
+    public void ensureCanChangeSale(String currentUserId, Course course) {
+        if (!hasCourseCapability(currentUserId, course, CourseMembershipRole.MANAGER)) {
+            throw new ForbiddenException(ErrorCode.INSTRUCTOR_ACCESS_REQUIRED,
+                    "Only an owner or course manager can change the price or the certificate");
+        }
+    }
+
+    @Override
     public void ensureCanSubmitCourse(String currentUserId, Course course) {
         if (!hasCourseCapability(currentUserId, course, CourseMembershipRole.MANAGER)) {
             throw new ForbiddenException(ErrorCode.INSTRUCTOR_ACCESS_REQUIRED,

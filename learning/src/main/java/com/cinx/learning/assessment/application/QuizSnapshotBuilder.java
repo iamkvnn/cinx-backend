@@ -61,6 +61,9 @@ public class QuizSnapshotBuilder {
             List<QuizOptionView> options = new ArrayList<>(q.options());
             if (isShuffle) {
                 Collections.shuffle(options);
+            } else if (q.questionType() != QuizQuestionType.ORDERING) {
+                // the author's order; an ordering's optionOrder is its answer, so it is never applied here
+                options.sort(Comparator.comparing(QuizOptionView::optionOrder, Comparator.nullsLast(Comparator.naturalOrder())));
             }
 
             if (q.questionType() == QuizQuestionType.MATCHING) {

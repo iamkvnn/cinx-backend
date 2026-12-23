@@ -31,6 +31,8 @@ class AiLessonBuildJpaEntity extends AuditableEntity {
     @Column(nullable = false) private int percent;
     @Column(nullable = false) private String draftId;
     @Column(nullable = false) private int draftVersion;
+    private String chatTurnId;
+    @Column(nullable = false) private boolean attachWhenReady;
     private String voice;
     @Column(nullable = false) private String language;
     @Column(nullable = false) private int estimatedSeconds;

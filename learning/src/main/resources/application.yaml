@@ -32,14 +32,6 @@ spring:
           initial-interval: 1000
           multiplier: 2.0
           max-interval: 10000
-  cloud:
-    openfeign:
-      client:
-        config:
-          # a study reminder waits this long for the assistant's wording, then sends its template
-          assistant-reminders:
-            connect-timeout: 2000
-            read-timeout: 5000
 eureka:
   client:
     service-url:
@@ -76,7 +68,7 @@ management:
         include: health,prometheus
 cinx:
   assistant:
-    # rewrites study reminders; not in Eureka
+    # holds the lesson drafts learning builds from; not in Eureka
     internal-base-url: ${ASSISTANT_INTERNAL_BASE_URL:http://assistant:8092}
   lab:
     session:

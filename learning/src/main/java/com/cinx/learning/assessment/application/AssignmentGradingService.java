@@ -135,9 +135,21 @@ public class AssignmentGradingService implements IAssignmentGradingService {
                         .toList(),
                 submission.getContent(),
                 files.stream()
-                        .map(f -> new GradingSnapshot.Attachment(f.getFileName(), SubmissionFiles.isTextReadable(f) ? s3Service.readTextObject(f.getFileKey()) : null))
+                        .map(f -> new GradingSnapshot.Attachment(f.getId(), f.getFileName(), SubmissionFiles.isTextReadable(f) ? s3Service.readTextObject(f.getFileKey()) : null))
                         .toList(),
                 submission.getScore() != null);
+    }
+
+    @Override
+    public byte[] submissionPdf(String submissionId, String attachmentId) {
+        AssignmentSubmission submission = submissionRepository.findById(submissionId)
+                .orElseThrow(() -> new NotFoundException("Submission not found"));
+        List<AssignmentSubmissionAttachment> files = submission.getAttachments() == null ? List.of() : submission.getAttachments();
+        AssignmentSubmissionAttachment file = files.stream()
+                .filter(f -> f.getId().equals(attachmentId) && SubmissionFiles.isPdf(f))
+                .findFirst()
+                .orElseThrow(() -> new NotFoundException("PDF attachment not found"));
+        return s3Service.readObject(file.getFileKey()).orElseThrow(() -> new NotFoundException("PDF attachment not found"));
     }
 
     @Override

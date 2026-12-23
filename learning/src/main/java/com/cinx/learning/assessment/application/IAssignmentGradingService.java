@@ -14,6 +14,9 @@ public interface IAssignmentGradingService {
     /** For the assistant's service identity only: no caller, so no ownership check here. */
     GradingSnapshot gradingSnapshot(String submissionId);
 
+    /** A submitted PDF's bytes, for the assistant to read its text; same caller as the snapshot, no ownership check. */
+    byte[] submissionPdf(String submissionId, String attachmentId);
+
     List<AssignmentGradingView.Criterion> saveCriteria(String currentUserId, String lessonId, SaveCriteriaCommand request);
 
     AssignmentGradingView.Submission grade(String currentUserId, String submissionId, GradeSubmissionCommand request);

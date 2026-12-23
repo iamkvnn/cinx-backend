@@ -24,6 +24,9 @@ public class AiLessonBuild extends AuditedModel {
     private int percent;
     private String draftId;
     private int draftVersion;
+    private String chatTurnId;
+    /** The author asked for the finished video to go onto its lesson by itself. */
+    private boolean attachWhenReady;
     private String voice;
     private String language;
     private int estimatedSeconds;

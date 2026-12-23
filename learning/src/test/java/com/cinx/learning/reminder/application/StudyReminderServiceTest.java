@@ -56,7 +56,6 @@ class StudyReminderServiceTest {
     @Mock private ProgressLookup progress;
     @Mock private StudyReminderPreferenceRepository preferences;
     @Mock private StudyReminderLogRepository logs;
-    @Mock private ReminderTextWriter writer;
     @Mock private StudyReminderSender sender;
     @Mock private IReviewService reviews;
 
@@ -67,17 +66,16 @@ class StudyReminderServiceTest {
         service = at(AT_19);
         when(studyPlans.get(anyString(), any())).thenThrow(new NotFoundException("no plan"));
         when(studyPlans.lastActivity(anyString(), any())).thenThrow(new NotFoundException("nothing yet"));
-        when(writer.rewrite(any())).thenReturn(Optional.empty());
     }
 
     private StudyReminderService at(Instant instant) {
         return new StudyReminderService(Clock.fixed(instant, ZoneOffset.UTC), studyPlans, engagement, progress, preferences,
-                logs, writer, sender, reviews);
+                logs, sender, reviews);
     }
 
-    private ReminderMessage sentTo(String userId, ReminderAuthor author) {
+    private ReminderMessage sentTo(String userId) {
         ArgumentCaptor<ReminderMessage> message = ArgumentCaptor.forClass(ReminderMessage.class);
-        verify(sender).send(eq(userId), eq(TODAY), message.capture(), eq(author));
+        verify(sender).send(eq(userId), eq(TODAY), message.capture());
         return message.getValue();
     }
 
@@ -97,25 +95,15 @@ class StudyReminderServiceTest {
     }
 
     @Test
-    void aPendingPlanLessonIsRemindedWithItsLinkAndTheAssistantsWording() {
+    void aPendingPlanLessonIsRemindedWithItsLink() {
         planWithPendingLesson("u1");
-        when(writer.rewrite(any())).thenReturn(Optional.of(new ReminderTextWriter.Text("Học thôi", "Vòng lặp đang đợi bạn.")));
 
         assertThat(service.runHour()).isEqualTo(1);
 
-        ReminderMessage message = sentTo("u1", ReminderAuthor.AI);
+        ReminderMessage message = sentTo("u1");
         assertThat(message.reason()).isEqualTo(ReminderReason.PLAN_SESSION_PENDING);
         assertThat(message.actionUrl()).isEqualTo("/learning/c1?lessonId=l1");
-        assertThat(message.title()).isEqualTo("Học thôi");
-    }
-
-    @Test
-    void theTemplateGoesWhenTheAssistantCannotHelp() {
-        planWithPendingLesson("u1");
-
-        service.runHour();
-
-        assertThat(sentTo("u1", ReminderAuthor.TEMPLATE).body()).contains("25 phút", "«Vòng lặp»");
+        assertThat(message.body()).contains("25 phút", "«Vòng lặp»");
     }
 
     @Test
@@ -138,7 +126,7 @@ class StudyReminderServiceTest {
         when(engagement.userIdsActiveOn(any(), eq(TODAY))).thenReturn(Set.of());
         when(logs.userIdsRemindedOn(any(), eq(TODAY))).thenReturn(Set.of("u1"));
         assertThat(service.runHour()).isZero();
-        verify(sender, never()).send(any(), any(), any(), any());
+        verify(sender, never()).send(any(), any(), any());
     }
 
     @Test
@@ -159,7 +147,7 @@ class StudyReminderServiceTest {
 
         service.runHour();
 
-        ReminderMessage message = sentTo("u2", ReminderAuthor.TEMPLATE);
+        ReminderMessage message = sentTo("u2");
         assertThat(message.reason()).isEqualTo(ReminderReason.STREAK_AT_RISK);
         assertThat(message.actionUrl()).isEqualTo("/week");
         assertThat(message.title()).contains("4 ngày");
@@ -172,7 +160,7 @@ class StudyReminderServiceTest {
 
         service.runHour();
 
-        ReminderMessage message = sentTo("u5", ReminderAuthor.TEMPLATE);
+        ReminderMessage message = sentTo("u5");
         assertThat(message.reason()).isEqualTo(ReminderReason.REVIEWS_DUE);
         assertThat(message.actionUrl()).isEqualTo("/review");
         assertThat(message.title()).startsWith("20 câu");
@@ -188,7 +176,7 @@ class StudyReminderServiceTest {
 
         service.runHour();
 
-        assertThat(sentTo("u2", ReminderAuthor.TEMPLATE).reason()).isEqualTo(ReminderReason.STREAK_AT_RISK);
+        assertThat(sentTo("u2").reason()).isEqualTo(ReminderReason.STREAK_AT_RISK);
     }
 
     @Test
@@ -200,7 +188,7 @@ class StudyReminderServiceTest {
         when(progress.courseProgressOfUser("u3", List.of("c1"))).thenReturn(List.of(progressOf(false)));
 
         service.runHour();
-        ReminderMessage message = sentTo("u3", ReminderAuthor.TEMPLATE);
+        ReminderMessage message = sentTo("u3");
         assertThat(message.reason()).isEqualTo(ReminderReason.INACTIVE);
         assertThat(message.body()).contains("5 ngày", "«Python»");
 
@@ -212,7 +200,7 @@ class StudyReminderServiceTest {
     void aDuplicateDayFromAnotherRunIsNotCounted() {
         planWithPendingLesson("u1");
         doThrow(new DataIntegrityViolationException("uk_study_reminder_log_user_date"))
-                .when(sender).send(any(), any(), any(), any());
+                .when(sender).send(any(), any(), any());
 
         assertThat(service.runHour()).isZero();
     }

@@ -4,7 +4,6 @@ import com.cinx.common.exception.NotFoundException;
 import com.cinx.learning.engagement.application.EngagementLookup;
 import com.cinx.learning.progress.application.ProgressLookup;
 import com.cinx.learning.progress.application.query.CourseProgressInfo;
-import com.cinx.learning.reminder.domain.ReminderAuthor;
 import com.cinx.learning.reminder.domain.StudyReminderLogRepository;
 import com.cinx.learning.reminder.domain.StudyReminderPreference;
 import com.cinx.learning.reminder.domain.StudyReminderPreferenceRepository;
@@ -19,8 +18,6 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
-import java.time.Duration;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
@@ -34,8 +31,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * Chooses this hour's study reminders (plan P4-07 §6.1): who, why and where it opens. The assistant may only reword a
- * reminder; it never picks the learner, the hour or the reason.
+ * Chooses this hour's study reminders (plan P4-07 §6.1): who, why and where it opens.
  */
 @Slf4j
 @Service
@@ -47,8 +43,6 @@ public class StudyReminderService {
     static final int PAGE = 200;
     /** At most this many reminders in any 7 days, so a busy week is not a daily nag. */
     static final int MAX_PER_WEEK = 4;
-    /** Past this much time spent waiting on the assistant in one run, the rest of the run sends templates. */
-    static final Duration AI_BUDGET = Duration.ofMinutes(10);
 
     private final Clock clock;
     private final IStudyPlanService studyPlans;
@@ -56,7 +50,6 @@ public class StudyReminderService {
     private final ProgressLookup progress;
     private final StudyReminderPreferenceRepository preferences;
     private final StudyReminderLogRepository logs;
-    private final ReminderTextWriter writer;
     private final StudyReminderSender sender;
     private final IReviewService reviews;
 
@@ -74,7 +67,6 @@ public class StudyReminderService {
         candidates.addAll(engagement.userIdsLastActiveBetween(today.minusDays(INACTIVE_TO_DAYS), today.minusDays(INACTIVE_FROM_DAYS)));
         candidates.addAll(reviews.userIdsWithDue(today));
 
-        Duration aiSpent = Duration.ZERO;
         int sent = 0;
         List<String> all = new ArrayList<>(candidates);
         for (int from = 0; from < all.size(); from += PAGE) {
@@ -109,14 +101,7 @@ public class StudyReminderService {
                     if (message.isEmpty()) {
                         continue;
                     }
-                    Instant asked = clock.instant();
-                    boolean useAi = aiSpent.compareTo(AI_BUDGET) < 0;
-                    Optional<ReminderTextWriter.Text> rewritten = useAi ? writer.rewrite(message.get()) : Optional.empty();
-                    if (useAi) {
-                        aiSpent = aiSpent.plus(Duration.between(asked, clock.instant()));
-                    }
-                    ReminderMessage text = rewritten.map(r -> message.get().withText(r.title(), r.body())).orElse(message.get());
-                    sender.send(userId, today, text, rewritten.isPresent() ? ReminderAuthor.AI : ReminderAuthor.TEMPLATE);
+                    sender.send(userId, today, message.get());
                     sent++;
                 } catch (DataIntegrityViolationException duplicate) {
                     // another replica or run sent today's reminder first

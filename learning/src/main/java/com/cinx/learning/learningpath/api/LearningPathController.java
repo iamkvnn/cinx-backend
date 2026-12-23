@@ -21,6 +21,14 @@ import java.util.List;
 @RequestMapping("/api/v1/learning/paths")
 @RequiredArgsConstructor
 public class LearningPathController {
+    @GetMapping("/by-operation")
+    public ResponseEntity<ApiResponse<LearningPathResponse>> findCreatedPath(@RequestParam String operationId) {
+        return learningPathService.findCreatedPath(AuthenticationUtil.extractUserId(), operationId)
+                .map(learningpathApiMapper::toResponse)
+                .map(path -> ResponseEntity.ok(new ApiResponse<>(true, "", path)))
+                .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
     
     private final ILearningPathService learningPathService;
     private final LearningpathApiMapper learningpathApiMapper;

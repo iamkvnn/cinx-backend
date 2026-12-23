@@ -24,6 +24,8 @@ public interface ILearningPathService {
     LearningPathView getActiveLearningPath(String userId);
     List<LearningPathView> getLearningPaths(String userId);
     LearningPathView getLearningPath(String userId, String id);
+
+    java.util.Optional<LearningPathView> findCreatedPath(String userId, String operationId);
     void dropActiveLearningPath(String userId);
     void activatePendingPathForCourse(String userId, String courseId);
     void updatePathProgress(String userId, String lessonId);
