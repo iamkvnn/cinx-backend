@@ -43,7 +43,7 @@ class RenderBuildEventListenerTest {
         voices = mock(IInstructorVoiceService.class);
         inbox = mock(InboxMessageRepository.class);
         listener = new RenderBuildEventListener(new ObjectMapper(), builds, voices, inbox,
-                Clock.fixed(Instant.parse("2026-11-24T09:00:00Z"), ZoneOffset.UTC));
+                Clock.fixed(Instant.parse("2026-11-24T09:00:00Z"), ZoneOffset.UTC), mock(org.springframework.context.ApplicationEventPublisher.class));
     }
 
     private static Message message(String routingKey, String eventId, String body) {

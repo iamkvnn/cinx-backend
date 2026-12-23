@@ -1,5 +1,6 @@
 """Triage content reports for a moderator: rank them with reasons. Hiding or deleting stays with the moderator."""
 
+import asyncio
 from typing import Any, Literal
 
 from pydantic_ai import FunctionToolset, RunContext
@@ -10,7 +11,7 @@ from app.agent.registry import Capability, Persona, registry
 from app.core.config import settings
 from app.knowledge.embedder import EmbeddingError
 from app.security.untrusted import untrusted
-from app.tools.http import ToolHttpError
+from app.tools.http import LEARNING, ToolHttpError
 from app.tools.internal import internal_get
 
 
@@ -31,17 +32,31 @@ async def moderation_list_reports(ctx: RunContext[AgentDeps], type: Literal["REV
     except ToolHttpError as exc:
         return {"error": exc.for_model()}
     items = body.get("data") if isinstance(body, dict) else body
-    return {"reports": [_view(r) for r in items or []], "meta": body.get("meta") if isinstance(body, dict) else None}
+    titles = await _course_titles(ctx, items or [])
+    return {"reports": [_view(r, titles) for r in items or []], "meta": body.get("meta") if isinstance(body, dict) else None}
 
 
-def _view(report: dict[str, Any]) -> dict[str, Any]:
+async def _course_titles(ctx: RunContext[AgentDeps], reports: list[dict[str, Any]]) -> dict[str, str]:
+    """Course titles by id; a course that cannot be read is left out, the triage still works without it."""
+    ids = {(r.get("reportedContent") or {}).get("courseId") for r in reports} - {None}
+
+    async def title(course_id: str) -> tuple[str, str | None]:
+        try:
+            course = await ctx.deps.client.request(LEARNING, "GET", f"/api/v1/courses/{course_id}", ctx.deps.user.token)
+        except ToolHttpError:
+            return course_id, None
+        return course_id, course.get("title") if isinstance(course, dict) else None
+
+    return {course_id: name for course_id, name in await asyncio.gather(*(title(i) for i in ids)) if name}
+
+
+def _view(report: dict[str, Any], titles: dict[str, str] | None = None) -> dict[str, Any]:
     """Phones, emails and the like are masked here: a model told to quote little still repeated a number (eval)."""
     content = report.get("reportedContent") or {}
     return {
         "reportId": report.get("id"), "type": report.get("type"),
         "reason": untrusted(report.get("reason"), "report_reason"),
-        "reportedAt": report.get("createdAt"), "courseTitle": (content.get("course") or {}).get("title")
-        if isinstance(content.get("course"), dict) else content.get("courseTitle"),
+        "reportedAt": report.get("createdAt"), "courseTitle": (titles or {}).get(content.get("courseId")),
         "title": untrusted(content.get("title"), "reported_content"),
         "excerpt": untrusted(str(content.get("content") or ""), "reported_content", 600),
         "rating": content.get("rating"),

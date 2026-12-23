@@ -6,6 +6,7 @@ from typing import Any
 from pydantic_ai import FunctionToolset
 from pydantic_ai.messages import ModelMessage
 
+from app.agent.language import Language, Reply
 from app.llm.gateway import ModelTier
 
 
@@ -36,7 +37,10 @@ class Correction:
     """A correction for the model, and the answer to keep instead when no retry is left (rather than failing the turn)."""
 
     message: str
-    fallback: str
+    fallback: str | Reply
+
+    def resolve(self, language: Language) -> str:
+        return self.fallback.text(language) if isinstance(self.fallback, Reply) else self.fallback
 
 
 @dataclass(frozen=True)
@@ -55,14 +59,11 @@ class Capability:
     model_tier: ModelTier = ModelTier.DEFAULT
     risk: RiskTier = RiskTier.LOW
     legal_class: LegalClass = LegalClass.STANDARD
-    daily_quota: int | None = None
     enabled_by_default: bool = True
     eval_suite: str = ""
-    # phrases that ask for this capability; the router compares a message with them
-    examples: tuple[str, ...] = ()
     # (this turn's messages, the run's deps) -> a correction for the model when the turn ended before its job was done.
     completion_check: Callable[[list[ModelMessage], Any], str | None] | None = None
-    # (the answer, the conversation's messages, history included) -> a correction when the answer says what it must not.
+    # (the answer, this turn's messages) -> a correction when the answer says what it must not.
     answer_check: Callable[[str, list[ModelMessage]], str | Correction | None] | None = None
     # A capability whose job takes longer (a path built phase by phase) raises the turn's caps; None keeps the defaults.
     max_model_requests: int | None = None

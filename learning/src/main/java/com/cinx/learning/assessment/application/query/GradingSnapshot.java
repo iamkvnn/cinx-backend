@@ -21,7 +21,7 @@ public record GradingSnapshot(
     public record Criterion(String id, String title, String description, Double maxPoints) {
     }
 
-    /** text is null for a file that is not text or is over the inline limit. */
-    public record Attachment(String fileName, String text) {
+    /** text is null for a file that is not text or is over the inline limit; a PDF's bytes are read by id. */
+    public record Attachment(String id, String fileName, String text) {
     }
 }

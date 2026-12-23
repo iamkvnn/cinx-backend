@@ -515,8 +515,10 @@ class LessonToolsTest(StyleToolsBase):
 
     async def test_the_lesson_set_is_written_to_the_draft_with_a_card_that_carries_before_and_after(self):
         draft = await self.opened()
-        _, events, seen = await self.design([("design_lesson_layouts", {"request": "thẻ lớn"}), "Xong."],
+        answer = "Mình đã cập nhật bố cục các cảnh."
+        _, events, seen = await self.design([("design_lesson_layouts", {"request": "thẻ lớn"}), answer],
                                             [self.answer_set()])
+        self.assertEqual(self.named(events, "done")[0]["answer"], answer)
         [card] = self.named(events, "style_changed")
         stored = await self.stored(draft.id)
         self.assertEqual((card["kind"], card["draftId"], card["version"], card["before"]),
@@ -570,10 +572,26 @@ class LessonToolsTest(StyleToolsBase):
         self.assertIsNone((await self.stored(draft.id)).layout_set)
 
     # TC-AIS-10-03
+    async def test_recalling_a_previous_edit_does_not_repeat_the_write(self):
+        draft = await self.opened()
+        first, events, _ = await self.design(
+            [("design_scene_page", {"scene_id": "s2", "request": "mỗi ý một thẻ"}), "Mình đã sửa cảnh 2."],
+            [self.page_answer()])
+        [change] = self.named(events, "style_changed")
+        recap = "Ở lượt trước, mình đã sửa bố cục cảnh 2 thành lưới thẻ."
+        _, events, seen = await self.turn([recap], message="Ở lượt trước bạn đã sửa gì?",
+                                          session_id=first.session_id, key="recap")
+        self.assertEqual(self.named(events, "done")[0]["answer"], recap)
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(self.named(events, "tool_start"), [])
+        self.assertEqual((await self.stored(draft.id)).version, change["version"])
+
     async def test_the_scene_page_is_written_to_the_scene_with_a_card(self):
         draft = await self.opened()
-        _, events, seen = await self.design([("design_scene_page", {"scene_id": "s2", "request": "mỗi ý một thẻ"}), "Xong."],
+        answer = "Mình đã sửa bố cục cảnh 2."
+        _, events, seen = await self.design([("design_scene_page", {"scene_id": "s2", "request": "mỗi ý một thẻ"}), answer],
                                             [self.page_answer()])
+        self.assertEqual(self.named(events, "done")[0]["answer"], answer)
         [card] = self.named(events, "style_changed")
         stored = await self.stored(draft.id)
         self.assertEqual({k: card[k] for k in ("kind", "draftId", "sceneId", "version", "before")},
@@ -617,8 +635,11 @@ class LessonToolsTest(StyleToolsBase):
         draft = await self.opened()
         self.learning.style = {**DEFAULT, "layoutSet": {**reference("diagram"), "id": "cozx-d"}}
         self.learning.version, self.learning.source = 1, "COZX"
-        _, events, seen = await self.design([("draw_scene_illustration", {"scene_id": "s2", "request": "ba bước"}), "Xong."],
-                                            [as_answer(flow())])
+        answer = "Mình đã thêm hình minh họa cho cảnh 2."
+        _, events, seen = await self.design(
+            [("draw_scene_illustration", {"scene_id": "s2", "request": "ba bước"}), answer], [as_answer(flow())])
+        self.assertEqual(self.named(events, "done")[0]["answer"], answer)
+        self.assertEqual(self.named(events, "changed"), [])
         stored = await self.stored(draft.id)
         self.assertEqual(stored.scenes[1]["illustration"]["idea"], flow()["idea"])
         # the scene's slot-1 has no illustration region in this set: it moves to the first variant that has one

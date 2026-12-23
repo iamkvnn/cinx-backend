@@ -7,6 +7,7 @@ import com.cinx.common.exception.NotFoundException;
 import com.cinx.learning.shared.domain.LessonType;
 import com.cinx.learning.catalog.application.command.CreateVideoLessonCommand;
 import com.cinx.learning.catalog.application.command.UpdateVideoLessonCommand;
+import com.cinx.learning.catalog.application.query.LectureVideoView;
 import com.cinx.learning.catalog.application.query.VideoLessonView;
 import com.cinx.learning.catalog.application.mapper.VideoLessonMapper;
 import com.cinx.learning.catalog.domain.SubtitleTrack;
@@ -50,6 +51,12 @@ public class VideoService implements IVideoService {
     public VideoLessonView getReadableVideoByLessonId(String currentUserId, String courseId, String lessonId) {
         lessonService.ensureCanReadLessonContent(currentUserId, courseId, lessonId, LessonType.VIDEO);
         return getVideoOrThrow(lessonId, courseAccessService.canManageCourse(currentUserId, courseId));
+    }
+
+    @Override
+    public LectureVideoView getLectureVideo(String courseId, String lessonId) {
+        boolean preview = lessonService.isPreviewVideoLesson(courseId, lessonId);
+        return new LectureVideoView(getVideoOrThrow(lessonId, false).videoUrl(), preview);
     }
 
     /** Subtitle tracks waiting for review are listed only for someone who manages the course. */

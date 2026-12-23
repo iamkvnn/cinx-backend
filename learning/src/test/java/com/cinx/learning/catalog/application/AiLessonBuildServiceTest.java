@@ -878,4 +878,27 @@ class AiLessonBuildServiceTest {
         verify(ledger).release("build-1", NOW);
         assertThat(cancelled.getChargedMinutes()).isZero();
     }
+
+    @Test
+    void onlyAVideoExportCarriesAChatTurn() {
+        lesson(LessonType.ARTICLE);
+        assertThatThrownBy(() -> service.start("author-1", "c1", "lesson-1",
+                new StartAiLessonBuildCommand(AiBuildKind.READING_PDF, "draft-1", null, "turn-1", false)))
+                .isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void allowingTheSameChatCardTwiceReturnsTheBuildItStarted() {
+        lesson(LessonType.VIDEO);
+        AiLessonBuild started = build(AiBuildKind.VIDEO, AiBuildStatus.RUNNING, 3);
+        started.setChatTurnId("turn-1");
+        started.setCreatedAt(NOW);
+        doReturn(List.of(started)).when(builds).findByLessonIdOrderByCreatedAtDesc("lesson-1");
+
+        AiLessonBuildView view = service.start("author-1", "c1", "lesson-1",
+                new StartAiLessonBuildCommand(AiBuildKind.VIDEO, "draft-1", null, "turn-1", true));
+
+        assertThat(view.id()).isEqualTo("build-1");
+        verify(builds, never()).save(any());
+    }
 }

@@ -165,7 +165,7 @@ export function parseReports(documents: string[], known: ReadonlySet<string>): P
   const seen = new Map<string, number>();
   const tests: LabTestResult[] = [];
   let collectionError: string | null = null;
-  let loadFailures = 0;
+  const loadFailures: string[] = [];
   for (const tc of cases) {
     const failure = tc.children.find((c) => c.name === "failure");
     const error = tc.children.find((c) => c.name === "error");
@@ -177,7 +177,7 @@ export function parseReports(documents: string[], known: ReadonlySet<string>): P
     const { file, namePath } = locate(tc.attrs.classname ?? "", tc.attrs.name ?? "", known);
     if (error?.attrs.message === "collection failure") collectionError ??= messageOf(error) ?? "collection failure";
     // Vitest reports a test file that cannot be loaded as one failed case named after the file
-    if (failure && tc.attrs.name === tc.attrs.classname && known.has(file)) loadFailures++;
+    if (failure && tc.attrs.name === tc.attrs.classname && known.has(file)) loadFailures.push(`${file}: ${messageOf(failure) ?? "could not be loaded"}`);
     const base = `${file}::${namePath || "(unnamed)"}`;
     const n = (seen.get(base) ?? 0) + 1;
     seen.set(base, n);
@@ -191,6 +191,6 @@ export function parseReports(documents: string[], known: ReadonlySet<string>): P
       message: messageOf(failure ?? error ?? skipped ?? { name: "", attrs: {}, children: [], text: "" }),
     });
   }
-  if (!collectionError && loadFailures > 0 && loadFailures === tests.length) collectionError = "no test file could be loaded";
+  if (!collectionError && loadFailures.length > 0 && loadFailures.length === tests.length) collectionError = ["no test file could be loaded", ...loadFailures].join("\n");
   return { tests: tests.slice(0, MAX_TESTS), collectionError };
 }

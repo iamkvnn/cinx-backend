@@ -58,9 +58,10 @@ class ServiceClient:
         json: Any = None,
         idempotency_key: str | None = None,
         timeout: float | None = None,
+        headers: dict[str, str] | None = None,
     ) -> Any:
         token = await self._exchanger.exchange(user_token, upstream.audience)
-        headers = {"Authorization": f"Bearer {token}", "Accept": "application/json", **outbound_trace_headers()}
+        headers = {**(headers or {}), "Authorization": f"Bearer {token}", "Accept": "application/json", **outbound_trace_headers()}
         if idempotency_key:
             headers["Idempotency-Key"] = idempotency_key
         async with client_for(upstream.base_url, self._transport) as client:

@@ -65,6 +65,10 @@ class ContextWindowsTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(record), 1)
 
 
+# large enough for the output budget and the tool schemas a real request carries
+WINDOW = 32_768
+
+
 class CompactionTestBase(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         from app.governance.service import GovernanceService
@@ -82,7 +86,7 @@ class CompactionTestBase(unittest.IsolatedAsyncioTestCase):
         self.model, self.seen = dual_model(answers)
         client = ServiceClient(support.FakeExchanger(), transport=support.learning_transport())
         return ChatService(self.sessions, client=client, model_resolver=lambda tier: self.model,
-                           windows=windows(models=[{"id": "fake-model", "max_model_len": 1000}]))
+                           windows=windows(models=[{"id": "fake-model", "max_model_len": WINDOW}]))
 
     async def turn(self, service, message="hi", key="k1", session_id=None, attachments=None):
         from app.sessions.chat import ChatRequest
@@ -105,11 +109,11 @@ class ContextUsageTest(CompactionTestBase):
 
         prepared, events = await self.turn(self.service(["xin chào"]))
         context = events[-1]["data"]["context"]
-        self.assertEqual(context["limit"], 1000)
+        self.assertEqual(context["limit"], WINDOW)
         self.assertGreater(context["tokens"], 0)
         async with self.sessions() as db:
             turn = await db.get(AgentTurn, prepared.turn_id)
-        self.assertEqual((turn.context_tokens, turn.context_limit), (context["tokens"], 1000))
+        self.assertEqual((turn.context_tokens, turn.context_limit), (context["tokens"], WINDOW))
 
     async def test_two_attachments_reach_the_prompt_and_a_third_is_refused(self):
         from pydantic import ValidationError
@@ -119,7 +123,7 @@ class ContextUsageTest(CompactionTestBase):
 
         refs = [ContextRef(kind="course", id="c-react", label="React 19"), ContextRef(kind="study_plan", id="week", label="Kế hoạch tuần")]
         await self.turn(self.service(["ok"]), attachments=refs)
-        instructions = self.seen[0][0].instructions
+        instructions = self.seen[-1][-1].instructions
         self.assertIn("The user attached: course 'React 19' (id c-react); study_plan", instructions)
         with self.assertRaises(ValidationError):
             ChatRequest(message="hi", attachments=[*refs, ContextRef(kind="lesson", id="l1")])
@@ -138,7 +142,7 @@ class CompactTest(CompactionTestBase):
             used_before = (await db.scalars(select(CreditCounter))).one().used
             result = await service.compactor.compact(db, await db.get(AgentSession, session_id), "u1")
         self.assertEqual(result.compacted_messages, 4)
-        self.assertEqual(result.context_limit, 1000)
+        self.assertEqual(result.context_limit, WINDOW)
         async with self.sessions() as db:
             session = await db.get(AgentSession, session_id)
             history = await service._history(db, session_id)
@@ -169,11 +173,11 @@ class CompactTest(CompactionTestBase):
         session_id = await self.conversation(service, 6)
         async with self.sessions() as db:
             last = (await db.scalars(select(AgentTurn).order_by(AgentTurn.created_at.desc()).limit(1))).one()
-            last.context_tokens = 900
+            last.context_tokens = 30_000
             await db.commit()
             result = await service.compactor.compact(db, await db.get(AgentSession, session_id), "u1")
         # folding two short turns removes a few tokens; the summary adds some back
-        self.assertLess(abs(result.context_tokens - 900), 100)
+        self.assertLess(abs(result.context_tokens - 30_000), 100)
 
     async def test_a_short_conversation_has_nothing_to_compact(self):
         from app.sessions.entities import AgentSession
@@ -192,7 +196,7 @@ class CompactTest(CompactionTestBase):
         session_id = await self.conversation(service, 6)
         async with self.sessions() as db:
             last = (await db.scalars(select(AgentTurn).order_by(AgentTurn.created_at.desc()).limit(1))).one()
-            last.context_tokens, last.context_limit = 900, 1000
+            last.context_tokens, last.context_limit = 30_000, WINDOW
             await db.commit()
         _, events = await self.turn(service, "câu 7", "k7", session_id)
         names = [event["event"] for event in events]

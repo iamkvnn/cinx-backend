@@ -1,0 +1,118 @@
+key: wireframe
+title: Phác thảo giao diện trước khi thiết kế
+category: Thiết kế sản phẩm
+instructor: thu-ha
+price: 229000
+certificate: true
+description: Dùng wireframe để thống nhất luồng và bố cục trước khi tốn công tô màu.
+outcomes:
+- Vẽ luồng người dùng cho một việc
+- Phác thảo độ trung thực thấp
+- Thử với người dùng bằng bản giấy
+- Ghi lại quyết định thiết kế
+sections:
+- title: Từ việc đến luồng
+  lessons:
+  - type: article
+    title: Một việc, một luồng
+    minutes: 8
+    body: '## Ý chính
+
+      Chọn việc người dùng muốn làm xong, liệt kê từng bước và chỗ có thể sai.
+
+      ## Cần nhớ
+
+      - Bắt đầu từ mục tiêu, không từ màn hình
+
+      - Vẽ cả trạng thái rỗng và lỗi
+
+      - Bớt bước không cần
+
+      ## Áp dụng ngay
+
+      Vẽ luồng đặt lịch cắt tóc trong không quá năm bước.
+
+      '
+  - type: article
+    title: Wireframe thô
+    minutes: 8
+    body: '## Ý chính
+
+      Hộp, dòng chữ và nút là đủ. Bản thô khiến người xem góp ý về cấu trúc thay vì màu.
+
+      ## Cần nhớ
+
+      - Dùng chữ thật thay lorem ipsum
+
+      - Một hành động chính mỗi màn
+
+      - Vẽ nhiều phương án
+
+      ## Áp dụng ngay
+
+      Phác ba bố cục khác nhau cho trang tìm kiếm.
+
+      '
+  - type: quiz
+    title: 'Kiểm tra: phác thảo'
+    minutes: 6
+    questions:
+    - q: Wireframe tập trung vào gì?
+      options:
+      - Cấu trúc và luồng
+      - Bảng màu
+      - Hiệu ứng
+      answer: 0
+      explain: Màu sắc để sau.
+    - q: Trạng thái nào hay bị quên?
+      options:
+      - Logo
+      - Rỗng và lỗi
+      - Trang chủ
+      answer: 1
+      explain: Người dùng vẫn gặp chúng.
+- title: Thử sớm
+  lessons:
+  - type: article
+    title: Thử bằng giấy
+    minutes: 8
+    body: '## Ý chính
+
+      Đưa bản phác cho người dùng, giao một việc và im lặng quan sát họ chỉ vào đâu.
+
+      ## Cần nhớ
+
+      - Năm người lộ ra phần lớn vấn đề
+
+      - Không giải thích hộ
+
+      - Ghi chỗ họ ngập ngừng
+
+      ## Áp dụng ngay
+
+      Nhờ một người bạn thử bản phác của bạn và ghi hai điểm vướng.
+
+      '
+  - type: quiz
+    title: 'Kiểm tra: thử nghiệm'
+    minutes: 6
+    questions:
+    - q: Khi người dùng lúng túng, bạn nên?
+      options:
+      - Quan sát và ghi lại
+      - Chỉ hộ ngay
+      - Kết thúc buổi thử
+      answer: 0
+      explain: Chỗ lúng túng là phát hiện.
+    - q: Khoảng bao nhiêu người là đủ cho một vòng thử?
+      options:
+      - Không cần ai
+      - Khoảng năm
+      - Một nghìn
+      answer: 1
+      explain: Vòng nhỏ lặp nhiều lần hiệu quả hơn.
+  - type: assignment
+    title: 'Bài tập: wireframe một luồng'
+    minutes: 45
+    summary: Nộp luồng người dùng, wireframe các màn hình và ghi chú từ một lần thử với người thật.
+    description: Chọn một việc trong ứng dụng bạn hay dùng. Ảnh chụp bản vẽ tay được chấp nhận.

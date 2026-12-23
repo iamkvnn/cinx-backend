@@ -1,0 +1,49 @@
+key: css-tricks
+title: Mẹo CSS sưu tầm
+category: Lập trình Web
+instructor: minh-tuan
+price: 99000
+status: rejected
+certificate: true
+description: Tổng hợp mẹo CSS.
+outcomes:
+- Dùng được vài mẹo CSS
+sections:
+- title: Mẹo
+  lessons:
+  - type: article
+    title: Căn giữa
+    minutes: 8
+    body: '## Ý chính
+
+      Grid căn giữa bằng place-items.
+
+      ## Cần nhớ
+
+      - display: grid
+
+      - place-items: center
+
+      - min-height cho khung
+
+      ## Áp dụng ngay
+
+      Căn giữa một thẻ.
+
+      '
+  - type: quiz
+    title: Kiểm tra
+    minutes: 6
+    questions:
+    - q: Thuộc tính nào căn giữa trong grid?
+      options:
+      - 'place-items: center'
+      - 'float: center'
+      - 'align: middle'
+      answer: 0
+      explain: place-items căn cả hai trục.
+  - type: assignment
+    title: Bài tập
+    minutes: 45
+    summary: Làm một thẻ căn giữa.
+    description: Nộp tệp HTML.

@@ -37,6 +37,8 @@ class AssignmentGradingServiceTest {
     private AssignmentSubmissionRepository submissionRepository;
     @Mock
     private AssignmentCriterionRepository criterionRepository;
+    @Mock
+    private com.cinx.learning.catalog.application.ObjectStorage s3Service;
     @InjectMocks
     private AssignmentGradingService service;
 
@@ -69,5 +71,21 @@ class AssignmentGradingServiceTest {
         when(courseLookup.unpublishedLesson("nope")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.getGrading("author-1", "nope")).isInstanceOf(NotFoundException.class);
+    }
+
+    @Test
+    void theAssistantReadsOnlyAPdfOfThatSubmission() {
+        var pdf = com.cinx.learning.assessment.domain.AssignmentSubmissionAttachment.builder()
+                .fileName("work.pdf").fileSize(10L).fileKey("k1").build();
+        pdf.setId("a1");
+        var submission = com.cinx.learning.assessment.domain.AssignmentSubmission.builder().attachments(List.of(pdf)).build();
+        when(submissionRepository.findById("s1")).thenReturn(Optional.of(submission));
+        when(submissionRepository.findById("gone")).thenReturn(Optional.empty());
+        when(s3Service.readObject("k1")).thenReturn(Optional.of(new byte[]{1}), Optional.empty());
+
+        assertThat(service.submissionPdf("s1", "a1")).containsExactly(1);
+        assertThatThrownBy(() -> service.submissionPdf("s1", "a1")).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> service.submissionPdf("s1", "other")).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> service.submissionPdf("gone", "a1")).isInstanceOf(NotFoundException.class);
     }
 }

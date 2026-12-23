@@ -3,6 +3,7 @@ import { ArraySchema, type MapSchema } from "@colyseus/schema";
 import type { Principal } from "../auth.js";
 import { recordActivities, type Activity } from "../activity.js";
 import { config } from "../config.js";
+import { enrolledVideoLessons, instructorIdsOf } from "../internal.js";
 import { activityOf } from "../presence.js";
 import { voiceGroup } from "./hearing.js";
 import { padAt, sanitizeQuiz, sanitizeSlides, ZONE_BOUNDS, ZONE_SEATS, type QuizQuestion } from "./rules.js";
@@ -26,6 +27,10 @@ type ActivityState = {
 /** Whether the owner's plan lets a quiz game start; spending the use is part of the answer. */
 export type QuizAllowance = { ok: true; leaderboard: boolean } | { ok: false; limit: number | null };
 
+export interface LessonVideo { url: string; preview: boolean; courseId: string; courseTitle: string }
+
+const NO_VIDEO = { videoUrl: "", hasVideo: false, courseId: "", courseTitle: "" };
+
 /**
  * The zone layout's activities, shared by instructor zones and learner clubs: the quiz arena (host-written questions,
  * answered by standing on a pad) and the lecture hall (a lesson video and slides, in step for everyone). The host is
@@ -45,17 +50,27 @@ export abstract class ActivityRoom<S extends ActivityState, M = unknown> extends
   /** Seconds each learner sat in the lecture rows while the current lecture played. */
   private readonly watched = new Map<string, number>();
 
+  /** A club sends the lesson link to each entitled viewer instead of putting it in the shared state. */
+  protected readonly buyersOnly: boolean = false;
+  /** The running club lecture's video, and who has been given its link. */
+  private video: LessonVideo | null = null;
+  private readonly entitled = new Set<string>();
+  private readonly askedAt = new Map<string, number>();
+
   /** The id activities are credited under (`zoneId` of `campus.activity.completed`). */
   protected abstract placeId(): string;
   /** Spends one quiz game of the owner's plan, or says why not. */
   protected abstract spendQuiz(): Promise<QuizAllowance>;
   protected abstract lectureAllowed(): Promise<boolean>;
   /** The lesson's playable URL, or the `lecture:denied` reason. */
-  protected abstract lessonVideo(courseId: string, lessonId: string): Promise<{ url: string } | { reason: string }>;
+  protected abstract lessonVideo(courseId: string, lessonId: string): Promise<LessonVideo | { reason: string }>;
 
   protected resetActivities() {
     Object.assign(this.state.quiz, { phase: "idle", index: 0, total: 0, question: "", left: 0, answer: -1 });
-    Object.assign(this.state.lecture, { live: false, title: "", videoUrl: "", playing: false, position: 0, slide: 0 });
+    // the count starts here: left unset it stays NaN, and a viewer keeps an earlier lecture's link
+    Object.assign(this.state.lecture, { live: false, playing: false, position: 0, slide: 0, round: 0, ...NO_VIDEO });
+    this.video = null;
+    this.entitled.clear();
   }
 
   protected setUpActivities() {
@@ -88,23 +103,29 @@ export abstract class ActivityRoom<S extends ActivityState, M = unknown> extends
       if (!(await this.lectureAllowed())) return client.send("lecture:denied", { reason: "plan" });
       const slides = sanitizeSlides(msg.slides, config.mediaOrigins);
       if (!slides) return client.send("lecture:denied", { reason: "slides" });
-      let videoUrl = "";
+      let found: LessonVideo | null = null;
       if (typeof msg.courseId === "string" && typeof msg.lessonId === "string") {
         const video = await this.lessonVideo(msg.courseId, msg.lessonId);
         if ("reason" in video) return client.send("lecture:denied", { reason: video.reason });
-        videoUrl = video.url;
+        found = video;
       }
-      if (!videoUrl && !slides.length) return client.send("lecture:denied", { reason: "empty" });
+      if (!found && !slides.length) return client.send("lecture:denied", { reason: "empty" });
       const title = typeof msg.title === "string" ? msg.title.replace(/\s+/g, " ").trim().slice(0, 80) : "";
       this.watched.clear();
-      Object.assign(this.state.lecture, { live: true, title, videoUrl, playing: false, position: 0, slide: 0 });
+      this.entitled.clear();
+      this.video = found;
+      Object.assign(this.state.lecture, {
+        live: true, title, playing: false, position: 0, slide: 0, round: this.state.lecture.round + 1,
+        videoUrl: found && !this.buyersOnly ? found.url : "", hasVideo: !!found,
+        courseId: found?.courseId ?? "", courseTitle: found?.courseTitle ?? "",
+      });
       this.state.lecture.slides = new ArraySchema(...slides);
     });
 
     this.onMessage("lecture:control", (client, msg: { playing?: unknown; position?: unknown; slide?: unknown }) => {
       const lecture = this.state.lecture;
       if (!this.isHost(client) || !lecture.live) return;
-      if (typeof msg.playing === "boolean") lecture.playing = msg.playing && !!lecture.videoUrl;
+      if (typeof msg.playing === "boolean") lecture.playing = msg.playing && lecture.hasVideo;
       if (typeof msg.position === "number" && Number.isFinite(msg.position) && msg.position >= 0) lecture.position = msg.position;
       if (typeof msg.slide === "number" && Number.isInteger(msg.slide) && msg.slide >= 0 && msg.slide < lecture.slides.length) lecture.slide = msg.slide;
     });
@@ -112,9 +133,33 @@ export abstract class ActivityRoom<S extends ActivityState, M = unknown> extends
     this.onMessage("lecture:end", (client) => {
       if (!this.isHost(client)) return;
       this.creditLecture();
-      Object.assign(this.state.lecture, { live: false, playing: false, position: 0, slide: 0, videoUrl: "", title: "" });
+      Object.assign(this.state.lecture, { live: false, playing: false, position: 0, slide: 0, title: "", ...NO_VIDEO });
+      this.video = null;
       this.state.lecture.slides = new ArraySchema();
       for (const p of this.state.players.values()) p.hand = false;
+    });
+
+    // a free preview, the host, or someone who holds or teaches the course; an empty url means "buy it first"
+    this.onMessage("lecture:watch", async (client) => {
+      const video = this.video;
+      if (!video || !this.buyersOnly || !this.state.lecture.live) return;
+      const userId = (client.auth as Principal).userId;
+      const round = this.state.lecture.round;
+      let allowed = video.preview || this.isHost(client) || this.entitled.has(userId);
+      if (!allowed) {
+        // each check calls learning, so one viewer is checked at most every two seconds
+        if (Date.now() - (this.askedAt.get(userId) ?? 0) < 2000) return;
+        this.askedAt.set(userId, Date.now());
+        try {
+          const [held, teachers] = await Promise.all([enrolledVideoLessons(userId), instructorIdsOf(video.courseId)]);
+          allowed = held.courses.some((c) => c.courseId === video.courseId) || teachers.includes(userId);
+        } catch (err) {
+          return console.error("lecture access not checked", err); // the client asks again
+        }
+      }
+      if (this.video !== video) return;
+      if (allowed) this.entitled.add(userId);
+      client.send("lecture:video", { round, url: allowed ? video.url : "" });
     });
 
     this.clock.setInterval(() => this.tick(), 1000);
@@ -147,7 +192,9 @@ export abstract class ActivityRoom<S extends ActivityState, M = unknown> extends
   }
 
   protected creditLecture() {
-    this.credit([...this.watched].filter(([, s]) => s >= LECTURE_MIN_SECONDS)
+    // someone who was never given the video did not attend
+    const locked = this.buyersOnly && !!this.video;
+    this.credit([...this.watched].filter(([userId, s]) => s >= LECTURE_MIN_SECONDS && (!locked || this.entitled.has(userId)))
       .map(([userId, s]) => ({ userId, zoneId: this.placeId(), activity: "LECTURE", minutes: Math.floor(s / 60) })));
     this.watched.clear();
   }

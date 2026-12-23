@@ -16,8 +16,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Read-only report list for the admin copilot's triage. The assistant checks the admin's moderate.any and a fresh
- * MFA before it calls, and audits each call; nothing here can dismiss a report or delete content.
+ * Read-only report list for the admin copilot's triage. The assistant checks the admin's moderate.any
+ * before it calls, and audits each call; nothing here can dismiss a report or delete content.
  */
 @Hidden
 @RestController

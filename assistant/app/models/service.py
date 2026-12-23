@@ -144,6 +144,9 @@ class ModelCatalog:
         if source == "platform":
             return self._built(entry, provider, self._platform_key(provider), choice, effort=effort)
         key = await self._key(user_id, provider.kind)
+        if key is None:
+            # Removed between choose() and reading the secret.
+            return await self.resolve(user_id, AUTO, tier, fallback, effort)
         try:
             secret = self.vault.open(key.key_cipher, user_id, provider.kind)
         except VaultError as exc:

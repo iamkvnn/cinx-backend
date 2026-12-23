@@ -119,6 +119,16 @@ public class AiLessonBuildService implements IAiLessonBuildService {
                         Map.of("reason", "NOT_IN_PLAN"));
             }
         }
+        if (command.chatTurnId() != null) {
+            if (kind != AiBuildKind.VIDEO) {
+                throw new BadRequestException(ErrorCode.BAD_REQUEST, "Only video exports accept a chat turn");
+            }
+            // This is a correlation key only. Editor access was checked above.
+            Optional<AiLessonBuild> existing = builds.findByLessonIdOrderByCreatedAtDesc(lessonId).stream()
+                    .filter(b -> courseId.equals(b.getCourseId()) && command.draftId().trim().equals(b.getDraftId()))
+                    .filter(b -> command.chatTurnId().equals(b.getChatTurnId())).findFirst();
+            if (existing.isPresent()) return toView(existing.get());
+        }
         if (builds.existsByLessonIdAndStatusIn(lessonId, List.of(AiBuildStatus.QUEUED, AiBuildStatus.RUNNING))) {
             throw new ConflictException(ErrorCode.RESOURCE_ALREADY_EXISTS, "BUILD_ALREADY_RUNNING");
         }
@@ -150,7 +160,7 @@ public class AiLessonBuildService implements IAiLessonBuildService {
         LessonStyleSnapshot style = withLessonSet(lessonStyles.snapshot(courseId), draft);
         AiLessonBuild saved = insert(AiLessonBuild.builder()
                 .courseId(courseId).lessonId(lessonId).kind(kind).status(AiBuildStatus.QUEUED).percent(0)
-                .draftId(draft.id()).draftVersion(draft.version()).voice(voice).language(draft.language())
+                .chatTurnId(command.chatTurnId()).attachWhenReady(kind == AiBuildKind.VIDEO && command.attachWhenReady()).draftId(draft.id()).draftVersion(draft.version()).voice(voice).language(draft.language())
                 .estimatedSeconds(estimatedSeconds).heldMinutes(heldMinutes)
                 .styleSnapshot(style.spec().toString()).styleVersion(style.version()).build());
         String prefix = "courses/" + courseId + "/lessons/" + lessonId + "/ai-builds/" + saved.getId() + "/";
@@ -512,7 +522,7 @@ public class AiLessonBuildService implements IAiLessonBuildService {
     private AiLessonBuildView toView(AiLessonBuild build) {
         boolean filesExist = build.getStatus() == AiBuildStatus.READY || build.getStatus() == AiBuildStatus.ATTACHED;
         return new AiLessonBuildView(build.getId(), build.getKind().name(), build.getStatus().name(), build.getPercent(),
-                build.getDraftId(), build.getDraftVersion(), build.getEstimatedSeconds(), build.getDurationSeconds(),
+                build.getDraftId(), build.getChatTurnId(), build.isAttachWhenReady(), build.getVoice(), build.getDraftVersion(), build.getEstimatedSeconds(), build.getDurationSeconds(),
                 build.getHeldMinutes(), build.getChargedMinutes(),
                 new AiLessonBuildView.Files(url(filesExist, build.getPdfKey()), url(filesExist, build.getVideoKey()),
                         url(filesExist, build.getSubtitlesKey()), url(filesExist, build.getPptxKey())),

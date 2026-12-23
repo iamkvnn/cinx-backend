@@ -1,5 +1,5 @@
 import { printPayload, withPageStyle, type BuildDeps } from "../build.js";
-import { failed, short } from "../outcome.js";
+import { failed, diagnostic, short } from "../outcome.js";
 import type { BuildResult, LessonBuildRequested } from "../types.js";
 import { buildPptx, PPTX_CONTENT_TYPE } from "./pptx.js";
 import { buildTemplatePptx } from "./pptx-template.js";
@@ -15,7 +15,7 @@ async function fetchLogos(request: LessonBuildRequested, deps: BuildDeps): Promi
     try {
       logos[side] = await deps.store.get(key);
     } catch (err) {
-      deps.log(`build ${request.buildId}: logo ${key} cannot be read, the PPTX leaves it out: ${short(err)}`);
+      deps.log(`build ${request.buildId}: logo ${key} cannot be read, the PPTX leaves it out: ${diagnostic(err)}`);
     }
   }
   return logos;
@@ -31,7 +31,7 @@ async function buildSlidesPptx(request: LessonBuildRequested, deps: BuildDeps): 
       source = await deps.store.get(template.sourceKey);
     } catch (err) {
       // the instructor may have deleted the template since; the style keeps its layouts, so the deck is still made, on the plain layout
-      deps.log(`build ${request.buildId}: template ${template.sourceKey} cannot be read, the PPTX uses the plain layout: ${short(err)}`);
+      deps.log(`build ${request.buildId}: template ${template.sourceKey} cannot be read, the PPTX uses the plain layout: ${diagnostic(err)}`);
     }
     if (source) return buildTemplatePptx(source, lesson, template.mapping);
   }
@@ -52,14 +52,14 @@ export async function runSlidesBuild(request: LessonBuildRequested, deps: BuildD
     pdf = await withPageStyle(request, deps, (style) => deps.renderer.render(printPayload(request, style, "slides")));
     pptx = await buildSlidesPptx(request, deps);
   } catch (err) {
-    deps.log(`build ${buildId} could not be rendered: ${short(err)}`);
+    deps.log(`build ${buildId} could not be rendered: ${diagnostic(err)}`);
     return failed(buildId, "RENDER_FAILED", short(err));
   }
   try {
     await deps.store.put(pdfKey, pdf.pdf, "application/pdf");
     await deps.store.put(pptxKey, pptx, PPTX_CONTENT_TYPE);
   } catch (err) {
-    deps.log(`build ${buildId} could not be uploaded: ${short(err)}`);
+    deps.log(`build ${buildId} could not be uploaded: ${diagnostic(err)}`);
     return failed(buildId, "UPLOAD_FAILED", short(err));
   }
   return {

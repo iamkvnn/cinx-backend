@@ -5,11 +5,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.actions.entities import PendingAction
+from app.actions.execution import ActionExecutor
 from app.actions.service import ActionService
 from app.actions.types import ActionStatus, ApproverRule, action_types
 from app.actions.workflow import run_action
 from app.agent.registry import registry
-from app.core.database import get_db
+from app.core.database import SessionLocal, get_db
 from app.core.problem import ProblemDetailException
 from app.security.auth import RequestUser, current_user, require_permission
 
@@ -85,7 +86,13 @@ async def revise(
 
 @router.get("/{action_id}")
 async def get_action(action_id: str, db: AsyncSession = Depends(get_db), user: RequestUser = Depends(current_user)):
-    return view(await ActionService(db).get_visible(action_id, user))
+    action = await ActionService(db).get_visible(action_id, user)
+    if (action.error_code == "RECONCILIATION_REQUIRED" and action.type == "learning_path.create"
+            and action.decided_by == user.user_id):
+        await db.refresh(action, with_for_update=True)
+        if action.error_code == "RECONCILIATION_REQUIRED":
+            await ActionExecutor(SessionLocal).reconcile(db, action, user.token)
+    return view(action)
 
 
 @router.post("/{action_id}/approve")
@@ -96,7 +103,7 @@ async def approve(
     user: RequestUser = Depends(current_user),
 ):
     """Approve and carry out the action now, with the approver's own authority."""
-    service = ActionService(db, runner=run_action)
+    service = ActionService(db, runner=lambda key, token: run_action(key, token, request.version))
     await _require_decider(service, action_id, user)
     return view(await service.approve(action_id, user, request.version))
 
@@ -124,6 +131,7 @@ def view(action: PendingAction, origin: str | None = None) -> dict:
         # ASSISTANT or LEARNER wrote the first version; only the list carries it
         "origin": origin,
         "id": action.id,
+        "operationId": action.idempotency_key,
         "type": action.type,
         "version": action.version,
         "status": action.status,

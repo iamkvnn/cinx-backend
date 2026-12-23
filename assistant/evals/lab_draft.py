@@ -33,6 +33,14 @@ CASES = [
     ("Đếm số từ khác nhau trong một dòng", "cpp-gcc14", "PROGRAM"),
     ("Tìm các khoá học có giá trên mức trung bình từ bảng courses", "postgres-16", "PROGRAM"),
 ]
+# (description, kind, stack or image)
+WORKSPACE_CASES = [
+    ("Trang todo: thêm, xoá và đánh dấu xong một việc", "PROJECT", "web-static"),
+    ("Component đếm số ký tự còn lại của ô nhập", "PROJECT", "react-vite"),
+    ("Cài nginx làm reverse proxy trước ứng dụng ở cổng 3000", "ENVIRONMENT", "ubuntu-node"),
+    ("Tạo người dùng và phân quyền một thư mục dùng chung", "ENVIRONMENT", "ubuntu-base"),
+    ("Viết script sao lưu một thư mục thành tệp nén theo ngày", "ENVIRONMENT", "ubuntu-python"),
+]
 FLOOR = 0.8
 
 _DRY = {
@@ -57,11 +65,22 @@ async def run_case(model: Model, description: str, runtime: str, mode: str) -> t
     return payload is not None, usage.requests == 1, problems
 
 
+async def run_workspace_case(model: Model, description: str, kind: str, base: str) -> tuple[bool, bool, list[str]]:
+    usage = RunUsage()
+    stack, image = (base, None) if kind == "PROJECT" else (None, base)
+    payload, problems = await write_draft(description, None, None, model, usage, kind=kind, stack_id=stack,
+                                          image_id=image)
+    return payload is not None, usage.requests == 1, problems
+
+
 async def main(dry_run: bool) -> int:
     model = dry_run_model() if dry_run else model_for(ModelTier.DEFAULT)
     # the dry run's one fixed answer fits only the first case
     cases = CASES[:1] if dry_run else CASES
     results = [await run_case(model, *case) for case in cases]
+    if not dry_run:
+        results += [await run_workspace_case(model, *case) for case in WORKSPACE_CASES]
+        cases = [*cases, *WORKSPACE_CASES]
     for (description, runtime, mode), (passed, first_try, problems) in zip(cases, results):
         print(f"{'PASS' if passed else 'FAIL'} {'first try' if first_try else 'retried  '} {runtime} {mode}: {description[:50]}")
         for problem in ([] if passed else problems[:3]):

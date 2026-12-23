@@ -157,6 +157,15 @@ public class LessonService implements ILessonService {
                 .orElseThrow(() -> new NotFoundException("Lesson not found with id: " + lessonId));
     }
 
+    @Override
+    public boolean isPreviewVideoLesson(String courseId, String lessonId) {
+        List<Lesson> found = readableLessons(courseId, lessonId, LessonType.VIDEO);
+        if (found.isEmpty()) {
+            throw new NotFoundException("Lesson not found with id: " + lessonId);
+        }
+        return Boolean.TRUE.equals(found.get(0).getIsPreview());
+    }
+
     private List<Lesson> readableLessons(String courseId, String lessonId, LessonType lessonType) {
         return lessonRepository.findReadableByCourseAndStableId(courseId, lessonId).stream()
                 .filter(candidate -> lessonType == null || candidate.getLessonType() == lessonType)

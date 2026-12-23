@@ -152,6 +152,10 @@ public class CourseCollaborationService implements ICourseCollaborationService {
         if (membership.getStatus() == CourseMembershipStatus.ACTIVE) {
             throw new AlreadyExistException("Instructor is already an active course collaborator");
         }
+        // inviting again would silently replace the role and notify twice; the team page changes a pending role
+        if (membership.getStatus() == CourseMembershipStatus.PENDING) {
+            throw new AlreadyExistException("Instructor already has a pending invitation to this course");
+        }
         membership.setRole(request.role());
         membership.setStatus(CourseMembershipStatus.PENDING);
         membership.setInvitedBy(currentUserId);

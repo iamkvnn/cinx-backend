@@ -4,7 +4,8 @@ import asyncio
 from datetime import timedelta
 from typing import Any
 
-from pydantic_ai import FunctionToolset, RunContext
+from pydantic_ai import FunctionToolset, RunContext, Tool
+from pydantic_ai.tools import ToolDefinition
 
 from app.agent.deps import AgentDeps
 from app.agent.persona import Placement
@@ -78,7 +79,13 @@ def _only(body: Any, keys: tuple[str, ...]) -> Any:
     return {k: body.get(k) for k in keys}
 
 
-toolset = FunctionToolset([learning_course_insights, instructor_dashboard_numbers], id="instructor.class_insights")
+async def _course_open(ctx: RunContext[AgentDeps], definition: ToolDefinition) -> ToolDefinition | None:
+    # without a course the call can only be turned down
+    return definition if ctx.deps.context.courseId else None
+
+
+toolset = FunctionToolset([Tool(learning_course_insights, prepare=_course_open), instructor_dashboard_numbers],
+                          id="instructor.class_insights")
 
 class_insights = registry.register(
     Capability(
@@ -89,7 +96,8 @@ class_insights = registry.register(
         instructions=(
             "For the instructor's own numbers (new learners, rating, revenue, work waiting or overdue, certificate requests) "
             "call instructor_dashboard_numbers: they are the figures on the dashboard; quote them as they are and never "
-            "estimate. Read the class with learning_course_insights and explain what stands out: where learners stop, which "
+            "estimate. With a course open, read the class with learning_course_insights; without one, say that opening a "
+            "course shows where its learners stop. Explain what stands out: where learners stop, which "
             "quiz is hard, whether Q&A waits. Use only aggregates; never name, rank or guess about individual learners. "
             "Suggest what the instructor might change and say it is a suggestion. If a figure is missing because of the "
             "instructor's role, say so."

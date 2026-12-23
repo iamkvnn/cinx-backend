@@ -12,7 +12,7 @@ from app.tools.http import ToolHttpError
 
 async def internal_get(base_url: str, audience: str, path: str, params: dict[str, Any] | None = None,
                        transport: httpx.AsyncBaseTransport | None = None) -> Any:
-    """GET an internal endpoint; the caller has already checked the admin's permission and MFA."""
+    """GET an internal endpoint; the caller has already checked the admin's permission."""
     token = await service_access_token(audience)
     try:
         response = await _internal_get(base_url, token, path, params=params, transport=transport,

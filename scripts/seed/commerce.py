@@ -37,10 +37,13 @@ def money(value) -> Decimal:
     return Decimal(str(value)).quantize(CENT, rounding=ROUND_HALF_UP)
 
 
+PAID_ORDERS = 50
+ORDER_DAYS = 90
+
+
 def build(w: World):
     vouchers = _vouchers(w)
     _orders(w, vouchers)
-    _free_enrollments(w)
     _carts_and_wishlists(w)
     _subscriptions(w)
 
@@ -80,59 +83,79 @@ def _pick_voucher(w: World, vouchers, user, at, subtotal, items, has_paid) -> di
 
 
 def _orders(w: World, vouchers):
-    s = w.store
-    paid_courses = [c for c in w.live_courses if c.effective_price > 0]
-    buyers = w.by_kind("learner", "applicant") + w.rng.sample(w.by_kind("instructor"), 8)
-    for user in buyers:
-        owned: set[str] = set()
-        has_paid = False
-        sessions = w.rng.choices([0, 1, 2, 3, 4, 5, 6, 8, 10, 12], weights=[4, 6, 8, 10, 11, 11, 10, 8, 6, 4])[0]
-        # an hour before now at the latest, so payment and grant times stay in the past
-        times = sorted(w.between(user.created_at, w.now - dt.timedelta(hours=1)) for _ in range(sessions))
-        for at in times:
-            available = [c for c in paid_courses if c.id not in owned and c.published_at <= at
-                         and c.instructor.id != user.id]
-            if not available:
-                continue
-            k = min(len(available), w.rng.choices([1, 2, 3], weights=[75, 20, 5])[0])
-            courses = w.rng.sample(available, k)
-            age_hours = (w.now - at).total_seconds() / 3600
-            roll = w.rng.random()
-            status = "PENDING" if age_hours < 72 and roll < 0.35 else ("CANCELLED" if roll < 0.10 else "PAID")
-            order_id = sid("order", user.id, at.isoformat())
-            subtotal = sum((money(c.effective_price) for c in courses), Decimal("0"))
-            voucher = _pick_voucher(w, vouchers, user, at, subtotal, k, has_paid) if w.rng.random() < 0.3 else None
-            discount = _discount(voucher, subtotal) if voucher else Decimal("0.00")
-            total = subtotal - discount
-            if total <= 0:
-                status = "PAID"
-            paid_at = at + dt.timedelta(minutes=w.rng.randint(1, 9)) if status == "PAID" else None
-            cancelled_at = at + dt.timedelta(hours=w.rng.randint(1, 30)) if status == "CANCELLED" else None
-            s.add("commercedb", "commerce_order", id=order_id, user_id=user.id, total_amount=total, status=status,
-                  paid_at=paid_at, original_amount=subtotal, discount_amount=discount,
-                  voucher_code=voucher["code"] if voucher else None, voucher_discount_type=voucher["type"] if voucher else None,
-                  voucher_discount_value=money(voucher["value"]) if voucher else None,
-                  idempotency_key=sid("checkout", order_id),
-                  request_fingerprint=hashlib.sha256((voucher["code"].upper() if voucher else "NO_VOUCHER").encode()).hexdigest(),
-                  created_at=at, cancelled_at=cancelled_at)
-            _lines(w, order_id, courses, subtotal, discount)
-            if voucher:
-                _redeem(w, voucher, user, order_id, subtotal, discount, at)
-            _payments(w, order_id, status, total, at, paid_at, cancelled_at)
-            if status == "PAID":
-                has_paid = True
-                owned.update(c.id for c in courses)
-                for c in courses:
-                    w.enrollments.append(Enrollment(user=user, course=c, at=paid_at + dt.timedelta(seconds=w.rng.randint(1, 20)),
-                                                    source="PURCHASE", order_id=order_id))
-                s.add("reportingdb", "order_projection", order_id=order_id, user_id=user.id, total_price=subtotal,
-                      discounted=discount, status="PAID", order_date=paid_at, updated_at=paid_at)
+    """PAID_ORDERS paid orders spread over ORDER_DAYS, then a few cancelled and pending ones."""
+    learners = w.by_kind("learner")
+    owned: dict[str, set[str]] = {u.id: set() for u in learners}
+    paid: set[str] = set()
+
+    def place(user, at, status):
+        available = [c for c in w.live_courses if c.id not in owned[user.id] and c.published_at <= at]
+        if not available:
+            return False
+        courses = w.rng.sample(available, min(len(available), w.rng.choices([1, 2], weights=[75, 25])[0]))
+        _order(w, vouchers, user, courses, at, status, user.id in paid)
+        if status == "PAID":
+            paid.add(user.id)
+            owned[user.id].update(c.id for c in courses)
+        return True
+
+    def moment(max_days, min_days):
+        return w.now - dt.timedelta(minutes=w.rng.randint(int(min_days * 1440), int(max_days * 1440)))
+
+    # everyone buys once at the start, so each learner has a history to show
+    times = [moment(ORDER_DAYS, ORDER_DAYS - 12) for _ in learners]
+    buyers = list(learners)
+    for _ in range(PAID_ORDERS - len(learners)):
+        times.append(moment(ORDER_DAYS - 12, 0.05))
+        buyers.append(w.rng.choice(learners))
+    for at, user in sorted(zip(times, buyers), key=lambda pair: pair[0]):
+        place(user, at, "PAID")
+    for status, count, days in (("CANCELLED", 5, ORDER_DAYS), ("PENDING", 3, 2)):
+        for _ in range(count):
+            place(w.rng.choice(learners), moment(days, 0.05), status)
+    for c in w.live_courses:
+        w.store.add("reportingdb", "course_title_projection", course_id=c.id, title=c.title, updated_at=c.published_at)
     for v in vouchers:
         v["row"]["used_count"] = v["used"]
 
 
-def _lines(w: World, order_id, courses, subtotal: Decimal, discount: Decimal):
-    shares, remaining = [], discount
+def _order(w: World, vouchers, user, courses, at, status, has_paid):
+    s = w.store
+    order_id = sid("order", user.id, at.isoformat())
+    subtotal = sum((money(c.effective_price) for c in courses), Decimal("0"))
+    voucher = _pick_voucher(w, vouchers, user, at, subtotal, len(courses), has_paid) if w.rng.random() < 0.2 else None
+    discount = _discount(voucher, subtotal) if voucher else Decimal("0.00")
+    total = subtotal - discount
+    paid_at = min(w.now, at + dt.timedelta(minutes=w.rng.randint(1, 9))) if status == "PAID" else None
+    cancelled_at = min(w.now, at + dt.timedelta(hours=w.rng.randint(1, 30))) if status == "CANCELLED" else None
+    s.add("commercedb", "commerce_order", id=order_id, user_id=user.id, total_amount=total, status=status,
+          paid_at=paid_at, original_amount=subtotal, discount_amount=discount,
+          voucher_code=voucher["code"] if voucher else None, voucher_discount_type=voucher["type"] if voucher else None,
+          voucher_discount_value=money(voucher["value"]) if voucher else None,
+          idempotency_key=sid("checkout", order_id),
+          request_fingerprint=hashlib.sha256((voucher["code"].upper() if voucher else "NO_VOUCHER").encode()).hexdigest(),
+          created_at=at, cancelled_at=cancelled_at)
+    platform_fee = _lines(w, order_id, courses, subtotal, discount, status == "PAID")
+    if voucher:
+        _redeem(w, voucher, user, order_id, subtotal, discount, at)
+    _payments(w, order_id, status, total, at, paid_at, cancelled_at)
+    if status == "PAID":
+        for c in courses:
+            granted = min(w.now, paid_at + dt.timedelta(seconds=w.rng.randint(1, 20)))
+            w.enrollments.append(Enrollment(user=user, course=c, at=granted, source="PURCHASE", order_id=order_id))
+        s.add("reportingdb", "order_projection", order_id=order_id, user_id=user.id, total_price=subtotal,
+              discounted=discount, status="PAID", order_date=paid_at, updated_at=paid_at,
+              placed_at=at, paid_at=paid_at, platform_fee=platform_fee)
+    else:
+        # as reporting records a status change: the amount to pay, no discount, no fee
+        s.add("reportingdb", "order_projection", order_id=order_id, user_id=user.id, total_price=total,
+              discounted=Decimal("0.00"), status=status, order_date=at, updated_at=cancelled_at or at,
+              placed_at=at, paid_at=None, platform_fee=None)
+
+
+def _lines(w: World, order_id, courses, subtotal: Decimal, discount: Decimal, paid: bool) -> Decimal:
+    """Writes the order's lines and returns the platform's share of them, rounded per line as reporting does."""
+    shares, remaining, fee = [], discount, Decimal("0.00")
     for i, c in enumerate(courses):
         price = money(c.effective_price)
         if i == len(courses) - 1:
@@ -146,6 +169,11 @@ def _lines(w: World, order_id, courses, subtotal: Decimal, discount: Decimal):
         w.store.add("commercedb", "commerce_order_item", id=sid("order-item", order_id, c.id), order_id=order_id,
                     course_id=c.id, title_snapshot=c.title, price_snapshot=price, instructor_id=c.instructor.id,
                     allocated_amount=price - share, platform_fee_percent=PLATFORM_FEE)
+        if paid:
+            w.store.add("reportingdb", "order_line_projection", id=f"{order_id}:{c.id}", order_id=order_id, course_id=c.id,
+                        title=c.title, allocated_amount=price - share, platform_fee_percent=PLATFORM_FEE)
+        fee += ((price - share) * PLATFORM_FEE / Decimal(100)).quantize(CENT, rounding=ROUND_HALF_UP)
+    return fee
 
 
 def _redeem(w: World, v, user, order_id, subtotal, discount, at):
@@ -200,7 +228,7 @@ def _free_enrollments(w: World):
 def _carts_and_wishlists(w: World):
     owned = {(e.user.id, e.course.id) for e in w.enrollments}
     paid = [c for c in w.live_courses if c.effective_price > 0]
-    for user in w.by_kind("learner", "applicant"):
+    for user in w.by_kind("learner"):
         rest = [c for c in paid if (user.id, c.id) not in owned]
         if not rest:
             continue
@@ -221,7 +249,7 @@ def _subscriptions(w: World):
     s = w.store
     period_start = dt.datetime(w.now.year, w.now.month, 1)
     period_end = first_of_next_month(w.now)
-    for u in w.users:
+    for u in [u for u in w.users if not u.external]:
         subject = sid("subject", u.id)
         sub = sid("subscription", u.id)
         created = u.created_at + dt.timedelta(seconds=5)

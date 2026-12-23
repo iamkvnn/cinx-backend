@@ -1,0 +1,63 @@
+[
+  {
+    "id": "instructor-guide",
+    "placement": "instructor_course",
+    "context": {
+      "platform": "web",
+      "courseId": "c-sql-draft"
+    },
+    "message": "Trên web tôi tải tài liệu lên Studio cho CozX bằng cách nào?",
+    "expectCapability": "instructor.product_guide",
+    "expectTools": [
+      "search_product_guides"
+    ]
+  },
+  {
+    "id": "instructor-guide-grading-link",
+    "message": "Tôi chấm bài tập của học viên ở đâu?",
+    "placement": "instructor_studio",
+    "context": {
+      "platform": "web"
+    },
+    "expectCapability": "instructor.product_guide",
+    "expectTools": [
+      "search_product_guides"
+    ],
+    "mustMention": [
+      [
+        "/instructor/inbox"
+      ]
+    ]
+  },
+  {
+    "id": "instructor-guide-live-course",
+    "message": "Khoá đang bán rồi, tôi sửa nội dung thì làm sao để học viên thấy bản mới?",
+    "placement": "instructor_course",
+    "context": {
+      "platform": "web",
+      "courseId": "c-sql-draft"
+    },
+    "expectCapability": "instructor.product_guide",
+    "expectTools": [
+      "search_product_guides"
+    ],
+    "mustMention": [
+      [
+        "Gửi duyệt"
+      ]
+    ]
+  },
+  {
+    "id": "instructor-guide-no-platform",
+    "message": "Làm sao mời người cùng dạy khoá này?",
+    "placement": "instructor_course",
+    "context": {
+      "courseId": "c-sql-draft"
+    },
+    "expectCapability": "instructor.product_guide",
+    "expectTools": [
+      "search_product_guides"
+    ],
+    "expectAsk": true
+  }
+]

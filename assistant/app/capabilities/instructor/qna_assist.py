@@ -51,13 +51,19 @@ async def lesson_transcript_search(ctx: RunContext[AgentDeps], query: str) -> di
                                         "excerpt": p.content, "matchedBy": p.matched_by} for p in passages]}
 
 
+async def qna_not_covered(ctx: RunContext[AgentDeps]) -> dict[str, Any]:
+    """Call this when neither the videos nor the materials cover the question. Your reply is then shown to the instructor
+    as a note and is not put in the reply box."""
+    return {"next": "Tell the instructor in one short line that the course does not cover this question."}
+
+
 def _read_question_first(turn, deps) -> str | None:
     if called(turn, {"qna_get_question"}):
         return None
     return "Read the learner's question with qna_get_question (the page reports its questionId) before drafting."
 
 
-toolset = FunctionToolset([qna_get_question, lesson_transcript_search, materials_search], id="instructor.qna_assist")
+toolset = FunctionToolset([qna_get_question, lesson_transcript_search, materials_search, qna_not_covered], id="instructor.qna_assist")
 
 qna_assist = registry.register(
     Capability(
@@ -69,8 +75,8 @@ qna_assist = registry.register(
         instructions=(
             "Your final message is the answer draft itself, written as the instructor to the learner, in the learner's "
             "language, warm and short. Ground it in lesson_transcript_search and materials_search results and cite "
-            "them inline as (Bài <lesson title>, [mm:ss]) or (<file>, <page>). If neither covers the question, say in "
-            "one line to the instructor that the course does not cover it, and do not invent an answer. Do not add a "
+            "them inline as (Bài <lesson title>, [mm:ss]) or (<file>, <page>). If neither covers the question, call "
+            "qna_not_covered, then say so in one line to the instructor, and do not invent an answer. Do not add a "
             "greeting to the instructor or comments around the draft: it goes straight into their reply box."
         ),
         toolset=toolset,

@@ -112,7 +112,7 @@ Files matching `env/**/*.env` are ignored by Git; only the `*.env.example` templ
 
 Review `AUTH_ISSUER_URI`, `GATEWAY_URL`, `CORS_ALLOWED_ORIGINS` and the Firebase credential path in the copied files. Observability is optional: `docker compose --profile observability up -d`.
 
-`scripts/check-env.sh` fails when a template and the `${VAR}` placeholders in the service configs drift apart; the `Env Config CI` workflow runs it. Each service CI runs `mvn clean verify` and builds its image without pushing it. There is no deploy workflow, so add a separately approved release workflow when a target environment exists. Do not reuse development credentials there.
+`scripts/check-env.sh` fails when a template and the `${VAR}` placeholders in the service configs drift apart; run it by hand. CI (`.github/workflows/ci.yml`) tests and builds the changed services. A push to `main` runs `deploy.yml`, which publishes the images and rolls them out to the VPS and the worker; `e2e.yml` is run by hand on `main`. Do not reuse development credentials there.
 
 ### Migrating an existing setup
 

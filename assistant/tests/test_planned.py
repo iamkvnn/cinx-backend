@@ -9,7 +9,7 @@ from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
 from sqlalchemy import select
 
-from app.agent import planned, router
+from app.agent import planned
 from app.llm import structured
 from evals import fixtures
 from tests import support
@@ -21,16 +21,18 @@ ASK = "build me a learning path"
 class PlannedTest(ChatTestBase):
     async def asyncSetUp(self):
         await super().asyncSetUp()
-        router._vectors.clear()
         structured._prompted.clear()
         self.calls: list[str] = []
-        self.intent = "create"
+        self.intent, self.new_path = "create", True
 
     def chat(self):
         from app.sessions.chat import ChatService
         from app.tools.http import ServiceClient
 
         def write(messages, info):
+            routed = support.picks(info, "learner.learning_path", new_path=self.new_path)
+            if routed:
+                return routed
             asked = messages[-1].parts[-1].content
             if "<catalog>" in asked:
                 self.calls.append("plan")
@@ -101,6 +103,11 @@ class PlannedTest(ChatTestBase):
         self.assertEqual(self.calls[:2], ["brief", "agent"])
         self.assertIn("done", [e["event"] for e in events])
 
+    async def test_a_question_about_a_path_is_not_planned(self):
+        self.new_path = False
+        await self.send()
+        self.assertEqual(set(self.calls), {"agent"})
+
     def test_a_plan_over_the_learners_limits_is_sent_back(self):
         from app.agent.planned import Phase, Plan, problems
 
@@ -112,11 +119,6 @@ class PlannedTest(ChatTestBase):
         wrong = " ".join(problems(Plan(**fields, max_lessons=3, max_price=500000, left_out=[2]), lessons, prices))
         for said in ("at most 3 lessons", "599000 VND", "leave out lessons [2]"):
             self.assertIn(said, wrong)
-
-    def test_every_new_path_example_is_one_the_router_knows(self):
-        from app.capabilities.learner.learning_path import learning_path
-
-        self.assertLessEqual(planned.NEW_PATH, set(learning_path.examples))
 
 
 if __name__ == "__main__":

@@ -36,7 +36,6 @@ def import_entities() -> None:
     import app.memory.entities  # noqa: F401
     import app.materials.entities  # noqa: F401
     import app.practice.entities  # noqa: F401
-    import app.lab_drafts.entities  # noqa: F401
     import app.lesson_drafts.entities  # noqa: F401
     import app.suggestions.entities  # noqa: F401
     import app.reports.entities  # noqa: F401

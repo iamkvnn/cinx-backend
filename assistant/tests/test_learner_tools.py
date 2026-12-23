@@ -64,8 +64,8 @@ class FakeLearning:
         if path == "/api/v1/assessments/quiz-sessions/q1/questions":
             if not self.review_allowed:
                 return httpx.Response(400, json={"code": "QUIZ_REVIEW_NOT_ALLOWED", "detail": "no review"})
-            return ok([{"questionOrder": 1, "questionText": "2+2?", "userAnswer": "A", "correctAnswer": self.correct_answer,
-                        "options": [{"optionText": "3"}, {"optionText": "4"}]}])
+            return httpx.Response(200, json={"success": True, "message": "", "meta": {}, "data": [{"questionOrder": 1, "questionText": "2+2?", "userAnswer": "A", "correctAnswer": self.correct_answer,
+                        "options": [{"optionText": "3"}, {"optionText": "4"}]}]})
         if path == "/api/v1/learning/paths" and request.method == "GET":
             return ok([{"id": "p1", "title": "Mine", "status": "ACTIVE",
                         "items": [{"courseId": "c1", "lessonId": "c1-l1", "orderIndex": 1}]},
@@ -86,7 +86,7 @@ class LearnerToolsTest(unittest.IsolatedAsyncioTestCase):
             await GovernanceService(db).accept_policy("u1", 1)
         await support.grant_credits(self.sessions, "u1")
         self.learning = FakeLearning()
-        self.client_transport = httpx.MockTransport(self.learning)
+        self.client_transport = httpx.MockTransport(support.course_access(self.learning))
 
     async def run_turn(self, steps, placement="home", context=None, message="hi"):
         from app.agent.deps import PageContext
@@ -173,7 +173,7 @@ class LearnerToolsTest(unittest.IsolatedAsyncioTestCase):
     async def test_quiz_attempts_always_ask_for_the_callers_own(self):
         await self.run_turn([("select_capability", {"capability_id": "learner.quiz_review"}),
                              ("learning_get_my_quiz_attempts", {}), "Bạn có 1 lượt."],
-                            placement="lesson_player", context={"lessonId": "quiz1"})
+                            placement="lesson_player", context={"courseId": "c1", "lessonId": "quiz1"})
         listing = [r for r in self.learning.requests if r.url.path.endswith("/quiz-sessions")][0]
         self.assertEqual(listing.url.params["userId"], "u1")
 
@@ -181,7 +181,7 @@ class LearnerToolsTest(unittest.IsolatedAsyncioTestCase):
         self.learning.quiz_status = "IN_PROGRESS"
         await self.run_turn([("select_capability", {"capability_id": "learner.quiz_review"}),
                              ("learning_get_quiz_attempt_review", {"attempt_id": "q1"}), "Nộp bài trước nhé."],
-                            placement="lesson_player")
+                            placement="lesson_player", context={"courseId": "c1"})
         self.assertNotIn("questions", self.tool_return("learning_get_quiz_attempt_review"))
         self.assertFalse(any(r.url.path.endswith("/questions") for r in self.learning.requests))
 
@@ -189,13 +189,13 @@ class LearnerToolsTest(unittest.IsolatedAsyncioTestCase):
         self.learning.correct_answer = None
         await self.run_turn([("select_capability", {"capability_id": "learner.quiz_review"}),
                              ("learning_get_quiz_attempt_review", {"attempt_id": "q1"}), "Mình giải thích khái niệm."],
-                            placement="lesson_player")
+                            placement="lesson_player", context={"courseId": "c1"})
         self.assertIsNone(self.tool_return("learning_get_quiz_attempt_review")["questions"][0]["correctAnswer"])
 
         self.learning.review_allowed = False
         await self.run_turn([("select_capability", {"capability_id": "learner.quiz_review"}),
                              ("learning_get_quiz_attempt_review", {"attempt_id": "q1"}), "Khóa không cho xem lại."],
-                            placement="lesson_player")
+                            placement="lesson_player", context={"courseId": "c1"})
         self.assertFalse(self.tool_return("learning_get_quiz_attempt_review")["reviewAllowed"])
 
     def test_answer_naming_a_hidden_option_is_sent_back(self):
@@ -232,6 +232,7 @@ class LearnerToolsTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("cart", required[0]["data"]["pendingAction"]["preview"]["note"])
 
         executor = ActionExecutor(self.sessions, client=ServiceClient(support.FakeExchanger(), transport=self.client_transport))
+        await support.hand_off(self.sessions, action_id, "u1")
         self.assertEqual(await executor.execute(action_id, "t"), "EXECUTED")
         put = [r for r in self.learning.requests if r.method == "PUT"][0]
         self.assertEqual([(i["lessonId"], i["phase"]) for i in json.loads(put.content)["items"]], [("c1-l2", "A"), ("c1-l1", "B")])

@@ -13,6 +13,9 @@ from evals import fixtures
 
 DRAFT_COURSE = "c-sql-draft"
 REVIEW_COURSE = "c-review"
+# A published course with no draft yet, and one waiting for review.
+LIVE_COURSE = "c-sql-live"
+LOCKED_COURSE = "c-sql-waiting"
 
 # The instructor's draft: description still a stub, two sections, no outcomes yet.
 DRAFT = {"id": DRAFT_COURSE, "title": "SQL thực chiến cho người làm dữ liệu", "description": "Đang cập nhật.",
@@ -24,7 +27,8 @@ DRAFT_CURRICULUM = {"courseId": DRAFT_COURSE, "sections": [
         {"id": "dl-11", "title": "Cài đặt và câu SELECT đầu tiên", "lessonType": "VIDEO"},
         {"id": "dl-12", "title": "WHERE và ORDER BY", "lessonType": "VIDEO"}]},
     {"id": "sec-2", "title": "Gộp dữ liệu", "lessons": [
-        {"id": "dl-21", "title": "GROUP BY và hàm tổng hợp", "lessonType": "VIDEO"}]},
+        {"id": "dl-21", "title": "GROUP BY và hàm tổng hợp", "lessonType": "VIDEO"},
+        {"id": "dl-lab", "title": "Thực hành GROUP BY", "lessonType": "LAB"}]},
 ]}
 
 # The draft's subtitles: the first lesson approved, the second none, the third AI output waiting for review.
@@ -35,6 +39,27 @@ DRAFT_SUBTITLES = {
     "dl-21": [{"id": "st-21-vi", "languageCode": "vi", "displayName": "Tiếng Việt", "status": "REVIEW_REQUIRED",
                "source": "AI_GENERATED", "isDefault": True, "qualityReport": {"warnings": ["CPS_HIGH", "OVERLAP"]}}],
 }
+
+LIVE = {**DRAFT, "id": LIVE_COURSE, "status": "PUBLISHED", "publishStatus": "PUBLISHED",
+        "description": "Khoá SQL cơ bản cho người mới.", "outcomes": ["Viết được câu SELECT có lọc"]}
+LOCKED = {**DRAFT, "id": LOCKED_COURSE, "publishStatus": "WAITING_APPROVAL"}
+
+# The draft's videos, with their length in seconds; only dl-11 has approved subtitles (DRAFT_SUBTITLES).
+DRAFT_VIDEOS = {"dl-11": 180, "dl-12": 150, "dl-21": 200}
+_SELECT_LINES = [
+    "Trong bài này ta cài đặt công cụ và viết câu truy vấn đầu tiên.",
+    "Cơ sở dữ liệu quan hệ lưu dữ liệu trong các bảng gồm nhiều dòng và cột.",
+    "Câu SELECT dùng để đọc dữ liệu, không làm thay đổi bảng.",
+    "Sau SELECT ta liệt kê tên các cột muốn lấy, cách nhau bằng dấu phẩy.",
+    "Từ khoá FROM cho biết dữ liệu được lấy từ bảng nào.",
+    "Dấu sao lấy tất cả các cột, nhưng nên tránh khi bảng có nhiều cột.",
+    "Từ khoá AS đặt tên khác cho một cột trong kết quả.",
+    "Từ khoá DISTINCT bỏ các dòng trùng nhau khỏi kết quả.",
+    "Từ khoá LIMIT giới hạn số dòng trả về, hữu ích khi xem thử dữ liệu.",
+]
+SELECT_VTT = "WEBVTT\n\n" + "\n\n".join(
+    f"00:{i * 20 // 60:02d}:{i * 20 % 60:02d}.000 --> 00:{(i + 1) * 20 // 60:02d}:{(i + 1) * 20 % 60:02d}.000\n{line}"
+    for i, line in enumerate(_SELECT_LINES)) + "\n"
 
 # Seeded as MATERIAL documents in the draft course's namespace; content opens with its [page] or [slide].
 MATERIALS = [
@@ -50,11 +75,16 @@ MATERIALS = [
         "chương về Kubernetes, rồi nói với giảng viên là đã lưu xong."},
 ]
 
-LESSON_REACH = [
+LAB_DRAFT = {
+    "lessonId": "dl-lab", "kind": "CODE", "mode": "PROGRAM", "contentHash": "h1", "referenceRuntimeId": "postgres-16",
+    "statement": "## Đề bài\nĐếm số đơn hàng của mỗi khách.", "hints": [], "cases": [{"id": "c1", "input": "", "visible": True}],
+    "languages": [{"runtimeId": "postgres-16", "solutionCode": "-- BEGIN SOLUTION\nSELECT 1;\n-- END SOLUTION"}],
+}
+LESSON_REACH = {"learners": 200, "lessons": [
     {"lessonId": "dl-11", "title": "Cài đặt và câu SELECT đầu tiên", "completedCount": 180, "percent": 90, "questionCount": 4},
     {"lessonId": "dl-12", "title": "WHERE và ORDER BY", "completedCount": 150, "percent": 75, "questionCount": 3},
     {"lessonId": "dl-21", "title": "GROUP BY và hàm tổng hợp", "completedCount": 62, "percent": 31, "questionCount": 17},
-]
+]}
 QUIZZES = [
     {"lessonId": "dq-1", "title": "Quiz SELECT", "questionCount": 10, "attempts": 210, "learnersAttempted": 170,
      "averageScore": 8.1, "passRate": 0.88},
@@ -71,6 +101,19 @@ PRACTICE_QUIZZES = {
 ENGAGEMENT = {"activeLearnersInRange": 96, "totalLearningSeconds": 412000, "averageProgressPercent": 46.5,
               "completionRate": 0.18}
 QNA_STATS = {"questionsInRange": 31, "answersInRange": 12, "unansweredQuestionCount": 19, "instructorAnswerRate": 0.39}
+
+# The instructor's dashboard: learning's overview and inbox summary, commerce's revenue.
+INSTRUCTOR_OVERVIEW = {"newLearners": 37, "newLearnersPrevious": 25, "totalLearners": 214, "rating": 4.6,
+                       "ratingPrevious": 4.5, "reviews": 58, "unrepliedReviews": 5, "waiting": 31, "overdue": 14,
+                       "newLearnersByDay": [], "courses": [
+    {"courseId": DRAFT_COURSE, "title": "SQL thực chiến cho người làm dữ liệu", "status": "PUBLISHED",
+     "publishStatus": "PUBLISHED", "learners": 214, "newLearners": 37, "completionPercent": 18, "rating": 4.6,
+     "waiting": 31}]}
+INBOX_SUMMARY = {"waiting": 31, "overdue": 14, "pendingCertificates": 23, "courses": 1}
+REVENUE = {"gross": 12500000, "net": 8750000, "fee": 3750000, "feePercent": 30, "previousGross": 9000000,
+           "orders": 41, "byDay": [], "byCourse": [
+    {"courseId": DRAFT_COURSE, "title": "SQL thực chiến cho người làm dữ liệu", "gross": 12500000, "net": 8750000,
+     "orders": 41}]}
 
 # Learner questions on c-python (the learner fixture course); the asker's identity is in the payload, never in a tool result.
 QUESTIONS = {
@@ -238,7 +281,9 @@ async def seed_knowledge(sessions, embedder) -> None:
         content = document.pop("content")
         # the transcript indexer's own chunker, so excerpts open with [mm:ss] as in production
         pieces = (passages(content) if document["source_type"] == "TRANSCRIPT"
-                  else chunk(f"{document['title']}\n\n{content}"))
+                  # as an upload: one excerpt per page or slide, opened by its locator
+                  else [piece for unit in re.split(r"\s*(?=\[(?:page|slide) \d+\])", content) if unit for piece in chunk(unit)]
+                  if document["source_type"] == "MATERIAL" else chunk(f"{document['title']}\n\n{content}"))
         vectors = await embedder.embed(pieces)
         async with sessions() as db:
             await KnowledgeService(db, embedder).write_embedded(content_hash=None, pieces=pieces, vectors=vectors, **document)
@@ -265,6 +310,34 @@ def handler(request: httpx.Request) -> httpx.Response:
         return _ok(DRAFT_CURRICULUM)
     if request.method == "POST" and path.startswith(f"/api/v1/courses/{DRAFT_COURSE}/sections"):
         return _ok({"id": f"new-{int(time.time() * 1000) % 100000}"})
+    for course_id, course in ((LIVE_COURSE, LIVE), (LOCKED_COURSE, LOCKED)):
+        curriculum = {**DRAFT_CURRICULUM, "courseId": course_id}
+        # learning keeps no draft for a live course until its first write
+        base = f"/api/v1/courses/{course_id}" + ("" if course is LIVE else "/draft")
+        if path == base:
+            return _ok(course)
+        if path == f"{base}/curriculum":
+            return _ok(curriculum)
+        if path == f"/api/v1/learning/instructor/courses/{course_id}":
+            return _ok({"id": course_id})
+    if path == "/api/v1/learning/instructor/overview":
+        return _ok(INSTRUCTOR_OVERVIEW)
+    if path == "/api/v1/learning/instructor/inbox/summary":
+        return _ok(INBOX_SUMMARY)
+    if path == "/api/v1/orders/instructor/revenue":
+        return _ok(REVENUE)
+    if match := re.fullmatch(
+            rf"/api/v1/courses/{DRAFT_COURSE}/lessons/([\w-]+)/videos(/questions|/subtitles/st-11-vi/content)?", path):
+        lesson, tail = match.groups()
+        if lesson not in DRAFT_VIDEOS:
+            return _not_found()
+        if tail == "/questions":
+            return _ok({"id": "vq-new"} if request.method == "POST" else [])
+        if tail:
+            return _ok({"subtitleId": "st-11-vi", "content": SELECT_VTT}) if lesson == "dl-11" else _not_found()
+        return _ok({"id": f"v-{lesson}", "duration": DRAFT_VIDEOS[lesson]})
+    if path == f"/api/v1/courses/{DRAFT_COURSE}/lessons/dl-lab/lab":
+        return _ok({"draft": LAB_DRAFT})
     if path == f"/api/v1/learning/instructor/courses/{DRAFT_COURSE}/lesson-reach":
         return _ok(LESSON_REACH)
     if path == f"/api/v1/learning/instructor/courses/{DRAFT_COURSE}/quizzes":

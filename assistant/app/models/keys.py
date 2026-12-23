@@ -4,15 +4,16 @@ import uuid
 from typing import Any
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.problem import ProblemDetailException
 from app.llm.gateway import FIRST_PARTY
-from app.models.entities import ModelProvider, UserModelKey
+from app.models.entities import ModelEntry, ModelProvider, UserModelKey, UserModelPreference
 from app.models.probe import check_key
-from app.models.service import utcnow
+from app.models.service import AUTO, utcnow
 from app.models.vault import Vault, last4
+from app.sessions.entities import AgentSession
 
 _LABELS = {"anthropic": "Claude (Anthropic)", "openai": "ChatGPT (OpenAI)", "google": "Gemini (Google)"}
 MAX_KEY_CHARS = 400
@@ -56,6 +57,18 @@ class KeyService:
         key = (await self.db.scalars(select(UserModelKey).where(
             UserModelKey.user_id == user_id, UserModelKey.provider_kind == kind))).one_or_none()
         if key is not None:
+            # A later re-connect must not silently reactivate old own-key conversations.
+            ids = await self.db.scalars(select(ModelEntry.id).join(
+                ModelProvider, ModelEntry.provider_id == ModelProvider.id
+            ).where(ModelProvider.kind == kind))
+            refs = [f"own:{entry_id}" for entry_id in ids]
+            if refs:
+                await self.db.execute(update(AgentSession).where(
+                    AgentSession.user_id == user_id, AgentSession.model_ref.in_(refs)
+                ).values(model_ref=AUTO))
+                await self.db.execute(update(UserModelPreference).where(
+                    UserModelPreference.user_id == user_id, UserModelPreference.model_ref.in_(refs)
+                ).values(model_ref=AUTO, updated_at=utcnow()))
             await self.db.delete(key)
             await self.db.commit()
 

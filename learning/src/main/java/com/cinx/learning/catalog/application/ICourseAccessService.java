@@ -39,6 +39,9 @@ public interface ICourseAccessService {
     }
     void ensureCurrentUserOwns(String currentUserId, Course course);
     void ensureEditableCourse(String currentUserId, Course course);
+
+    /** The price and the certificate are what the course sells: an editor writes content only. */
+    void ensureCanChangeSale(String currentUserId, Course course);
     void ensureCanSubmitCourse(String currentUserId, Course course);
     void ensureCanArchiveCourse(String currentUserId, Course course);
     void ensureCanManageTeam(String currentUserId, Course course);

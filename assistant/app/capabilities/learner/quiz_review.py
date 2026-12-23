@@ -52,12 +52,13 @@ async def learning_get_quiz_attempt_review(ctx: RunContext[AgentDeps], attempt_i
         if attempt.get("status") not in FINISHED:
             return {"attemptId": attempt_id, "status": attempt.get("status"),
                     "note": "This attempt is not submitted. Do not help answer it; offer to explain the topic after."}
-        questions = await ctx.deps.client.request(LEARNING, "GET", f"{base}/questions", ctx.deps.user.token)
+        page = await ctx.deps.client.request(LEARNING, "GET", f"{base}/questions", ctx.deps.user.token, params={"size": 100})
     except ToolHttpError as exc:
         if exc.code == "QUIZ_REVIEW_NOT_ALLOWED":
             return {"attemptId": attempt_id, "reviewAllowed": False,
                     "note": "The course does not allow reviewing this quiz. Explain the topic, not the questions."}
         raise ModelRetry(exc.for_model()) from exc
+    questions = page.get("data") if isinstance(page, dict) else page
     return {
         "attemptId": attempt_id,
         "status": attempt.get("status"),
@@ -106,8 +107,6 @@ toolset = FunctionToolset([learning_get_my_quiz_attempts, learning_get_quiz_atte
 quiz_review = registry.register(
     Capability(
         id="learner.quiz_review",
-        examples=("xem lại bài quiz đã làm", "vì sao câu này mình sai", "điểm bài kiểm tra của mình",
-                  "review my quiz attempt", "ôn lại phần làm sai trong quiz"),
         persona=Persona.LEARNER,
         title="Explain my quiz",
         description="Go through a submitted quiz attempt: why an answer was wrong and what to revisit.",
@@ -121,7 +120,6 @@ quiz_review = registry.register(
         toolset=toolset,
         placements=frozenset({Placement.LESSON_PLAYER.value, Placement.COURSE_PAGE.value}),
         risk=RiskTier.MEDIUM,
-        daily_quota=40,
         answer_check=_no_hidden_answer,
         eval_suite="evals/capabilities/learner_quiz_review",
     )

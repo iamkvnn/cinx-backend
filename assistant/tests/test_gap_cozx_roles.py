@@ -3,6 +3,7 @@ import unittest
 from types import SimpleNamespace
 
 import httpx
+from pydantic_ai import ModelRetry
 
 from tests import support
 
@@ -57,7 +58,35 @@ class StudioWritesArePendingTest(unittest.IsolatedAsyncioTestCase):
         async with self.sessions() as db:
             row = await db.get(PendingAction, result["id"])
         self.assertEqual((result["status"], row.type, row.status), ("PENDING", "course.add_outline", "PENDING"))
-        self.assertEqual(self.requests, [], "a proposal must not write to learning before the instructor approves")
+        self.assertEqual({method for method, _ in self.requests}, {"GET"},
+                         "a proposal must not write to learning before the instructor approves")
+
+    async def _outline(self, draft, curriculum):
+        from app.agent.deps import PageContext
+        from app.capabilities.instructor.course_author import OutlineSection, course_propose_outline
+
+        proposed = []
+
+        async def propose(type_id, payload):
+            proposed.append(payload)
+            return {"status": "PENDING"}
+
+        http = client(lambda request: ok(curriculum if request.url.path.endswith("/curriculum") else draft))
+        section = OutlineSection.model_validate({"title": "Bắt đầu", "lessons": [{"title": "Giới thiệu ", "lessonType": "VIDEO"}]})
+        ctx = SimpleNamespace(deps=SimpleNamespace(user=support.user("i1"), client=http,
+                                                   context=PageContext(courseId="c1"), propose=propose))
+        return await course_propose_outline(ctx, [section], []), proposed
+
+    async def test_a_course_waiting_for_review_gets_no_card(self):
+        result, proposed = await self._outline({"publishStatus": "WAITING_APPROVAL"}, {"sections": []})
+        self.assertIn("COURSE_WAITING_APPROVAL", result["error"])
+        self.assertEqual(proposed, [])
+
+    async def test_an_outline_that_repeats_the_curriculum_is_refused(self):
+        with self.assertRaises(ModelRetry) as refused:
+            await self._outline({"publishStatus": "DRAFT"}, {"sections": [
+                {"id": "s1", "title": "Mở đầu", "lessons": [{"id": "l1", "title": "giới thiệu", "lessonType": "VIDEO"}]}]})
+        self.assertIn("giới thiệu", str(refused.exception).lower())
 
 
 class ClassInsightsAggregatesTest(unittest.IsolatedAsyncioTestCase):
@@ -101,7 +130,7 @@ class AdminCopilotReadsOnlyTest(unittest.TestCase):
 
         permissions = frozenset({"assistant.agent.use.admin", REVIEW, MODERATE})
         moderation = {c.id for c in registry.available(Persona.ADMIN, Placement.ADMIN_MODERATION.value, permissions, frozenset())}
-        self.assertEqual(moderation, {"admin.moderation_triage"})
+        self.assertEqual(moderation, {"admin.moderation_triage", "admin.product_guide"})
         for capability_id in ("admin.course_review", "admin.moderation_triage"):
             capability = registry.get(capability_id)
             with self.subTest(capability=capability_id):
@@ -119,7 +148,8 @@ class MetricsFixedQueriesTest(unittest.TestCase):
 
         capability = registry.get("admin.metrics")
         self.assertEqual(set(capability.toolset.tools), {"metrics_platform_overview", "metrics_finance_overview",
-                                                         "metrics_course_statistics", "metrics_course_engagement"})
+                                                         "metrics_course_statistics", "metrics_course_engagement",
+                                                         "metrics_period_overview"})
         self.assertEqual(capability.action_types, frozenset())
         for name, tool in capability.toolset.tools.items():
             properties = set(tool.function_schema.json_schema.get("properties", {}))

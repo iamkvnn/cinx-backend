@@ -27,7 +27,7 @@ flowchart LR
     Notification -->|sign-in codes by SMTP| Mailpit[Mailpit :1025]
     Learning -->|service token request| Auth
     Learning -->|OpenFeign /internal/users| User
-    Learning -->|OpenFeign /internal/reminders/text| Assistant
+    Learning -->|OpenFeign /internal/lesson-drafts| Assistant
     Notification -->|OpenFeign profile details| User
     Notification -->|OpenFeign active role recipients| Auth
     Notification -->|OpenFeign /internal| Learning
@@ -83,12 +83,12 @@ Campus and Runner send the same kind of token. Do not add an internal route to t
 | Learning | `learningdb` | Catalog, access policy/grants, entitlement projection, progress, assessment, community, certificates |
 | Notification | `notificationdb` | Notifications, delivery state, device tokens, non-authoritative entitlement projection |
 | Reporting | `reportingdb` | Event-fed account, order, enrollment and entitlement projections |
-| Recommendation | `recommendationdb` | Recommendation projections, entitlement/quota projection, interactions, knowledge, policy RAG index, legacy agent session tables |
+| Recommendation | `recommendationdb` | Recommendation projections, entitlement/quota projection, interactions, knowledge, policy RAG index |
 | Assistant | `assistantdb` (Postgres) | Assistant sessions and turns, pending actions and their audit, capability switches and usage, DBOS workflow state |
 | Campus | `campusdb` | Zones, clubs, scheduled events and reminders, community boards, reports, plan quota usage |
 | Gateway | none | Redis holds only short-lived counters (course search, sign-in rate limit) and auth's authorization-change keys, nothing persisted |
 | LiveKit | none | Voice media only; no state is persisted |
-| Subtitle AI | none | Stateless subtitle worker; files live in object storage |
+| Subtitle AI | none | No database; files live in object storage, and a job journal on disk lets a redelivered job resume |
 | Runner | none | Stateless LAB grader; learning owns the attempts, the runner only turns a job into a result |
 
 Services must not read another service's database. Use an existing internal API

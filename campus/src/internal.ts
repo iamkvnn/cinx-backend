@@ -46,11 +46,11 @@ export async function lessonOf(courseId: string, lessonId: string) {
   );
 }
 
-/** A video lesson's playable URL and length (learning). */
+/** The video a lecture plays and whether its lesson is a free preview (learning); the room decides who receives it. */
 export async function videoOf(courseId: string, lessonId: string) {
-  return getInternal<{ videoUrl?: string; duration?: number; status?: string }>(
+  return getInternal<{ videoUrl?: string; preview?: boolean }>(
     "learning",
-    `/internal/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}/videos`,
+    `/internal/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}/lecture-video`,
   );
 }
 

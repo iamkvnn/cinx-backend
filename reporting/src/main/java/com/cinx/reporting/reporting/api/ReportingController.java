@@ -4,7 +4,6 @@ import com.cinx.common.dto.ApiResponse;
 import com.cinx.reporting.reporting.api.dto.AdminDashboardResponse;
 import com.cinx.reporting.reporting.api.dto.FinanceOverviewResponse;
 import com.cinx.reporting.reporting.application.AdminDashboardService;
-import com.cinx.reporting.reporting.application.query.AdminDashboard;
 import com.cinx.reporting.reporting.api.dto.ReportingOverviewResponse;
 import com.cinx.reporting.reporting.api.mapper.ReportingOverviewMapper;
 import com.cinx.reporting.reporting.application.ReportingQueryService;
@@ -44,12 +43,7 @@ public class ReportingController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
             @RequestParam(defaultValue = "DAY") String groupBy) {
-        AdminDashboard d = dashboardService.dashboard(startDate, endDate, "MONTH".equalsIgnoreCase(groupBy));
-        return new ApiResponse<>(true, "Admin dashboard fetched successfully", new AdminDashboardResponse(
-                d.grossRevenue(), d.platformFee(), d.totalOrders(), d.paidOrders(), d.distinctBuyers(), d.enrollments(),
-                d.revenueByTime().stream().map(p -> new AdminDashboardResponse.RevenuePoint(p.label(), p.grossRevenue(), p.platformFee())).toList(),
-                d.enrollmentsByTime().stream().map(p -> new AdminDashboardResponse.EnrollmentPoint(p.label(), p.enrollmentCount())).toList(),
-                d.topCoursesByRevenue().stream().map(c -> new AdminDashboardResponse.TopCourse(c.courseId(), c.title(), c.revenue(), c.enrollmentCount())).toList(),
-                d.topCoursesByEnrollment().stream().map(c -> new AdminDashboardResponse.TopCourse(c.courseId(), c.title(), c.revenue(), c.enrollmentCount())).toList()));
+        return new ApiResponse<>(true, "Admin dashboard fetched successfully",
+                AdminDashboardResponse.of(dashboardService.dashboard(startDate, endDate, "MONTH".equalsIgnoreCase(groupBy))));
     }
 }

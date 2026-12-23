@@ -11,7 +11,9 @@ from enum import Enum
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.actions.entities import PendingAction
 from app.core.problem import ProblemDetailException
+from app.sessions.privacy import invalidate_context
 from app.memory.entities import LearnerMemory, MemoryConsent
 
 
@@ -66,7 +68,13 @@ class MemoryService:
 
     async def revoke(self, user_id: str) -> int:
         """Withdrawing consent deletes every memory with it; returns how many."""
+        await self.db.get(MemoryConsent, user_id, with_for_update=True)
+        await invalidate_context(self.db, learner=user_id)
         deleted = (await self.db.execute(delete(LearnerMemory).where(LearnerMemory.user_id == user_id))).rowcount
+        await self.db.execute(update(PendingAction).where(
+            PendingAction.actor_user_id == user_id, PendingAction.type == "memory.save",
+            PendingAction.status == "PENDING"
+        ).values(status="EXPIRED", error_code="MEMORY_CONSENT_REQUIRED"))
         await self.db.execute(delete(MemoryConsent).where(MemoryConsent.user_id == user_id))
         await self.db.commit()
         return deleted or 0
@@ -76,12 +84,13 @@ class MemoryService:
             select(LearnerMemory).where(LearnerMemory.user_id == user_id).order_by(LearnerMemory.created_at.desc()))
         return list(rows.all())
 
-    async def save_approved(self, user_id: str, kind: MemoryKind, text: str, action_id: str) -> LearnerMemory:
+    async def save_approved(self, user_id: str, kind: MemoryKind, text: str, action_id: str, proposed_at: datetime | None = None) -> LearnerMemory:
         """Carries out an approved memory.save; a second call for the same action returns the first memory."""
         existing = await self.db.scalar(select(LearnerMemory).where(LearnerMemory.source_action_id == action_id))
         if existing is not None:
             return existing
-        if not await self.consented(user_id):
+        consent = await self.db.get(MemoryConsent, user_id, with_for_update=True, populate_existing=True)
+        if not consent or (proposed_at and proposed_at < consent.granted_at):
             raise ProblemDetailException(409, "MEMORY_CONSENT_REQUIRED", "Memory is turned off for this account")
         count = len(await self.list(user_id))
         if count >= MAX_PER_USER:
@@ -100,14 +109,17 @@ class MemoryService:
         if kind is not None:
             memory.kind = kind.value
         memory.updated_at = now()
+        await invalidate_context(self.db, learner=user_id)
         await self.db.commit()
         return memory
 
     async def remove(self, memory_id: str, user_id: str) -> None:
         await self.db.delete(await self._own(memory_id, user_id))
+        await invalidate_context(self.db, learner=user_id)
         await self.db.commit()
 
     async def remove_all(self, user_id: str) -> int:
+        await invalidate_context(self.db, learner=user_id)
         deleted = (await self.db.execute(delete(LearnerMemory).where(LearnerMemory.user_id == user_id))).rowcount
         await self.db.commit()
         return deleted or 0
@@ -126,6 +138,10 @@ class MemoryService:
     async def purge_stale(self, at: datetime | None = None) -> int:
         """Twelve months without being used in a turn and a memory is deleted."""
         cutoff = (at or now()) - RETENTION
+        users = (await self.db.scalars(select(LearnerMemory.user_id).where(
+            LearnerMemory.last_used_at < cutoff).distinct())).all()
+        for user_id in users:
+            await invalidate_context(self.db, learner=user_id)
         deleted = (await self.db.execute(delete(LearnerMemory).where(LearnerMemory.last_used_at < cutoff))).rowcount
         await self.db.commit()
         return deleted or 0

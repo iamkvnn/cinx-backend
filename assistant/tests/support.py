@@ -99,13 +99,27 @@ def scripted_model(steps: list) -> tuple[FunctionModel, list]:
     async def stream(messages, info):
         seen.append(messages)
         step = remaining.pop(0)
+        calls = 0
         for piece in step if isinstance(step, list) else [step]:
             if isinstance(piece, str):
                 yield piece
             else:
-                yield call(piece[0], piece[1], f"c{len(seen)}")
+                # several calls of one reply each take their own slot and id
+                suffix = f"-{calls}" if calls else ""
+                yield {calls: call(piece[0], piece[1], f"c{len(seen)}{suffix}")[0]}
+                calls += 1
 
     return FunctionModel(stream_function=stream), seen
+
+
+def picks(info, capability_id: str | None, new_path: bool = False, question: str = ""):
+    """The router's answer when this call is the router's, else None: put it first in a scripted `function`."""
+    from pydantic_ai.messages import ModelResponse, TextPart
+
+    if "You route a learner's message" not in (info.instructions or ""):
+        return None
+    return ModelResponse(parts=[TextPart(json.dumps({"capability_id": capability_id or "none", "new_path": new_path,
+                                                          "question": question}))])
 
 
 class FakeEmbedder:
@@ -147,6 +161,20 @@ class FakeExchanger:
         return f"exchanged:{subject_token}"
 
 
+def course_access(handler, allowed: bool = True):
+    """Wraps a learning fake so it also answers whether the caller still takes part in a course."""
+    def answer(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path.startswith("/api/v1/learning/course-progress/") and path.endswith("/participation"):
+            return httpx.Response(200, json={"success": True, "message": "", "data": allowed})
+        return handler(request)
+
+    return answer
+
+
+VTT = "WEBVTT\n\n00:00:05.000 --> 00:00:08.000\nrange dừng trước số bạn đưa vào.\n"
+
+
 def learning_transport(record: list | None = None, path_status: int = 200, search_status: int = 200) -> httpx.MockTransport:
     """Learning and recommendation fakes: two courses, three lessons each; creating a path answers path_status."""
     courses = [{"id": "c1", "title": "Python"}, {"id": "c2", "title": "Data"}]
@@ -161,6 +189,12 @@ def learning_transport(record: list | None = None, path_status: int = 200, searc
         if record is not None:
             record.append(request)
         path = request.url.path
+        if path.endswith("/videos/subtitles"):
+            subtitle = {"id": "s1", "languageCode": "vi", "status": "READY", "source": "AI_GENERATED"}
+            return httpx.Response(200, json={"success": True, "message": "", "data": [subtitle]})
+        if path.endswith("/subtitles/s1/content"):
+            content = {"subtitleId": "s1", "content": VTT}
+            return httpx.Response(200, json={"success": True, "message": "", "data": content})
         if path == "/api/v1/recommendations/search":
             if search_status != 200:
                 return httpx.Response(search_status, json={"code": "UPSTREAM", "detail": "search down"})
@@ -180,7 +214,7 @@ def learning_transport(record: list | None = None, path_status: int = 200, searc
             return httpx.Response(200, json={"success": True, "message": "", "data": {"id": "p1", "status": "ACTIVE"}})
         return httpx.Response(404, json={"code": "RESOURCE_NOT_FOUND", "detail": "unknown"})
 
-    return httpx.MockTransport(handler)
+    return httpx.MockTransport(course_access(handler))
 
 
 VAULT_KEY = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="  # base64 of 32 test bytes, not a real key
@@ -218,6 +252,16 @@ async def own_key(sessions, user_id="u1", kind="anthropic", secret="sk-ant-test-
         db.add(UserModelKey(id=str(uuid.uuid4()), user_id=user_id, provider_kind=kind,
                             key_cipher=Vault(VAULT_KEY).seal(secret, user_id, kind), key_last4=last4(secret), status=status,
                             validated_at=utcnow(), created_at=utcnow()))
+        await db.commit()
+
+
+async def hand_off(sessions, action_id: str, approver: str) -> None:
+    """The state the approval leaves for the executor, which only claims an APPROVED action."""
+    from app.actions.entities import PendingAction
+
+    async with sessions() as db:
+        action = await db.get(PendingAction, action_id)
+        action.status, action.decided_by = "APPROVED", approver
         await db.commit()
 
 

@@ -7,7 +7,7 @@ from pydantic_ai.messages import ModelMessage
 
 from app.actions.types import ActionType, ApproverRule, action_types, change
 from app.agent.deps import AgentDeps
-from app.agent.persona import Placement
+from app.agent.persona import LEARNER_PLACEMENTS
 from app.agent.registry import Capability, Persona, registry
 from app.agent.turns import called, this_turn, returned
 from app.capabilities.learner.catalog_tools import learning_get_course_curriculum
@@ -312,8 +312,6 @@ toolset = FunctionToolset(
 progress_coach = registry.register(
     Capability(
         id="learner.progress_coach",
-        examples=("tiến độ học tuần này", "hôm nay nên học gì", "how am I doing", "đặt lịch học trong tuần",
-                  "mình bị chậm so với kế hoạch", "chuỗi ngày học", "lấy lại động lực học", "what to study today"),
         persona=Persona.LEARNER,
         title="Coach my progress",
         description="Say what to study today or which lesson to open next, how the week is going and how to get "
@@ -335,10 +333,9 @@ progress_coach = registry.register(
             "Where they are in their learning path, or what is left of it, is the learning path capability's job."
         ),
         toolset=toolset,
-        placements=frozenset({Placement.HOME.value, Placement.LEARNING_PATH.value, Placement.COURSE_PAGE.value}),
+        placements=LEARNER_PLACEMENTS,
         action_types=frozenset({"study_plan.replace"}),
         model_tier=ModelTier.FAST,
-        daily_quota=40,
         eval_suite="evals/capabilities/learner_progress_coach",
         completion_check=_looked_before_advising,
     )

@@ -1,14 +1,13 @@
 """Catalog: categories, courses with drafts, curriculum, lesson content, quizzes, subtitles and access policies."""
 import datetime as dt
 import json
-import math
 
 import content_vi as vi
 from ids import sid
 from quiz_bank_vi import QUIZ_BY_COURSE
 from world import Course, Lesson, World
 
-LESSON_TYPE_ORDINAL = {"VIDEO": 0, "ARTICLE": 1, "QUIZ": 2, "ASSIGNMENT": 3}
+LESSON_TYPE_ORDINAL = {"VIDEO": 0, "ARTICLE": 1, "QUIZ": 2, "ASSIGNMENT": 3, "LAB": 4}
 WAITING = {"swift", "korean", "accounting"}
 REJECTED = {"kotlin", "email-mkt"}
 DRAFT = {"design-system", "leadership", "critical"}
@@ -56,27 +55,30 @@ def build(w: World):
         _course_rows(w, course, spec)
 
 
-def _course_rows(w: World, c: Course, spec: dict):
+def _course_rows(w: World, c: Course, spec: dict, curriculum=None, cover=None):
     s = w.store
     owner = c.instructor.id
     updated = c.published_at or c.created_at
-    promo = w.media.video(len(w.courses))
-    curriculum = _curriculum(w, c, spec)
+    # a ready curriculum (the YAML courses) comes with its own cover and no promo video
+    promo = w.media.video(len(w.courses)) if curriculum is None else None
+    if curriculum is None:
+        curriculum = _curriculum(w, c, spec)
     total_minutes = sum(lesson.duration for lesson in c.lessons)
     s.add("learningdb", "course", id=c.id, version=0, **_audit(c.created_at, owner) | {"updated_at": updated},
           title=c.title, description=spec["desc"], duration=total_minutes, price=c.price, discounted_price=c.discounted,
           discount_rate=_discount_rate(c.price, c.discounted), rating=None, enrollment_count=0, is_in_subscription=False,
-          instructor_id=owner, has_certificate=c.status == "PUBLISHED" and c.price > 0,
+          instructor_id=owner, has_certificate=c.status == "PUBLISHED" and c.price > 0 and spec.get("certificate", True),
           certificate_title=f"Chứng nhận hoàn thành: {c.title}" if c.price > 0 else None, status=c.status,
           publish_status=c.publish_status, category_id=c.category_id, access_model=c.access, subscription_feature_key=None,
           rating_count=0, published_at=c.published_at,
           submitted_at=w.ago(4, 1) if c.publish_status == "WAITING_APPROVAL" else None, archived_at=None,
-          promo_video_key=promo.key, promo_video_url=promo.url, promo_video_file_name=promo.file_name,
-          promo_video_file_size=promo.size, promo_video_duration=promo.duration, ai_assisted=False)
+          promo_video_key=promo.key if promo else None, promo_video_url=promo.url if promo else None,
+          promo_video_file_name=promo.file_name if promo else None, promo_video_file_size=promo.size if promo else None,
+          promo_video_duration=promo.duration if promo else None, ai_assisted=False)
     for i, outcome in enumerate(spec["outcomes"][:5]):
         s.add("learningdb", "course_outcome", course_id=c.id, sort_order=i, outcome=outcome)
-    for i in range(2):
-        img = w.media.image(len(w.courses) * 2 + i, c.category_key)
+    images = [cover] if cover else [w.media.image(len(w.courses) * 2 + i, c.category_key) for i in range(2)]
+    for i, img in enumerate(images):
         s.add("learningdb", "course_image", id=sid("course-image", c.id, i), version=0, image_url=img.url,
               public_id=img.key, course_id=c.id, sort_order=i)
     s.add("learningdb", "course_access_policy", course_id=c.id, access_model=c.access, subscription_feature_key=None,
@@ -258,40 +260,6 @@ def _article_text(c: Course, lesson: Lesson) -> str:
             f"2. Nội dung chính\n- Khái niệm cốt lõi và vì sao nó quan trọng.\n- Các bước thực hiện theo thứ tự.\n"
             f"- Ví dụ minh hoạ từ tình huống thực tế.\n\n3. Lưu ý\nHãy thực hành ngay sau khi đọc và ghi chú lại câu hỏi để hỏi trong phần Hỏi đáp.\n\n"
             f"4. Tóm tắt\nHọc từng phần nhỏ, luyện tập đều đặn và xem lại bài khi cần.\n")
-
-
-def featured(w: World):
-    """Home page curation; needs reviews, so it runs last."""
-    s = w.store
-    admin = w.by_kind("admin")[0].id
-    at = w.ago(30, 10)
-    by_key = {c.key: c for c in w.live_courses}
-    ranked = sorted(w.live_courses, key=lambda c: -len([e for e in w.enrollments if e.course is c]))
-    for i, c in enumerate(ranked[:8]):
-        s.add("learningdb", "featured_course", id=sid("featured-course", c.id), version=0, **_audit(at, admin),
-              course_id=c.id, sort_order=i, active=True)
-    good = [r for r in w.reviews if r[3] >= 5][:6]
-    for i, (review_id, *_rest) in enumerate(good):
-        s.add("learningdb", "featured_review", id=sid("featured-review", review_id), version=0, **_audit(at, admin),
-              review_id=review_id, sort_order=i, active=True)
-    for i, path in enumerate(vi.FEATURED_PATHS):
-        pid = sid("featured-path", path["name"])
-        # the web app shows months × hours per week × 4.35 as the path's hours, so derive months from the real lessons
-        total_hours = sum(l.duration for key in path["courses"] if key in by_key for l in by_key[key].lessons) / 60
-        months = max(1, math.ceil(total_hours / (path["hours"] * 4.35)))
-        s.add("learningdb", "featured_learning_path", id=pid, version=0, **_audit(at, admin), name=path["name"],
-              role_title=path["role"], estimated_months=months, hours_per_week=path["hours"], sort_order=i,
-              active=True, description=path["desc"])
-        for ci, key in enumerate(k for k in path["courses"] if k in by_key):
-            s.add("learningdb", "featured_learning_path_course", path_id=pid, sort_order=ci, course_id=by_key[key].id)
-        for oi, outcome in enumerate(path["outcomes"]):
-            s.add("learningdb", "featured_learning_path_outcome", path_id=pid, sort_order=oi, outcome=outcome)
-    for i, (topic, prompt, code, options, answer, explanation) in enumerate(vi.DAILY_QUIZ):
-        qid = sid("daily-quiz", i)
-        s.add("learningdb", "daily_quiz_question", id=qid, version=0, **_audit(at, admin), topic=topic, prompt=prompt,
-              code_snippet=code, explanation=explanation, answer_key=answer, sort_order=i, active=True)
-        for oi, text in enumerate(options):
-            s.add("learningdb", "daily_quiz_option", question_id=qid, sort_order=oi, option_key="ABCD"[oi], option_text=text)
 
 
 def sellable(w: World):

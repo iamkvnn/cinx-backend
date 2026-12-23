@@ -1,4 +1,7 @@
 import unittest
+from unittest.mock import patch
+
+from pydantic_ai.models.function import FunctionModel
 
 from tests import support
 from tests.test_chat import ChatTestBase
@@ -81,7 +84,7 @@ class ChatModeTest(ChatTestBase):
     async def test_a_mode_pins_the_tutor_and_gives_the_model_its_rules(self):
         from app.sessions.entities import AgentTurn
 
-        prepared, events = await self.mode_turn(self.service([("learning_get_lesson_transcript", {}), "Bạn thử xem range dừng ở đâu?"]), "GIVE_HINT")
+        prepared, events = await self.mode_turn(self.service(["Bạn thử xem range dừng ở đâu?"]), "GIVE_HINT")
         self.assertEqual(events[-1]["event"], "done")
         self.assertEqual(events[-1]["data"]["capabilityId"], "learner.lesson_tutor")
         prompt = str(self.seen[0])
@@ -92,45 +95,47 @@ class ChatModeTest(ChatTestBase):
         self.assertEqual((turn.mode, turn.context["lessonId"]), ("GIVE_HINT", "c1-l1"))
 
     async def test_an_answer_breaking_the_mode_is_rewritten(self):
-        _, events = await self.mode_turn(self.service([("learning_get_lesson_transcript", {}), LONG, "Bạn thử xem range dừng ở đâu?"]), "GIVE_HINT")
+        _, events = await self.mode_turn(self.service([LONG, "Bạn thử xem range dừng ở đâu?"]), "GIVE_HINT")
         self.assertEqual(events[-1]["data"]["answer"], "Bạn thử xem range dừng ở đâu?")
 
     async def test_the_same_key_with_another_mode_is_refused(self):
         from app.core.problem import ProblemDetailException
 
-        prepared, _ = await self.mode_turn(self.service([("learning_get_lesson_transcript", {}), "Bạn thử xem range dừng ở đâu?"]), "GIVE_HINT")
+        prepared, _ = await self.mode_turn(self.service(["Bạn thử xem range dừng ở đâu?"]), "GIVE_HINT")
         with self.assertRaises(ProblemDetailException) as raised:
             await self.mode_turn(self.service([]), "EXPLAIN", session_id=prepared.session_id)
         self.assertEqual(raised.exception.code, "IDEMPOTENCY_KEY_REUSED")
 
-    async def test_a_mode_reads_the_lesson_before_it_answers(self):
-        # an answer from memory is sent back until the lesson has been read; no "same reply again" way out
-        steps = ["range(5) cho 0 đến 4.", ("learning_get_lesson_transcript", {}), "Bạn thử xem range dừng ở đâu?"]
-        _, events = await self.mode_turn(self.service(steps), "GIVE_HINT")
+    async def test_a_mode_starts_with_the_lesson_already_read(self):
+        _, events = await self.mode_turn(self.service(["Bạn thử xem range dừng ở đâu?"]), "GIVE_HINT")
         self.assertEqual(events[-1]["data"]["answer"], "Bạn thử xem range dừng ở đâu?")
-        self.assertIn("learning_get_lesson_transcript", str(self.seen[1]))
+        self.assertEqual([e["data"]["name"] for e in events if e["event"] == "tool_start"], ["learning_get_lesson_transcript"])
+        self.assertEqual([e["event"] for e in events].count("capability_selected"), 1)
 
-    async def test_a_model_that_never_reads_the_lesson_still_answers(self):
-        # found on gemma4:12b with thinking off: three answers in a row without the tool ended the turn in an error
-        answer = "range dừng trước số bạn đưa vào. Bạn thử đoán xem?"
-        _, events = await self.mode_turn(self.service([answer, answer, answer]), "GIVE_HINT")
-        self.assertEqual((events[-1]["event"], events[-1]["data"]["answer"]), ("done", answer))
+    async def test_an_answer_about_a_lesson_that_cannot_be_read_is_not_shown(self):
+        from app.agent.language import LESSON_MISSING
 
-    async def test_an_answer_from_memory_on_a_lesson_page_gets_a_second_look(self):
-        # no mode: the model answered without loading any capability; it is sent back once and then goes through the tutor
-        steps = ["range(3) ra 0, 1, 2.", ("select_capability", {"capability_id": "learner.lesson_tutor"}),
-                 ("learning_get_lesson_transcript", {}), "Bạn thử đoán xem range(3) dừng ở số nào?"]
-        _, events = await self.mode_turn(self.service(steps), None, message="range(3) ra những số nào?")
-        self.assertEqual(events[-1]["data"]["capabilityId"], "learner.lesson_tutor")
-        self.assertIn("do not answer from memory", str(self.seen[1]))
+        async def unreadable(ctx):
+            return {"available": False}
 
-    async def test_small_talk_on_a_lesson_page_is_taken_when_repeated(self):
-        _, events = await self.mode_turn(self.service(["Chào bạn!", "Chào bạn!"]), None, message="hi")
+        with patch("app.agent.grounded.learning_get_lesson_transcript", unreadable):
+            _, events = await self.mode_turn(self.service(["range dừng trước số bạn đưa vào. Thử đoán xem?"] * 3), "GIVE_HINT")
+        self.assertEqual((events[-1]["event"], events[-1]["data"]["answer"]), ("done", LESSON_MISSING.text("vi")))
+
+    def unrouted(self, steps):
+        """A service whose router answers that no capability fits."""
+        service = self.service(steps)
+        model = FunctionModel(lambda messages, info: support.picks(info, None), stream_function=self.model.stream_function)
+        service.model_resolver = lambda tier: model
+        return service
+
+    async def test_small_talk_on_a_lesson_page_is_answered_at_once(self):
+        _, events = await self.mode_turn(self.unrouted(["Chào bạn!"]), None, message="hi")
         self.assertEqual((events[-1]["event"], events[-1]["data"]["answer"]), ("done", "Chào bạn!"))
-        self.assertEqual(len(self.seen), 2)
+        self.assertEqual(len(self.seen), 1)
 
     async def test_a_check_round_knows_how_many_questions_came_before(self):
-        prepared, _ = await self.mode_turn(self.service([("learning_get_lesson_transcript", {}), "Câu 1: range(5) có số 5 không?"]), "CHECK_UNDERSTANDING")
+        prepared, _ = await self.mode_turn(self.service(["Câu 1: range(5) có số 5 không?"]), "CHECK_UNDERSTANDING")
         _, _ = await self.mode_turn(self.service(["Đúng. Câu 2: break làm gì?"]), "CHECK_UNDERSTANDING", message="Không",
                                     key="k2", session_id=prepared.session_id)
         third, _ = await self.mode_turn(self.service(["Đúng. Câu 3: continue làm gì?"]), "CHECK_UNDERSTANDING",

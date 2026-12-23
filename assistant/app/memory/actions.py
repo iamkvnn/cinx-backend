@@ -40,7 +40,7 @@ async def _save(payload: MemorySave, idempotency_key: str, token: str, client: S
         if action is None:
             raise ToolHttpError(404, "RESOURCE_NOT_FOUND", "The memory proposal is gone", False)
         try:
-            memory = await MemoryService(db).save_approved(action.actor_user_id, payload.kind, payload.text, action_id)
+            memory = await MemoryService(db).save_approved(action.actor_user_id, payload.kind, payload.text, action_id, action.created_at)
         except ProblemDetailException as exc:
             raise ToolHttpError(exc.status, exc.code, exc.detail, False) from exc
         return {"memoryId": memory.id, "kind": memory.kind, "text": memory.text}

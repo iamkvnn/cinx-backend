@@ -108,7 +108,7 @@ class AdminRegistryTest(unittest.TestCase):
 
         reviewer = frozenset({"assistant.agent.use.admin", "learning.course.review.any"})
         ids = {c.id for c in registry.available(Persona.ADMIN, Placement.ADMIN_COURSE_REVIEW.value, reviewer, frozenset())}
-        self.assertEqual(ids, {"admin.course_review"})
+        self.assertEqual(ids, {"admin.course_review", "admin.product_guide"})
         analyst = frozenset({"assistant.agent.use.admin", "learning.analytics.read.any", "reporting.dashboard.read"})
         ids = {c.id for c in registry.available(Persona.ADMIN, Placement.ADMIN_REPORTS.value, analyst, frozenset())}
         # the operations copilot also sits on the reports page, but only for AI operators

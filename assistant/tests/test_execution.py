@@ -19,6 +19,10 @@ class ActionExecutorTest(unittest.IsolatedAsyncioTestCase):
                 type_id="learning_path.create", payload=PATH, actor=support.user("u1"), persona="learner",
                 capability_id="learner.learning_path", allowed_types=frozenset({"learning_path.create"}), session_id="s1",
             )
+            # This fixture starts at the handoff after the approval transaction.
+            self.action.status = "APPROVED"
+            self.action.decided_by = "u1"
+            await db.commit()
 
     def executor(self, requests, status=200):
         from app.actions.execution import ActionExecutor
@@ -71,12 +75,13 @@ class ActionExecutorTest(unittest.IsolatedAsyncioTestCase):
             event = (await db.scalars(select(OutboxEvent))).one()
         self.assertEqual(event.payload["status"], "FAILED")
 
-    async def test_upstream_outage_is_retryable_and_leaves_action_executing(self):
-        from app.actions.execution import RetryableExecution
-
-        with self.assertRaises(RetryableExecution):
-            await self.executor([], status=503).execute(self.action.id, "t")
-        self.assertEqual((await self.stored()).status, "EXECUTING")
+    async def test_upstream_outage_checks_the_operation_without_resubmitting(self):
+        requests = []
+        executor = self.executor(requests, status=503)
+        self.assertEqual(await executor.execute(self.action.id, "t"), "FAILED")
+        self.assertEqual((await self.stored()).error_code, "RECONCILIATION_REQUIRED")
+        self.assertEqual([request.method for request in requests], ["POST", "GET"])
+        self.assertEqual(requests[-1].url.params["operationId"], self.action.idempotency_key)
 
     async def test_audit_records_each_transition(self):
         from app.actions.entities import ActionAudit

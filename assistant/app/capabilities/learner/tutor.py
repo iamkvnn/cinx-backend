@@ -7,6 +7,7 @@ from app.agent.deps import AgentDeps
 from app.agent.persona import Placement
 from app.agent.registry import Capability, Persona, RiskTier, registry
 from app.agent.turns import called
+from app.capabilities.instructor.lesson_content import read_article
 from app.capabilities.learner.catalog_tools import learning_get_course_curriculum
 from app.knowledge import subtitles
 from app.knowledge.embedder import EmbeddingError
@@ -59,8 +60,7 @@ async def learning_get_lesson_transcript(
                     "note": "The learner cannot open this lesson yet. Tell them why; do not reveal its content."}
         # learning answers 404 for a lesson that is not a video; ids the model chose may simply be wrong
         if exc.status == 404 and on_screen:
-            return {"lessonId": lesson_id, "available": False,
-                    "note": "This lesson is not a video, so it has no transcript. Say so; do not guess what it says."}
+            return await _without_video(ctx, course_id, lesson_id)
         if exc.retryable:
             return {"error": exc.for_model()}
         raise ModelRetry(exc.for_model()) from exc
@@ -76,6 +76,25 @@ async def learning_get_lesson_transcript(
         "truncated": truncated,
         "cues": [{"at": subtitles.clock(cue.start_ms), "text": cue.text} for cue in cues],
     }
+
+
+async def _without_video(ctx: RunContext[AgentDeps], course_id: str, lesson_id: str) -> dict[str, Any]:
+    """A lesson with no subtitles to read: a reading is read from its file, any other kind is only named."""
+    try:
+        body = await ctx.deps.client.request(LEARNING, "GET", f"/api/v1/courses/{course_id}/curriculum", ctx.deps.user.token)
+    except ToolHttpError:
+        body = {}
+    lesson = next((row for section in body.get("sections") or [] for row in section.get("lessons") or []
+                   if row.get("id") == lesson_id), {})
+    out = {"lessonId": lesson_id, "lessonType": lesson.get("lessonType"), "title": lesson.get("title")}
+    if lesson.get("lessonType") == "ARTICLE":
+        # learning answers this only to someone who may read the lesson
+        read = await read_article(ctx, course_id, lesson_id)
+        if read.get("text"):
+            return {**out, **read, "available": True,
+                    "note": "A reading, not a video: ground claims in its text and cite no video moments."}
+    return {**out, "available": False,
+            "note": "This lesson is not a video, so it has no transcript. Say so; do not guess what it says."}
 
 
 async def learning_search_course_transcripts(ctx: RunContext[AgentDeps], query: str) -> dict[str, Any]:
@@ -137,7 +156,7 @@ def _pick(tracks: list[dict], language: str | None) -> dict | None:
 
 def _read_lesson_first(turn, deps: AgentDeps) -> str | None:
     """On a lesson page the tutor grounds itself in the lesson before explaining it."""
-    if not deps.context.lessonId or called(turn, {"learning_get_lesson_transcript"}):
+    if not deps.context.lessonId or called(turn, {"learning_get_lesson_transcript", "learning_search_course_transcripts"}):
         return None
     return "Read the lesson with learning_get_lesson_transcript before answering about it."
 
@@ -148,9 +167,6 @@ toolset = FunctionToolset([learning_get_lesson_transcript, learning_search_cours
 lesson_tutor = registry.register(
     Capability(
         id="learner.lesson_tutor",
-        examples=("giải thích đoạn này", "tóm tắt bài này", "bài nào trong khoá nói về", "đoạn nào nói về",
-                  "gợi ý cho mình", "kiểm tra xem mình hiểu chưa", "explain this part", "cho ví dụ",
-                  "hai cái này khác nhau thế nào", "tại sao lại như vậy"),
         persona=Persona.LEARNER,
         title="Tutor for this lesson",
         description="Explain, summarise or quiz the learner on the lesson they are watching, grounded in what it says.",
@@ -158,15 +174,20 @@ lesson_tutor = registry.register(
             "Teach, do not just tell. Find out what the learner already thinks, then guide them with one question or "
             "hint at a time. Explain directly when they ask you to, or after two honest attempts. Never hand over the "
             "answer to a quiz or exercise of the course; help them reason towards it instead. Ground every claim about "
-            "the lesson in the transcript and cite the moment as [mm:ss]. If the transcript is missing, say so and stay "
-            "general; never invent what the video says. When the learner asks where or whether the course covers "
+            "the lesson in the transcript and cite the moment as [mm:ss]. The transcript you read runs past the moment on "
+            "screen (aroundAt): answer from what has already played, and when you use a later line say it comes later "
+            "in the video. If the transcript is missing, say so and stay "
+            "general; never invent what the video says. For a standalone concept question, give the general "
+            "explanation directly without claiming it came from the lesson or citing times. A source note is "
+            "added automatically when no transcript is available. When the learner asks where the course covers "
             "something beyond this lesson, use learning_search_course_transcripts and name the lesson with its moment. "
+            "Asked where or when several things are taught, write every lesson and [mm:ss] in the text: one card "
+            "cannot carry them all. "
             "Keep answers short and end with a question that checks understanding."
         ),
         toolset=toolset,
         placements=frozenset({Placement.LESSON_PLAYER.value}),
         risk=RiskTier.MEDIUM,
-        daily_quota=80,
         eval_suite="evals/capabilities/learner_lesson_tutor",
         completion_check=_read_lesson_first,
         answer_check=citations.checker(citations.TIME),

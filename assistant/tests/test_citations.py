@@ -133,7 +133,7 @@ class CitationTurnTest(unittest.IsolatedAsyncioTestCase):
         async with self.sessions() as db:
             await GovernanceService(db).accept_policy("u1", 1)
         await support.grant_credits(self.sessions, "u1")
-        self.transport = httpx.MockTransport(FakeLearning())
+        self.transport = httpx.MockTransport(support.course_access(FakeLearning()))
 
     async def run_turn(self, answers):
         from app.agent.deps import PageContext

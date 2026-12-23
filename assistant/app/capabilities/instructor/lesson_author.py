@@ -20,7 +20,7 @@ from app.agent.deps import AgentDeps
 from app.agent.persona import Placement
 from app.agent.turns import called
 from app.agent.registry import Capability, Persona, RiskTier, registry
-from app.capabilities.instructor.common import course_on_screen, materials_search
+from app.capabilities.instructor.common import course_on_screen, learning_get_draft_curriculum, materials_search
 from app.capabilities.instructor.lesson_content import learning_read_lesson
 from app.core.config import settings
 from app.core.problem import ProblemDetailException
@@ -43,7 +43,8 @@ OPS = TypeAdapter(list[SceneOp])
 def _lesson_on_screen(ctx: RunContext[AgentDeps]) -> str:
     lesson_id = ctx.deps.context.lessonId
     if not lesson_id:
-        raise ModelRetry("No lesson on screen: ask the instructor to open the lesson's AI draft first.")
+        raise ModelRetry("No lesson on screen. For a first draft, find the lesson with learning_get_draft_curriculum and "
+                         "pass its lesson_id to propose_scene_outline; to edit a draft, ask the instructor to open the lesson.")
     return lesson_id
 
 
@@ -80,16 +81,32 @@ def _set_label(layout_set: dict[str, Any] | None) -> str | None:
     return f"{layout_set.get('name')} ({layout_set.get('id')})" if layout_set else None
 
 
+def _start_refused(exc: ProblemDetailException) -> dict[str, Any]:
+    """What the model is told when a draft cannot start; raises what the client must see itself."""
+    if exc.code == "CREDITS_RESERVED":
+        return {"started": False, "note": "Credits are temporarily held by another operation. Ask the instructor "
+                                          "to retry after it finishes."}
+    if exc.status == 409 and exc.code == "CONFLICT":
+        return {"started": False, "note": "This lesson already has an AI draft: read it with lesson_draft_read "
+                                          "and edit it, or ask the instructor to delete it first."}
+    if exc.code == "QUOTA_EXCEEDED" and exc.resets_at:
+        # The credit pool belongs to the course owner, not necessarily the editor.
+        raise ProblemDetailException(429, "DRAFT_CREDITS_EXHAUSTED", exc.detail, resets_at=exc.resets_at) from exc
+    if exc.status in (400, 403, 404, 429):
+        return {"started": False, "note": f"The draft could not be started: {exc.detail}. Tell the instructor."}
+    raise exc
+
+
 async def lesson_draft_start(ctx: RunContext[AgentDeps], outline_id: str,
-                             language: Literal["vi", "en"] = "vi") -> dict[str, Any] | ToolReturn:
+                             language: Literal["vi", "en"] | None = None) -> dict[str, Any] | ToolReturn:
     """Start writing the lesson's first draft from a scene outline the instructor approved. The draft is written in
     the background, scene by scene; its card shows the progress. Call it once, after the instructor's approval.
 
     Args:
         outline_id: The id of the outline from propose_scene_outline that the instructor approved.
-        language: The language of the lesson: "vi" or "en", the one the instructor writes in.
+        language: Requested lesson content language for an older outline without one. Never infer it from approval text.
     """
-    course_id, lesson_id = course_on_screen(ctx), _lesson_on_screen(ctx)
+    course_id = course_on_screen(ctx)
     if ctx.deps.lesson_drafts is None or ctx.deps.shown_outline is None:
         return {"available": False}
     outline = await ctx.deps.shown_outline(outline_id)
@@ -97,18 +114,19 @@ async def lesson_draft_start(ctx: RunContext[AgentDeps], outline_id: str,
         # enforced here, not only asked of the model: nothing is written before the instructor answered the outline
         return {"started": False, "note": "That outline is not approved: show it with propose_scene_outline, then stop "
                                           "and wait. Start the draft only after the instructor approves it."}
+    # the outline names its lesson, which need not be the one on screen when it is approved
+    lesson_id = outline.get("lessonId") or _lesson_on_screen(ctx)
     # the background job holds no token: what it needs of the course's layout set to pick a page per scene goes with it
     hints = await _course_layout_hints(ctx, course_id)
     try:
-        draft = await ctx.deps.lesson_drafts.start(course_id, lesson_id, outline["title"], language, outline["items"],
+        language = outline.get("lessonLanguage") or language or ctx.deps.reply_language
+        items = outline["items"]
+        if outline.get("materialsOnly"):
+            items = [dict(item, materialsOnly=True) for item in items]
+        draft = await ctx.deps.lesson_drafts.start(course_id, lesson_id, outline["title"], language, items,
                                                    hints)
     except ProblemDetailException as exc:
-        if exc.status == 409:
-            return {"started": False, "note": "This lesson already has an AI draft: read it with lesson_draft_read "
-                                              "and edit it, or ask the instructor to delete it first."}
-        if exc.status in (400, 403, 404, 429):
-            return {"started": False, "note": f"The draft could not be started: {exc.detail}. Tell the instructor."}
-        raise
+        return _start_refused(exc)
     started = {"started": True, "draftId": draft["id"], "status": draft["status"], "scenes": len(draft["scenes"]),
                "note": "The draft is being written in the background and its card shows the progress. Write one short "
                        "sentence and stop; do not read or edit the draft until the instructor asks."}
@@ -898,14 +916,22 @@ def _counted(scenes: list[dict[str, Any]]) -> str:
 
 CONTENT_INSTRUCTIONS = (
     "You work on the script of one lesson: scenes of what the screen shows and what the narrator says. Always "
-    "read the draft with lesson_draft_read first. When the lesson has no draft yet: ask what is open (at most "
+    "read the draft with lesson_draft_read first. With no lesson on screen, find the one the instructor means with "
+    "learning_get_draft_curriculum and pass its id to propose_scene_outline instead. When the lesson has no draft yet: ask what is open (at most "
     "three questions), show the scenes with propose_scene_outline, wait for the instructor to approve, then "
     "call lesson_draft_start with that outline's id; you do not write the scenes yourself. When it has one, "
     "edit with lesson_draft_edit using the version you just read. 'Scene n' means the n-th scene in that list. Change only what the instructor asked; keep their "
-    "wording elsewhere. On-screen text stays short, narration is spoken sentences without Markdown. When you "
-    "add facts, search the materials with materials_search first; when the instructor attaches or names another "
-    "lesson, read it with learning_read_lesson; never invent facts the materials "
-    "contradict, and say when they do not cover a request. A small, specific edit needs no question and no "
+    "wording elsewhere. Only claim a new edit after the relevant draft, illustration or style tool confirms a save "
+    "this turn. A changed=false result means nothing was saved. Distinguish past revisions from new changes. "
+    "Reading a draft, proposing an outline or seeing a past edit does not confirm a new change. "
+    "On-screen text stays short, narration is spoken sentences without Markdown. "
+    "Read named lessons with learning_read_lesson. Prefer the brief, existing draft and relevant materials_search "
+    "passages. Before writing a scene or a fact the draft does not hold, call materials_search, even when the draft's "
+    "sources look unrelated. If missing or insufficient, use general teaching knowledge without requiring uploads. Tell the instructor "
+    "before the outline or edit which ideas come from AI knowledge and need review, including mixed-source work. "
+    "If explicitly restricted to documents, search first, set materials_only=true on propose_scene_outline, and "
+    "ask for missing evidence instead of adding unsupported content. Never invent citations or contradict supplied facts. "
+    "A small, specific edit, such as adding one scene on a named topic, needs no question (pick the scene kind yourself) and no "
     "outline: make it. For a larger rewrite or a new structure, show the scenes with propose_scene_outline "
     "first and edit once the instructor approves.\n\n"
 )
@@ -966,8 +992,11 @@ def build_toolset() -> FunctionToolset:
     """Every tool of the capability; the look tools stay hidden until the conversation opened them."""
     look = [(propose_course_styles, 4), (update_course_style, 4), (design_course_layouts, 2), (design_course_art, 2),
             (revise_course_layout, 2), (design_lesson_layouts, 2), (design_scene_page, 2), (draw_scene_illustration, 2)]
-    return FunctionToolset([lesson_draft_read, lesson_draft_start, lesson_draft_edit, learning_read_lesson, materials_search, open_look_tools,
-                            *(Tool(tool, max_retries=retries, prepare=_look_opened) for tool, retries in look)],
+    # what rewrites a draft or the course's look runs one at a time, so calls of one reply never save over each other
+    return FunctionToolset([lesson_draft_read, lesson_draft_start, Tool(lesson_draft_edit, sequential=True),
+                            learning_read_lesson, materials_search,
+                            learning_get_draft_curriculum, open_look_tools,
+                            *(Tool(tool, max_retries=retries, prepare=_look_opened, sequential=True) for tool, retries in look)],
                            id=LESSON_AUTHOR_CAPABILITY)
 
 
@@ -978,9 +1007,9 @@ lesson_author = registry.register(
         id=LESSON_AUTHOR_CAPABILITY,
         persona=Persona.INSTRUCTOR,
         title="Write and edit the AI lesson draft",
-        description="Write the first draft of the lesson on screen (video script or reading) from an approved scene "
-                    "outline, then rewrite, shorten, add, remove or reorder its scenes, grounded on the instructor's "
-                    "materials. Propose and change the course's look, and design layouts and illustrations at the "
+        description="Write the first draft of the lesson on screen (video script or reading; a reading exports to a PDF file) from an approved scene "
+                    "outline, then rewrite, shorten, add, remove or reorder its scenes, using the brief, available "
+                    "materials and general knowledge. Propose and change the course's look, and design layouts and illustrations at the "
                     "course, lesson and scene level.",
         instructions=CONTENT_INSTRUCTIONS + CLOSED_LOOK,
         toolset=toolset,

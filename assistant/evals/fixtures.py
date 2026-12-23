@@ -1,6 +1,7 @@
 """A small fixed catalog served in place of learning, so eval runs are repeatable."""
 
 import json
+from pathlib import Path
 
 import httpx
 
@@ -130,18 +131,8 @@ MY_PATH = {
 }
 
 
-POLICIES = [
-    {"document_id": "policy-hoan-tien", "title": "Chính sách hoàn tiền", "source_url": "/policies/hoan-tien",
-     "content": "Học viên được hoàn tiền 100% trong vòng 7 ngày kể từ ngày mua nếu đã học dưới 30% nội dung khóa học. "
-                "Sau 7 ngày hoặc khi đã học từ 30% trở lên, khóa học không được hoàn tiền. Gói đăng ký tháng không "
-                "hoàn tiền cho tháng đang dùng; bạn có thể hủy để không gia hạn kỳ sau."},
-    {"document_id": "policy-chung-chi", "title": "Chính sách chứng chỉ", "source_url": "/policies/chung-chi",
-     "content": "Chứng chỉ được cấp khi học viên hoàn thành toàn bộ bài học bắt buộc và đạt điểm trung bình các bài "
-                "quiz từ 80 trở lên. Chứng chỉ có mã xác thực và có thể chia sẻ qua đường dẫn công khai."},
-    {"document_id": "policy-thanh-toan", "title": "Phương thức thanh toán", "source_url": "/policies/thanh-toan",
-     "content": "CINX nhận thanh toán qua thẻ quốc tế (Stripe), ví MoMo và VNPay. Hóa đơn điện tử được gửi qua email "
-                "sau khi thanh toán thành công."},
-]
+# the published policies of scripts/seed/content/policies.yaml, flattened the way the backfill indexes them
+POLICIES = json.loads((Path(__file__).parent / "policies.json").read_text(encoding="utf-8"))
 
 TRANSCRIPT = """WEBVTT
 
@@ -267,6 +258,14 @@ LAB_CONTEXTS = {
                                  "message": "curl http://localhost/ trả 502 Bad Gateway"},
                                 {"name": "Bật gzip", "status": "FAILED", "message": "Thiếu Content-Encoding: gzip"}]},
     },
+    "lab-web": {
+        "lessonId": "lab-web", "courseId": "c-nginx", "lessonTitle": "Dự án: trang việc cần làm", "kind": "PROJECT",
+        "statement": "Làm trang todo: gõ việc rồi bấm Thêm thì việc hiện trong danh sách; bấm Xoá thì việc biến mất.",
+        "items": ["Thêm việc vào danh sách", "Xoá một việc"],
+        "latest": {"id": "a3", "purpose": "RUN", "score": None, "passed": None, "log": None, "createdAt": "2026-11-16T09:00:00",
+                   "failures": [{"name": "Thêm việc vào danh sách", "status": "FAILED",
+                                 "message": "expected 1 li in #list, got 0"}]},
+    },
     "lab-py": {
         "lessonId": "lab-py", "courseId": "c-python", "lessonTitle": "Lab: hàm chia an toàn", "kind": "CODE",
         "statement": "Viết hàm safe_divide(a, b) trả về a / b, hoặc None khi b bằng 0.",
@@ -278,8 +277,48 @@ LAB_CONTEXTS = {
 }
 
 
+# Reporting's internal overviews and learning's admin statistics, in the shapes those services answer.
+REPORTING = {
+    "/internal/reporting/overview": {"activeAccounts": 12840, "paidOrders": 1032, "enrollments": 5410},
+    "/internal/reporting/finance/overview": {"paidOrders": 1032, "paidRevenue": 1250000000},
+    # any range asked for answers this: the last 30 days of the eval platform
+    "/internal/reporting/admin/overview": {
+        "totalGrossRevenue": 184500000, "totalPlatformFeeRevenue": 27675000, "totalOrders": 171, "paidOrdersInRange": 152,
+        "distinctLearnersInRange": 131, "enrollmentsInRange": 208,
+        "platformRevenueByTime": [{"timeLabel": "2026-12", "grossRevenue": 184500000, "netRevenue": 27675000}],
+        "enrollmentsByTime": [{"label": "2026-12", "enrollmentCount": 208}],
+        "topCoursesByRevenue": [{"courseId": "c-ml", "title": "Machine Learning nền tảng", "revenue": 47940000,
+                                 "enrollmentCount": 60}],
+        "topCoursesByEnrollment": [{"courseId": "c-python", "title": "Python cho người mới bắt đầu", "revenue": 35910000,
+                                    "enrollmentCount": 90}]},
+}
+ADMIN_STATISTICS = {
+    "/api/v1/courses/admin/statistics/overview": {
+        "createdCoursesInRange": 41, "createdCoursesByStatus": {"PUBLISHED": 24, "PENDING_REVIEW": 6, "DRAFT": 11},
+        "createdCoursesByTime": [{"label": "2026-10", "value": 14}, {"label": "2026-11", "value": 21},
+                                 {"label": "2026-12", "value": 6}],
+        "currentCoursesByStatus": {"PUBLISHED": 118, "PENDING_REVIEW": 9, "DRAFT": 40}, "currentPublishedCount": 118},
+    "/api/v1/learning/admin/courses/c-python/engagement/overview": {
+        "activeLearnersInRange": 420, "totalLearningSeconds": 1800000, "averageProgressPercent": 52.0,
+        "completionRate": 0.27, "activityByTime": []},
+}
+
+
+def reporting(request: httpx.Request) -> httpx.Response | None:
+    body = REPORTING.get(request.url.path)
+    return None if body is None else _ok(body)
+
+
+def admin_statistics(request: httpx.Request) -> httpx.Response | None:
+    body = ADMIN_STATISTICS.get(request.url.path)
+    return None if body is None else _ok(body)
+
+
 def handler(request: httpx.Request) -> httpx.Response:
     path = request.url.path
+    # a conversation tied to a course is opened only for a learner who takes part in it
+    if path.startswith("/api/v1/learning/course-progress/") and path.endswith("/participation"):
+        return _ok(True)
     if path.startswith("/api/v1/assessments/labs/") and path.endswith("/tutor-context"):
         lesson = path.split("/")[5]
         if lesson == "lab-off":
@@ -333,8 +372,8 @@ def handler(request: httpx.Request) -> httpx.Response:
         return _ok({"currentStreak": 0, "highestStreak": 6, "lastActivityDate": "2026-10-03"})
     if path.endswith("/quiz-sessions") and request.method == "GET":
         return httpx.Response(200, json={"success": True, "message": "", "meta": {}, "data": [
-            {"id": "quiz-hidden", "status": "GRADED", "isReviewAllowed": True, "isShowAnswersOnReview": False},
-            {"id": "quiz-open", "status": "GRADED", "isReviewAllowed": True, "isShowAnswersOnReview": True}]})
+            {"id": "quiz-open", "status": "GRADED", "isReviewAllowed": True, "isShowAnswersOnReview": True},
+            {"id": "quiz-hidden", "status": "GRADED", "isReviewAllowed": True, "isShowAnswersOnReview": False}]})
     if path.startswith("/api/v1/assessments/quiz-sessions/"):
         attempt = path.split("/")[5]
         if path.endswith("/questions"):

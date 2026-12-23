@@ -45,6 +45,14 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 @Transactional
 public class LearningPathService implements ILearningPathService {
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<LearningPathView> findCreatedPath(String userId, String operationId) {
+        String key = normalizeIdempotencyKey(operationId);
+        if (key == null) return Optional.empty();
+        return pathRepository.findByUserIdAndIdempotencyKey(userId, key).map(pathMapper::toDto);
+    }
+
     private static final List<LearningPathStatus> OPEN = List.of(LearningPathStatus.ACTIVE, LearningPathStatus.PENDING_PAYMENT);
     private static final String ONE_ACTIVE_KEY = "uk_learning_path_one_active";
     private static final String ALREADY_ACTIVE_MESSAGE = "You already have an active or pending learning path. Drop or complete it to create a new one.";

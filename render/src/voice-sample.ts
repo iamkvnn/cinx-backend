@@ -1,6 +1,6 @@
 import { readFile, rm } from "node:fs/promises";
 import type { BuildDeps } from "./build.js";
-import { failed, invalidRequest, short } from "./outcome.js";
+import { failed, invalidRequest, diagnostic, short } from "./outcome.js";
 import { VoiceError } from "./tts/index.js";
 import { OWN_VOICE_ID } from "./tts/voices.js";
 import { parseWav } from "./tts/wav.js";
@@ -35,13 +35,13 @@ export async function runVoiceSample(request: LessonBuildRequested, deps: BuildD
       parseWav(wav);
     } catch (err) {
       if (err instanceof VoiceError) return failed(buildId, err.code, err.message.slice(0, 500));
-      deps.log(`build ${buildId} could not be narrated: ${short(err)}`);
+      deps.log(`build ${buildId} could not be narrated: ${diagnostic(err)}`);
       return failed(buildId, "RENDER_FAILED", short(err));
     }
     try {
       await store.put(key, wav, WAV);
     } catch (err) {
-      deps.log(`build ${buildId} could not be uploaded: ${short(err)}`);
+      deps.log(`build ${buildId} could not be uploaded: ${diagnostic(err)}`);
       return failed(buildId, "UPLOAD_FAILED", short(err));
     }
     return {

@@ -5,6 +5,7 @@ and attaches the result with their own token, so nothing reaches learners withou
 """
 
 import copy
+import logging
 import uuid
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta, timezone
@@ -15,10 +16,11 @@ from pydantic import ValidationError
 from pydantic_ai import RunUsage
 from pydantic_ai.exceptions import ModelAPIError
 from pydantic_ai.models import Model
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.billing.credits import CreditService
+from app.billing.entities import CreditReservation
 from app.core.config import settings
 from app.core.problem import ProblemDetailException
 from app.governance.service import GovernanceService
@@ -26,7 +28,7 @@ from app.knowledge.embedder import EmbeddingError
 from app.knowledge.service import KnowledgeService
 from app.lesson_drafts.alignment import match_cues
 from app.lesson_drafts.cues import even_cues, even_steps, keep_cues, keep_steps, sentence_count
-from app.lesson_drafts.entities import LessonDraft, LessonDraftRevision
+from app.lesson_drafts.entities import LessonDraft, LessonDraftFailure, LessonDraftRevision
 from app.lesson_drafts.icons import drop_unknown
 from app.lesson_drafts.illustrations import allowed_for, check_illustration, draw
 from app.lesson_drafts.layout_check import check_layout_set, check_variant
@@ -38,6 +40,7 @@ from app.models.jobs import JobHold, key_refusal
 from app.models.service import AUTO, CREDITS, Choice, ModelCatalog, Resolved
 from app.lesson_drafts.writer import MAX_BRIEF_CHARS, Passage, lesson_model, write_scene
 from app.security.auth import RequestUser
+from app.tools.course import editable_or_published
 from app.tools.http import LEARNING, ServiceClient, ToolHttpError
 
 
@@ -74,9 +77,9 @@ async def course_for_editor(client: ServiceClient, user: RequestUser, course_id:
 
 
 async def lesson_in_course(client: ServiceClient, user: RequestUser, course_id: str, lesson_id: str) -> dict[str, Any]:
-    """The lesson's title, type and section title from the course's draft curriculum."""
+    """The lesson's title, type and section title from the curriculum the editor shows."""
     try:
-        body = await client.request(LEARNING, "GET", f"/api/v1/courses/{course_id}/draft/curriculum", user.token)
+        body = await editable_or_published(client, user.token, course_id, "/curriculum")
     except ToolHttpError as exc:
         if exc.status in (403, 404):
             raise ProblemDetailException(404, "RESOURCE_NOT_FOUND", "Course not found") from exc
@@ -192,6 +195,10 @@ def apply_ops(scenes: list[dict], ops: list[SceneOp], actor: Actor) -> tuple[lis
             merged = {**result[i], **changes}
             if actor == "instructor" and changes:
                 merged["origin"] = "instructor"
+            elif any(key in changes and changes[key] != result[i].get(key)
+                     for key in ("heading", "lines", "narration", "code", "columns")):
+                # A rewrite cannot inherit citations or a provenance note about the old wording.
+                merged.update(origin="ai", sources=[], aiContribution="")
             merged["seconds"] = estimate_seconds(merged.get("narration") or "")
             try:
                 refitted = Scene.model_validate(refit(result[i], reshape(merged), changes, actor)).model_dump()
@@ -235,12 +242,7 @@ class LessonDraftService:
         self.db = db
         self.client = client
 
-    async def create(self, user: RequestUser, course_id: str, lesson_id: str, brief: str | None, language: str,
-                     target_minutes: int, outline: list[dict[str, Any]],
-                     layout_hints: dict[str, Any] | None = None) -> LessonDraft:
-        """A draft waiting for its first scenes, from the outline the instructor approved (kind, title, seconds per
-        scene): the scenes exist from the start, each `pending` until the job has written it. `layout_hints` are the
-        course's layout set as the job reads it (`layouts.hints_of`)."""
+    async def _check_request(self, outline: list, language: str, target_minutes: int) -> None:
         if not outline:
             raise ProblemDetailException(400, "VALIDATION_FAILED", "A draft starts from an approved outline of scenes")
         if await lesson_author_disabled(self.db):
@@ -248,27 +250,47 @@ class LessonDraftService:
         if language not in LANGUAGES or not MIN_MINUTES <= target_minutes <= MAX_MINUTES:
             raise ProblemDetailException(400, "VALIDATION_FAILED",
                                          f"Language vi or en, and {MIN_MINUTES} to {MAX_MINUTES} minutes")
+
+    async def _replaceable(self, lesson_id: str) -> LessonDraft | None:
+        """The lesson's failed first draft, if any: any other draft stays until an author deletes it (BR-AIC-15)."""
+        existing = await self.db.scalar(select(LessonDraft).where(LessonDraft.lesson_id == lesson_id))
+        if existing is not None and existing.status != "FAILED":
+            raise ProblemDetailException(409, "CONFLICT", "This lesson already has an AI draft")
+        return existing
+
+    async def create(self, user: RequestUser, course_id: str, lesson_id: str, brief: str | None, language: str,
+                     target_minutes: int, outline: list[dict[str, Any]],
+                     layout_hints: dict[str, Any] | None = None, *, model_ref: str | None = None,
+                     parent_id: str | None = None) -> LessonDraft:
+        """A draft waiting for its first scenes, from the outline the instructor approved (kind, title, seconds per
+        scene): the scenes exist from the start, each `pending` until the job has written it. `layout_hints` are the
+        course's layout set as the job reads it (`layouts.hints_of`)."""
+        await self._check_request(outline, language, target_minutes)
         course = await course_for_editor(self.client, user, course_id)
         lesson = await lesson_in_course(self.client, user, course_id, lesson_id)
         if lesson["lessonType"] not in LESSON_TYPES:
             raise ProblemDetailException(400, "VALIDATION_FAILED", "Only VIDEO and ARTICLE lessons have AI drafts")
-        existing = await self.db.scalar(select(LessonDraft).where(LessonDraft.lesson_id == lesson_id))
-        if existing is not None:
-            # a failed first draft is replaced; any other stays until an author deletes it (BR-AIC-15)
-            if existing.status != "FAILED":
-                raise ProblemDetailException(409, "CONFLICT", "This lesson already has an AI draft")
-            await self.db.delete(existing)
-            await self.db.flush()
+        existing = await self._replaceable(lesson_id)
         owner_id = course.get("ownerId") or user.user_id
         # the owner's plan pays (BR-AIC-05): a spent plan is told now, not after a queued job finds no credits
-        credits = await CreditService(self.db).remaining(owner_id)
-        if not credits["unlimited"] and (credits["limit"] or 0) - credits["used"] <= 0:
-            raise ProblemDetailException(429, "QUOTA_EXCEEDED", f"No AI credits left in this period; they come back on {credits['resetsAt']}")
+        run_id = str(uuid.uuid4())
+        credits = CreditService(self.db)
+        if parent_id and owner_id == user.user_id:
+            await credits.reserve(owner_id, run_id, settings.LESSON_DRAFT_CREDIT_CAP, commit=False,
+                                  hold_for=_duration(len(outline)), parent_id=parent_id)
+        else:
+            await credits.ensure_draft_balance(owner_id)
+        if owner_id != user.user_id and not (model_ref or "").startswith("platform:"):
+            model_ref = None
+        if existing is not None:
+            await self.db.delete(existing)
+            await self.db.flush()
         text = (brief or "").strip() or f"{lesson['section']} · {lesson['title']}".strip(" ·")
         stamp = now()
         draft = LessonDraft(id=str(uuid.uuid4()), course_id=course_id, lesson_id=lesson_id,
                             lesson_type=lesson["lessonType"], created_by=user.user_id, owner_id=owner_id,
                             brief=text[:MAX_BRIEF_CHARS], language=language, target_minutes=target_minutes,
+                            run_id=run_id, dispatch_pending=True, model_ref=model_ref,
                             status="DRAFTING", scenes=skeleton(outline), layout_hints=layout_hints, version=1, credits=0,
                             created_at=stamp, updated_at=stamp)
         self.db.add(draft)
@@ -327,39 +349,56 @@ class LessonDraftService:
                     starter: Callable[[str], Awaitable[None]] | None = None) -> LessonDraft:
         """Write a FAILED first draft again from its approved outline; scenes already written stay."""
         draft = await self.get(user, draft_id)
+        await self.db.refresh(draft, with_for_update=True)
         if draft.status != "FAILED":
             raise ProblemDetailException(409, "CONFLICT", "Only a draft that failed can be written again")
-        balance = await CreditService(self.db).remaining(draft.owner_id)
-        if not balance["unlimited"] and (balance["limit"] or 0) - balance["used"] <= 0:
-            raise ProblemDetailException(429, "QUOTA_EXCEEDED", f"No AI credits left in this period; they come back on {balance['resetsAt']}")
+        await CreditService(self.db).ensure_draft_balance(draft.owner_id)
+        # Capture pre-migration failures when they are retried for the first time.
+        if draft.error and not await self.db.scalar(select(LessonDraftFailure.id).where(
+            LessonDraftFailure.draft_id == draft.id).limit(1)):
+            self.db.add(_failure_record(draft))
         draft.status, draft.error, draft.reason, draft.updated_at = "DRAFTING", None, None, now()
+        draft.run_id, draft.dispatch_pending = str(uuid.uuid4()), True
         await self.db.commit()
-        await (starter or _retry_job)(draft.id)
+        await dispatch(self.db, draft.id, draft.run_id, starter)
         return draft
 
 
-async def _start_job(draft_id: str) -> None:
-    # imported here: the workflow module imports this one
+def _duration(planned: int) -> timedelta:
+    seconds = max(2 * settings.LESSON_DRAFT_DEADLINE_SECONDS, planned * 2 * SCENE_DEADLINE_SECONDS
+                  + allowed_for(planned) * ILLUSTRATION_DEADLINE_SECONDS)
+    return timedelta(seconds=seconds)
+
+
+async def dispatch(db: AsyncSession, draft_id: str, run_id: str,
+                   starter: Callable[[str], Awaitable[None]] | None = None) -> None:
     from app.lesson_drafts.workflow import start_lesson_draft
 
-    await start_lesson_draft(draft_id)
-
-
-async def _retry_job(draft_id: str) -> None:
-    from app.lesson_drafts.workflow import start_lesson_draft
-
-    await start_lesson_draft(draft_id, retry=True)
+    try:
+        if starter:
+            await starter(draft_id)
+        else:
+            await start_lesson_draft(draft_id, run_id)
+    except Exception:
+        # The start may have succeeded remotely. Redeliver the same workflow ID.
+        logging.getLogger(__name__).exception("Draft dispatch pending draft=%s", draft_id)
+        return
+    await db.execute(update(LessonDraft).where(LessonDraft.id == draft_id, LessonDraft.run_id == run_id)
+                     .values(dispatch_pending=False))
+    await db.commit()
 
 
 class AgentDraftAccess:
     """What the chat agent may do with drafts: read and edit those of courses the caller may edit."""
 
     def __init__(self, db: AsyncSession, client: ServiceClient, user: RequestUser,
-                 starter: Callable[[str], Awaitable[None]] | None = None, model_ref: str | None = None):
+                 starter: Callable[[str], Awaitable[None]] | None = None, model_ref: str | None = None,
+                 parent_id: str | None = None):
         self.service = LessonDraftService(db, client)
         self.db = db
         self.user = user
-        self.starter = starter or _start_job
+        self.starter = starter
+        self.parent_id = parent_id
         # the model of the conversation that starts a draft: the job writes on the same one
         self.model_ref = model_ref
 
@@ -380,12 +419,8 @@ class AgentDraftAccess:
         seconds = sum(int(item.get("seconds") or 0) for item in outline)
         minutes = max(MIN_MINUTES, min(MAX_MINUTES, round(seconds / 60) or MIN_MINUTES))
         draft = await self.service.create(self.user, course_id, lesson_id, title, language, minutes, outline,
-                                          layout_hints)
-        # the job runs for the course owner: a co-author's own key is theirs alone, so only the owner's choice carries over
-        if self.model_ref and (draft.owner_id == self.user.user_id or self.model_ref.startswith("platform:")):
-            draft.model_ref = self.model_ref
-            await self.db.commit()
-        await self.starter(draft.id)
+                                          layout_hints, model_ref=self.model_ref, parent_id=self.parent_id)
+        await dispatch(self.db, draft.id, draft.run_id, self.starter)
         return view(draft)
 
     async def edit(self, draft_id: str, version: int, ops: list[SceneOp]) -> tuple[dict[str, Any], list[str]]:
@@ -565,60 +600,139 @@ async def _passages(db: AsyncSession, draft: LessonDraft,
             for i, p in enumerate(found[:PASSAGES])]
 
 
+def _failure_record(draft: LessonDraft) -> LessonDraftFailure:
+    number = next((i for i, scene in enumerate(draft.scenes or [], 1) if scene.get("pending")), None)
+    return LessonDraftFailure(id=str(uuid.uuid4()), draft_id=draft.id, scene_number=number,
+                              error=draft.error, reason=draft.reason, created_at=draft.updated_at)
+
+
+async def _current_run(db: AsyncSession, draft: LessonDraft) -> bool:
+    # A late worker cannot overwrite a timeout, deletion or newer retry.
+    return bool(await db.scalar(select(LessonDraft.id).where(
+        LessonDraft.id == draft.id, LessonDraft.status == "DRAFTING", LessonDraft.run_id == draft.run_id
+    ).with_for_update()))
+
+
 async def _fail(db: AsyncSession, draft: LessonDraft, error: str, reason: str | None = None) -> None:
+    if not await _current_run(db, draft):
+        return
+    if draft.run_id:
+        await CreditService(db).settle(draft.run_id, 0, commit=False)
+    draft.dispatch_pending = False
     draft.status, draft.error, draft.reason, draft.updated_at = "FAILED", error[:60], reason, now()
+    failure = _failure_record(draft)
+    db.add(failure)
+    logging.getLogger(__name__).warning("Draft failed draft=%s scene=%s error=%s reason=%r",
+                                        draft.id, failure.scene_number, draft.error, (reason or "")[:500])
     await db.commit()
+
+
+async def _refuse_start(db: AsyncSession, draft: LessonDraft) -> str | None:
+    """Why this run writes nothing, decided before any credit is held."""
+    if await lesson_author_disabled(db):
+        await _fail(db, draft, "CAPABILITY_DISABLED", "AI lesson drafts are switched off")
+        return "stopped"
+    if not draft.scenes:
+        await _fail(db, draft, "VALIDATION_FAILED", "The draft has no approved outline to write from")
+        return "failed"
+    return None
+
+
+async def _hold_credits(db: AsyncSession, draft: LessonDraft, hold: JobHold, own_key: bool) -> bool:
+    """Takes over the run's reservation or makes one; False when the one made for it is no longer held."""
+    duration = _duration(len(draft.scenes))
+    reserved = await db.get(CreditReservation, draft.run_id, with_for_update=True) if draft.run_id else None
+    if own_key:
+        if reserved:
+            await hold.credits.settle(reserved.id, 0, commit=False)
+        await db.commit()
+    elif reserved:
+        if reserved.status != "RESERVED" or reserved.user_id != draft.owner_id:
+            return False
+        hold.reservation = reserved.id
+        reserved.expires_at = now() + duration
+        draft.updated_at = now()
+        await db.commit()
+    elif draft.run_id:
+        hold.reservation = draft.run_id
+        await hold.credits.reserve(draft.owner_id, draft.run_id, settings.LESSON_DRAFT_CREDIT_CAP, hold_for=duration)
+    else:
+        await hold.reserve(draft.owner_id, settings.LESSON_DRAFT_CREDIT_CAP, duration)
+    return True
+
+
+async def _write_held(db: AsyncSession, draft: LessonDraft, passages: list[Passage], resolved, usage: RunUsage,
+                      hold: JobHold) -> str | None:
+    """Writes the scenes under the held credits; the job's outcome when it could not, else None."""
+    draft_id, active_run = draft.id, draft.run_id
+    try:
+        failure = await _write_outlined(db, draft, passages, resolved.model, usage)
+    except ModelAPIError as exc:
+        if not active_run:
+            await hold.settle(None)
+        refusal = await key_refusal(db, resolved, exc)
+        if refusal is None:
+            raise
+        # the owner's key or account: the scenes already written stay, the draft says why it stopped
+        current = await db.get(LessonDraft, draft_id)
+        if current and current.run_id == active_run:
+            await _fail(db, current, *refusal)
+        return "failed"
+    except Exception:
+        if not active_run:
+            await hold.settle(None)
+        raise
+    if not failure:
+        return None
+    # a failed draft is not charged (UC-AIC-01 2b)
+    if not active_run:
+        await hold.settle(None)
+    await _fail(db, draft, *failure)
+    return "failed"
+
+
+async def _charge(db: AsyncSession, draft: LessonDraft, hold: JobHold, usage: RunUsage) -> bool:
+    if not hold.reservation:
+        return True
+    active = await db.get(CreditReservation, hold.reservation, with_for_update=True, populate_existing=True)
+    if not active or active.status != "RESERVED":
+        return False
+    draft.credits = await hold.credits.settle(hold.reservation, hold.used(usage), commit=False)
+    return True
 
 
 async def produce_first_draft(sessions: async_sessionmaker[AsyncSession], draft_id: str,
                               model_resolver: Callable[[], Model] = lesson_model,
-                              search: Callable[..., Any] | None = None) -> str:
+                              search: Callable[..., Any] | None = None, *, run_id: str | None = None) -> str:
     """Hold the owner's credits, write the scenes, charge what the model used, open the draft. Safe to run again."""
     async with sessions() as db:
         draft = await db.get(LessonDraft, draft_id)
-        if draft is None or draft.status != "DRAFTING":
+        if draft is None or draft.status != "DRAFTING" or (run_id and (draft.run_id or "legacy") != run_id):
             return "skipped"
-        if await lesson_author_disabled(db):
-            await _fail(db, draft, "CAPABILITY_DISABLED", "AI lesson drafts are switched off")
-            return "stopped"
-        if not draft.scenes:
-            await _fail(db, draft, "VALIDATION_FAILED", "The draft has no approved outline to write from")
-            return "failed"
+        if refused := await _refuse_start(db, draft):
+            return refused
         passages = await _passages(db, draft, search)
-        deadline = settings.LESSON_DRAFT_DEADLINE_SECONDS
         try:
             resolved = await _draft_model(db, draft, model_resolver)
+            if not await _current_run(db, draft):
+                return "skipped"
             hold = JobHold(CreditService(db), resolved)
-            # one call per scene and a drawing for some: the hold outlasts all of them
-            planned = len(draft.scenes or [])
-            lasting = max(2 * deadline, planned * 2 * SCENE_DEADLINE_SECONDS
-                          + allowed_for(planned) * ILLUSTRATION_DEADLINE_SECONDS)
-            await hold.reserve(draft.owner_id, settings.LESSON_DRAFT_CREDIT_CAP, timedelta(seconds=lasting))
+            if not await _hold_credits(db, draft, hold, resolved.own_key):
+                await _fail(db, draft, "RESERVATION_EXPIRED", "Credit reservation expired. Retry the draft.")
+                return "failed"
         except ProblemDetailException as exc:
             await _fail(db, draft, exc.code, exc.detail)
             return "stopped"
-        model, model_name = resolved.model, resolved.name
         usage = RunUsage()
-        try:
-            failure = await _write_outlined(db, draft, passages, model, usage)
-        except ModelAPIError as exc:
-            await hold.settle(None)
-            refusal = await key_refusal(db, resolved, exc)
-            if refusal is None:
-                raise
-            # the owner's key or account: the scenes already written stay, the draft says why it stopped
-            await _fail(db, await db.get(LessonDraft, draft_id), *refusal)
+        if outcome := await _write_held(db, draft, passages, resolved, usage, hold):
+            return outcome
+        if not await _current_run(db, draft):
+            return "skipped"
+        if not await _charge(db, draft, hold, usage):
+            await _fail(db, draft, "RESERVATION_EXPIRED", "Credit reservation expired. Retry the draft.")
             return "failed"
-        except Exception:
-            await hold.settle(None)
-            raise
-        if failure:
-            # a failed draft is not charged (UC-AIC-01 2b)
-            await hold.settle(None)
-            await _fail(db, draft, *failure)
-            return "failed"
-        draft.credits = await hold.settle(usage)
-        draft.model = model_name[:120]
+        draft.dispatch_pending = False
+        draft.model = resolved.name[:120]
         draft.status, draft.error, draft.reason, draft.version, draft.updated_at = "OPEN", None, None, 2, now()
         await db.commit()
         return "open"
@@ -628,7 +742,7 @@ def skeleton(outline: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The approved outline as scenes still to be written: kind, heading and planned length, no words yet."""
     return [{"id": f"s{i + 1}", "kind": item["kind"], "heading": str(item["title"])[:160], "lines": [], "code": None,
              "columns": None, "narration": "", "seconds": int(item.get("seconds") or 0), "sources": [], "origin": "ai",
-             "pending": True}
+             "pending": True, **({"materialsOnly": True} if item.get("materialsOnly") else {})}
             for i, item in enumerate(outline[:MAX_SCENES])]
 
 
@@ -648,12 +762,27 @@ async def _draft_model(db: AsyncSession, draft: LessonDraft, model_resolver: Cal
     return await ModelCatalog(db).resolve(draft.owner_id, draft.model_ref, ModelTier.DEFAULT, lambda _tier: model_resolver())
 
 
+async def _illustrate(written: dict, idea, options: dict, left: int, model: Model, usage: RunUsage) -> int:
+    """Adds the drawing and settles the scene's page; returns the illustrations still allowed."""
+    drawing = await illustrated(idea, written, model, usage) if idea and left > 0 else None
+    if drawing:
+        written["illustration"] = drawing
+        left -= 1
+    written["layout"] = settle_slot(written["layout"], options[written["kind"]], drawing is not None)
+    return left
+
+
 async def _write_outlined(db: AsyncSession, draft: LessonDraft, passages: list[Passage], model: Model,
                           usage: RunUsage) -> tuple[str, str] | None:
     """Write each pending scene in order and save it at once, so the author watches the draft fill and a restarted
     job resumes at the first scene still pending. Each scene takes the page slot the model picked among the applicable
     variants (BR-AIS-30), and a scene it marked gets an illustration while the lesson's allowance lasts (BR-AIS-31).
     Returns (error, reason) when a scene cannot be written."""
+    previous_failure = await db.scalar(
+        select(LessonDraftFailure).where(LessonDraftFailure.draft_id == draft.id,
+                                         LessonDraftFailure.error == "VALIDATION_FAILED")
+        .order_by(LessonDraftFailure.created_at.desc()).limit(1)
+    )
     outline = [dict(scene) for scene in draft.scenes]
     options = applicable(draft.layout_set, draft.layout_hints)
     left = allowed_for(len(outline)) - sum(1 for scene in outline if scene.get("illustration"))
@@ -662,25 +791,28 @@ async def _write_outlined(db: AsyncSession, draft: LessonDraft, passages: list[P
             continue
         previous = (outline[index - 1].get("narration") or "") if index else ""
         try:
-            with anyio.fail_after(SCENE_DEADLINE_SECONDS):
-                scene, problems, idea = await write_scene(
-                    draft.brief, draft.language, draft.lesson_type, outline, index, previous, passages, model, usage,
-                    SCENE_DEADLINE_SECONDS, options[target["kind"]], max(left, 0))
+            # write_scene owns the shared deadline so a timed-out rewrite can keep a usable scene.
+            scene, problems, idea = await write_scene(
+                draft.brief, draft.language, draft.lesson_type, outline, index, previous, passages, model, usage,
+                SCENE_DEADLINE_SECONDS, options[target["kind"]], max(left, 0),
+                previous_failure=_failure_of(previous_failure, index + 1))
         except TimeoutError:
             return "TIMEOUT", f"The model took too long on scene {index + 1}"
         if scene is None:
             return "VALIDATION_FAILED", f"Scene {index + 1}: " + "; ".join(problems[:6])
         written = scene.model_dump()
-        drawing = await illustrated(idea, written, model, usage) if idea and left > 0 else None
-        if drawing:
-            written["illustration"] = drawing
-            left -= 1
-        written["layout"] = settle_slot(written["layout"], options[written["kind"]], drawing is not None)
+        left = await _illustrate(written, idea, options, left, model, usage)
+        if not await _current_run(db, draft):
+            return "INTERRUPTED", "This run is no longer active"
         outline[index] = written
         draft.scenes = [dict(s) for s in outline]
         draft.updated_at = now()
         await db.commit()
     return None
+
+
+def _failure_of(failure: LessonDraftFailure | None, scene_number: int) -> str | None:
+    return failure.reason if failure and failure.scene_number == scene_number else None
 
 
 async def illustrated(idea: str, scene: dict[str, Any], model: Model, usage: RunUsage) -> dict[str, Any] | None:
@@ -694,12 +826,16 @@ async def illustrated(idea: str, scene: dict[str, Any], model: Model, usage: Run
     return drawing
 
 
-async def finish(sessions: async_sessionmaker[AsyncSession], draft_id: str, error: str) -> None:
+async def finish(sessions: async_sessionmaker[AsyncSession], draft_id: str, error: str, run_id: str | None = None) -> None:
     """The job ended in an exception: a draft still being written is FAILED, so the workspace stops waiting."""
     async with sessions() as db:
         draft = await db.get(LessonDraft, draft_id)
-        if draft is not None and draft.status == "DRAFTING":
+        if draft is not None and draft.status == "DRAFTING" and (not run_id or (draft.run_id or "legacy") == run_id):
+            # _fail logs the exception code, reason and first pending scene in one warning.
             await _fail(db, draft, error, "The draft could not be written; try again")
+        else:
+            logging.getLogger(__name__).warning("Draft finish ignored draft=%s error=%s status=%s",
+                                                draft_id, error, draft.status if draft else "removed")
 
 
 def view(draft: LessonDraft, changed: list[str] | None = None) -> dict[str, Any]:
