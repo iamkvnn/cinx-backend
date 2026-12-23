@@ -1,18 +1,47 @@
-"""Talks to the local containers. Credentials are read inside each container from its own environment, never here."""
+"""Talks to the containers. Credentials are read inside each container from its own environment, never here."""
+from __future__ import annotations
+
+import shlex
 import subprocess
 
-from ids import PREFIX
 from world import SEED_EMAIL_DOMAIN
 
-LIKE = f"LIKE '{PREFIX}%'"
+PREFIXES = ("c1c1", "5eed")  # this seed, and the earlier local seed still on some databases
+ACCOUNT_DOMAINS = ("cinx-sample.example", SEED_EMAIL_DOMAIN)
+# content of a seed course made through the app or the API has plain ids, so it is found through these two lists
+COURSES = "learningdb.seed_reset_course"
+LESSONS = "learningdb.seed_reset_lesson"
+LESSON_COLUMNS = {"lesson_id", "quiz_lesson_id", "video_lesson_id", "assignment_lesson_id", "assignment_id"}
 
 
 def _seed(*cols: str) -> str:
-    return " OR ".join(f"`{c}` {LIKE}" for c in cols)
+    parts = [f"`{c}` LIKE '{p}%'" for c in cols for p in PREFIXES]
+    parts += [f"`{c}` IN (SELECT id FROM {COURSES})" for c in cols if c == "course_id"]
+    parts += [f"`{c}` IN (SELECT id FROM {LESSONS})" for c in cols if c in LESSON_COLUMNS]
+    return " OR ".join(parts)
 
 
 def _in(col: str, table: str, *owner_cols: str) -> str:
     return f"`{col}` IN (SELECT id FROM `{table}` WHERE {_seed(*owner_cols)})"
+
+
+def helper_tables_sql() -> str:
+    owned = " OR ".join(f"`{c}` LIKE '{p}%'" for c in ("id", "instructor_id") for p in PREFIXES)
+    return (f"DROP TABLE IF EXISTS {COURSES}, {LESSONS};\n"
+            f"CREATE TABLE {COURSES} AS SELECT id FROM learningdb.course WHERE {owned};\n"
+            f"CREATE TABLE {LESSONS} AS SELECT l.stable_id AS id FROM learningdb.lesson l JOIN learningdb.section s "
+            f"ON l.section_id = s.id WHERE s.course_id IN (SELECT id FROM {COURSES});\n")
+
+
+def real_users_sql() -> str:
+    """How many enrollments and order lines of people outside the seed sit on seed courses: a reset removes them."""
+    outsider = " AND ".join(f"user_id NOT LIKE '{p}%'" for p in PREFIXES)
+    return (helper_tables_sql()
+            + f"SELECT (SELECT COUNT(*) FROM learningdb.course_enrollment WHERE course_id IN (SELECT id FROM {COURSES}) "
+            f"AND {outsider}) + (SELECT COUNT(*) FROM commercedb.commerce_order_item i JOIN commercedb.commerce_order o "
+            f"ON o.id = i.order_id WHERE i.course_id IN (SELECT id FROM {COURSES}) AND "
+            + " AND ".join(f"o.user_id NOT LIKE '{p}%'" for p in PREFIXES) + ");\n"
+            + f"DROP TABLE {COURSES}, {LESSONS};\n")
 
 
 # Per database, children before parents. A row goes when it is the seed's own (its id carries the prefix) or belongs to
@@ -61,13 +90,15 @@ RESET = {
         ("video_option", _seed("id")), ("video_question", _seed("id", "lesson_id")),
         ("subtitle_job", _seed("video_lesson_id")), ("subtitle_track", _seed("id", "video_lesson_id")),
         ("article_lesson", _seed("lesson_id")), ("video_lesson", _seed("lesson_id")), ("lesson_prerequisite_ids", _seed("lesson_id")),
-        ("lesson", _seed("id")), ("section", _seed("id")),
+        ("lesson", f"{_seed('id')} OR {_in('section_id', 'section', 'course_id')}"),
+        ("section", _seed("id", "course_id")),
         ("course_review_note", _seed("id", "course_id")), ("reject_course_reason", _seed("id", "course_id")),
         ("course_certificate_conditions", _seed("id", "course_id")),
         ("course_instructor_membership", _seed("id", "course_id", "instructor_id")), ("course_access_policy", _seed("course_id")),
         ("course_image", _seed("id", "course_id")), ("course_draft_outcome", _seed("course_draft_id")),
         ("course_draft", _seed("id", "course_id")), ("course_outcome", _seed("course_id")),
-        ("course", _seed("id")), ("category", _seed("id")),
+        ("course", _seed("id", "instructor_id")),
+        ("category", f"({_seed('id')}) AND id NOT IN (SELECT category_id FROM course WHERE category_id IS NOT NULL)"),
     ],
     "commercedb": [
         ("first_purchase_voucher_claim", _seed("user_id")),
@@ -81,17 +112,18 @@ RESET = {
         ("commerce_subscription", _in("subject_id", "subscription_subject", "subject_reference")),
         ("subscription_command", _in("subject_id", "subscription_subject", "subject_reference")),
         ("subscription_subject", _seed("subject_reference")),
-        ("commerce_identity_eligibility", _seed("user_id")), ("sellable_course", _seed("course_id")),
+        ("commerce_identity_eligibility", _seed("user_id")), ("sellable_course", _seed("course_id", "instructor_id")),
     ],
     "userdb": [
         ("learner_profile_category", _seed("user_id")), ("learner_profile", _seed("user_id")),
         ("policy_acceptance", _seed("user_id")), ("user", _seed("user_id")),
+        ("friendship", _seed("user_low", "user_high")), ("friend_request", _seed("from_user_id", "to_user_id")),
     ],
     # account_role, sessions, codes and TOTP rows go with the account (ON DELETE CASCADE). An account at the seed domain
     # goes even when its id is not the seed's, so a sign-up with a seed address cannot block the seed.
     "authdb": [
         ("authorization_audit", _seed("target_user_id")),
-        ("account", f"{_seed('id')} OR `email_normalized` LIKE '%@{SEED_EMAIL_DOMAIN}'"),
+        ("account", None),  # filled in by reset_sql: seed ids, and sample-domain accounts that are not admins
     ],
     "notificationdb": [
         # the app's own notifications to seed users have plain ids: remember them before their recipient rows go
@@ -107,32 +139,51 @@ RESET = {
         ("product_event", _seed("user_id")), ("analytics_consent", _seed("user_id")),
         ("reporting_entitlement_feature_projection", _seed("user_id")), ("reporting_entitlement_projection", _seed("user_id")),
         ("enrollment_projection", _seed("user_id", "course_id")), ("order_projection", _seed("user_id")),
+        ("order_line_projection", _seed("order_id", "course_id")), ("course_title_projection", _seed("course_id")),
         ("account_projection", _seed("user_id")),
     ],
 }
 
 
-def reset_sql(db: str) -> str:
-    lines = ["SET NAMES utf8mb4;"]
-    for table, where in RESET[db]:
-        lines.append(f"{where};" if table == "__keep" else f"DELETE FROM `{table}` WHERE {where};")
+def _admin_safe_domains() -> str:
+    domains = " OR ".join(f"`email_normalized` LIKE '%@{d}'" for d in ACCOUNT_DOMAINS)
+    return f"({domains}) AND id NOT IN (SELECT account_id FROM account_role WHERE role_code = 'PLATFORM_ADMIN')"
+
+
+def reset_sql(databases) -> str:
+    """One script for every database: the helper lists are read before the courses they come from are deleted."""
+    lines = ["SET NAMES utf8mb4;", helper_tables_sql(), "START TRANSACTION;"]  # a refused delete removes nothing
+    for db in databases:
+        lines.append(f"USE {db};")
+        for table, where in RESET[db]:
+            if table == "account":
+                where = f"{_seed('id')} OR ({_admin_safe_domains()})"
+            lines.append(f"{where};" if table == "__keep" else f"DELETE FROM `{table}` WHERE {where};")
+    lines.append("DELETE FROM learningdb.outbox_message WHERE event_id LIKE 'seed:%';")
+    lines += ["COMMIT;", f"DROP TABLE {COURSES}, {LESSONS};"]
     return "\n".join(lines) + "\n"
 
 
 class Docker:
-    def __init__(self, mysql="mysql", minio="cinx-minio"):
-        self.mysql, self.minio = mysql, minio
+    """The containers of this machine, or of `ssh` (user@host) for a remote target."""
+
+    def __init__(self, mysql="mysql", minio="cinx-minio", ssh: str | None = None):
+        self.mysql, self.minio, self.ssh = mysql, minio, ssh
+
+    def _run(self, command: list[str], script: str | None = None):
+        if self.ssh:
+            command = ["ssh", "-o", "BatchMode=yes", self.ssh, shlex.join(command)]
+        return subprocess.run(command, input=script, capture_output=True, text=True, encoding="utf-8")
 
     def running(self) -> set[str]:
-        out = subprocess.run(["docker", "ps", "--format", "{{.Names}}"], capture_output=True, text=True)
+        out = self._run(["docker", "ps", "--format", "{{.Names}}"])
         if out.returncode != 0:
             raise SystemExit("docker is not available: " + out.stderr.strip())
         return set(out.stdout.split())
 
     def sql(self, db: str, script: str) -> str:
-        cmd = ["docker", "exec", "-i", self.mysql, "sh", "-c",
-               f'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot --default-character-set=utf8mb4 -N -B {db}']
-        out = subprocess.run(cmd, input=script, capture_output=True, text=True)
+        out = self._run(["docker", "exec", "-i", self.mysql, "sh", "-c",
+                         f'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot --default-character-set=utf8mb4 -N -B {db}'], script)
         if out.returncode != 0:
             raise SystemExit(f"mysql {db} failed: {out.stderr.strip()[:2000]}")
         return out.stdout

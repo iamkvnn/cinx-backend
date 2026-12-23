@@ -1,0 +1,118 @@
+key: prompt-ai
+title: Làm việc với trợ lý AI có kiểm chứng
+category: Dữ liệu và AI
+instructor: thu-ha
+price: 259000
+certificate: true
+description: Viết yêu cầu rõ cho trợ lý AI, kiểm tra kết quả và biết dữ liệu nào không nên đưa vào.
+outcomes:
+- Viết yêu cầu có bối cảnh và tiêu chí
+- Chia việc lớn thành bước nhỏ
+- Kiểm chứng số liệu và trích dẫn
+- Bảo vệ dữ liệu nhạy cảm
+sections:
+- title: Yêu cầu rõ
+  lessons:
+  - type: article
+    title: Bối cảnh, việc cần, tiêu chí
+    minutes: 8
+    body: '## Ý chính
+
+      Nói bạn là ai, kết quả dùng làm gì, định dạng mong muốn và điều cần tránh.
+
+      ## Cần nhớ
+
+      - Đưa ví dụ khi muốn giọng cụ thể
+
+      - Nêu độ dài
+
+      - Sửa yêu cầu dựa trên kết quả
+
+      ## Áp dụng ngay
+
+      Viết lại ''làm giúp email'' thành yêu cầu có đủ bốn ý.
+
+      '
+  - type: article
+    title: Chia bước
+    minutes: 8
+    body: '## Ý chính
+
+      Việc dài nên làm dàn ý trước, duyệt rồi mới viết. Lỗi lộ ra sớm và dễ sửa.
+
+      ## Cần nhớ
+
+      - Duyệt từng bước
+
+      - Yêu cầu nêu giả định
+
+      - Lưu yêu cầu dùng tốt
+
+      ## Áp dụng ngay
+
+      Tách việc viết kế hoạch ôn thi thành ba bước.
+
+      '
+  - type: quiz
+    title: 'Kiểm tra: yêu cầu'
+    minutes: 6
+    questions:
+    - q: Yêu cầu nào tốt hơn?
+      options:
+      - Có bối cảnh, định dạng và độ dài
+      - Một từ khoá
+      - Viết hoa toàn bộ
+      answer: 0
+      explain: Càng rõ tiêu chí, kết quả càng sát.
+    - q: Với việc dài nên làm gì?
+      options:
+      - Hỏi lặp lại y nguyên
+      - Duyệt dàn ý trước
+      - Nhận một lần rồi gửi
+      answer: 1
+      explain: Sửa dàn ý rẻ hơn sửa bài.
+- title: Kiểm chứng và an toàn
+  lessons:
+  - type: article
+    title: Tin nhưng kiểm tra
+    minutes: 8
+    body: '## Ý chính
+
+      Mô hình có thể bịa nguồn và số liệu. Kiểm tra ở tài liệu gốc trước khi dùng.
+
+      ## Cần nhớ
+
+      - Mở từng đường dẫn được dẫn
+
+      - Tính lại con số quan trọng
+
+      - Không dán mật khẩu hay dữ liệu khách hàng
+
+      ## Áp dụng ngay
+
+      Chọn một câu trả lời cũ và kiểm tra hai thông tin trong đó.
+
+      '
+  - type: quiz
+    title: 'Kiểm tra: an toàn'
+    minutes: 6
+    questions:
+    - q: Thứ gì không nên dán vào trợ lý?
+      options:
+      - Mật khẩu
+      - Đoạn văn công khai
+      - Câu hỏi ngữ pháp
+      answer: 0
+      explain: Bí mật đã gửi đi thì không thu hồi được.
+    - q: Số liệu trong câu trả lời nên xử lý sao?
+      options:
+      - Làm tròn cho đẹp
+      - Đối chiếu nguồn gốc
+      - Dùng luôn
+      answer: 1
+      explain: Số liệu có thể sai.
+  - type: assignment
+    title: 'Bài tập: một yêu cầu và bản kiểm chứng'
+    minutes: 45
+    summary: Nộp yêu cầu bạn viết, kết quả nhận được và bảng kiểm tra ít nhất ba thông tin kèm nguồn.
+    description: Chọn một việc học tập thật. Không đưa dữ liệu cá nhân của người khác vào bài nộp.

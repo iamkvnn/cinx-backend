@@ -1,9 +1,9 @@
-"""Builds the narrated sample videos of the seed (media/*.yaml) into .cache/media/<key>.mp4.
+"""Builds the narrated sample videos of the seed (videos/*.yaml) into .cache/media/<key>.mp4.
 
 Speech comes from the VieNeu server on the GCP worker (reached with ssh, nothing is published), slides are drawn with
 Pillow and joined with ffmpeg. Needs ffmpeg on PATH and SEED_TTS_HOST (user@host) and SEED_SSH_KEY for the worker.
 
-    python scripts/seed-prod/make_media.py [key ...]
+    python scripts/seed/make_media.py [key ...]
 """
 import base64
 import io
@@ -23,7 +23,7 @@ from PIL import Image, ImageDraw, ImageFont
 import assets
 
 HERE = pathlib.Path(__file__).parent
-SPECS = HERE / "media"
+SPECS = HERE / "videos"
 OUT = HERE / ".cache" / "media"
 PAUSE_SECONDS = 0.35
 SIZE = (1280, 720)

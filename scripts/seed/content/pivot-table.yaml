@@ -1,0 +1,118 @@
+key: pivot-table
+title: Excel PivotTable và báo cáo tự cập nhật
+category: Dữ liệu và AI
+instructor: thu-ha
+price: 279000
+certificate: true
+description: Biến bảng dữ liệu thô thành báo cáo tổng hợp làm mới được bằng một nút bấm.
+outcomes:
+- Chuẩn bị bảng nguồn đúng dạng
+- Tổng hợp bằng PivotTable
+- Nhóm ngày theo tháng và quý
+- Lọc báo cáo bằng Slicer
+sections:
+- title: Dữ liệu nguồn
+  lessons:
+  - type: article
+    title: Một dòng một giao dịch
+    minutes: 8
+    body: '## Ý chính
+
+      PivotTable cần bảng có tiêu đề cột rõ, không gộp ô và không có dòng trống.
+
+      ## Cần nhớ
+
+      - Định dạng vùng thành Table bằng Ctrl+T
+
+      - Mỗi cột một kiểu dữ liệu
+
+      - Không chèn dòng tổng vào dữ liệu
+
+      ## Áp dụng ngay
+
+      Chuyển một bảng có ô gộp thành bảng một dòng một giao dịch.
+
+      '
+  - type: article
+    title: Tạo PivotTable đầu tiên
+    minutes: 8
+    body: '## Ý chính
+
+      Kéo trường vào Rows, Columns, Values. Values mặc định tính tổng với số và đếm với chữ.
+
+      ## Cần nhớ
+
+      - Refresh sau khi dữ liệu đổi
+
+      - Đổi phép tính ở Value Field Settings
+
+      - Đặt tên trường dễ hiểu
+
+      ## Áp dụng ngay
+
+      Tổng hợp doanh thu theo khu vực và đối chiếu với SUM.
+
+      '
+  - type: quiz
+    title: 'Kiểm tra: nguồn và pivot'
+    minutes: 6
+    questions:
+    - q: Bảng nguồn nên tránh gì?
+      options:
+      - Ô gộp
+      - Tiêu đề cột
+      - Cột ngày
+      answer: 0
+      explain: Ô gộp làm mất cấu trúc dòng cột.
+    - q: Dữ liệu đổi, pivot chưa đổi. Làm gì?
+      options:
+      - Gõ đè số mới
+      - Refresh
+      - Xoá tệp
+      answer: 1
+      explain: PivotTable chỉ đọc lại khi làm mới.
+- title: Báo cáo
+  lessons:
+  - type: article
+    title: Nhóm ngày và Slicer
+    minutes: 8
+    body: '## Ý chính
+
+      Chuột phải vào ngày chọn Group để gom theo tháng. Slicer cho người xem tự lọc.
+
+      ## Cần nhớ
+
+      - Cột ngày phải là kiểu ngày thật
+
+      - Một Slicer nối được nhiều pivot
+
+      - Đặt biểu đồ cạnh bảng tóm tắt
+
+      ## Áp dụng ngay
+
+      Thêm Slicer khu vực và xem doanh thu theo tháng.
+
+      '
+  - type: quiz
+    title: 'Kiểm tra: báo cáo'
+    minutes: 6
+    questions:
+    - q: Không Group được ngày, nguyên nhân thường gặp?
+      options:
+      - Ngày đang là chữ
+      - Tệp quá nhỏ
+      - Thiếu màu
+      answer: 0
+      explain: Group cần kiểu ngày.
+    - q: Slicer dùng để làm gì?
+      options:
+      - Khoá ô
+      - Lọc bằng nút bấm
+      - In tệp
+      answer: 1
+      explain: Người xem tự lọc mà không sửa công thức.
+  - type: assignment
+    title: 'Bài tập: báo cáo bán hàng'
+    minutes: 45
+    summary: Tạo PivotTable doanh thu theo tháng và khu vực, thêm một Slicer và ghi ba nhận xét ngắn.
+    description: Dùng dữ liệu bán hàng của bạn hoặc tự tạo ít nhất 100 dòng. Nộp tệp XLSX.

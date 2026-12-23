@@ -1,0 +1,51 @@
+key: git-advanced
+title: 'Git: rebase, cherry-pick và gỡ rối'
+category: Công cụ phát triển
+instructor: minh-tuan
+price: 239000
+status: waiting
+certificate: true
+description: Dọn lịch sử, mang một commit sang nhánh khác và lấy lại commit tưởng đã mất.
+outcomes:
+- Rebase nhánh cá nhân
+- Cherry-pick một bản sửa
+- Tìm lại commit bằng reflog
+sections:
+- title: Lịch sử
+  lessons:
+  - type: article
+    title: Rebase an toàn
+    minutes: 8
+    body: '## Ý chính
+
+      Rebase viết lại commit, nên chỉ dùng cho nhánh chưa ai dựa vào.
+
+      ## Cần nhớ
+
+      - Không rebase nhánh chung
+
+      - reflog giữ vị trí cũ
+
+      - Giải xung đột từng commit
+
+      ## Áp dụng ngay
+
+      Rebase một nhánh thử nghiệm.
+
+      '
+  - type: quiz
+    title: Kiểm tra
+    minutes: 6
+    questions:
+    - q: Khi nào không nên rebase?
+      options:
+      - Nhánh nhiều người đang dùng
+      - Nhánh chỉ có mình bạn
+      - Trước khi tạo PR của mình
+      answer: 0
+      explain: Viết lại lịch sử chung làm người khác lệch.
+  - type: assignment
+    title: 'Bài tập: cứu một commit'
+    minutes: 45
+    summary: Xoá một commit rồi lấy lại bằng reflog, ghi các lệnh đã chạy.
+    description: Làm trên kho thử, không dùng kho thật.

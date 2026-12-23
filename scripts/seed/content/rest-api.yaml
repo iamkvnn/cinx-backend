@@ -1,0 +1,125 @@
+key: rest-api
+title: Thiết kế REST API dễ dùng
+category: Lập trình Backend
+instructor: minh-tuan
+price: 379000
+certificate: true
+description: Đặt tài nguyên, mã trạng thái, phân trang và lỗi nhất quán để phía client không phải đoán.
+outcomes:
+- Đặt đường dẫn theo tài nguyên
+- Chọn mã trạng thái đúng
+- Phân trang và lọc danh sách
+- Trả lỗi có cấu trúc
+sections:
+- title: Tài nguyên và phương thức
+  lessons:
+  - type: article
+    title: Danh từ và động từ HTTP
+    minutes: 8
+    body: '## Ý chính
+
+      Đường dẫn là danh từ, phương thức nói hành động: GET đọc, POST tạo, PATCH sửa một phần, DELETE xoá.
+
+      ## Cần nhớ
+
+      - Dùng số nhiều nhất quán
+
+      - GET không làm đổi dữ liệu
+
+      - Lồng đường dẫn vừa phải
+
+      ## Áp dụng ngay
+
+      Thiết kế đường dẫn cho sách và đánh giá sách.
+
+      '
+  - type: article
+    title: Mã trạng thái
+    minutes: 8
+    body: '## Ý chính
+
+      201 khi tạo, 400 khi dữ liệu sai, 401 chưa đăng nhập, 403 không đủ quyền, 404 không thấy, 409 xung đột.
+
+      ## Cần nhớ
+
+      - Không trả 200 kèm lỗi
+
+      - 401 khác 403
+
+      - 409 cho trùng dữ liệu
+
+      ## Áp dụng ngay
+
+      Gán mã cho năm lỗi của chức năng đăng ký.
+
+      '
+  - type: quiz
+    title: 'Kiểm tra: HTTP'
+    minutes: 6
+    questions:
+    - q: Tạo thành công nên trả mã nào?
+      options:
+      - '201'
+      - '404'
+      - '500'
+      answer: 0
+      explain: 201 Created.
+    - q: Đã đăng nhập nhưng không đủ quyền?
+      options:
+      - '200'
+      - '403'
+      - '401'
+      answer: 1
+      explain: 401 là chưa xác thực.
+    - q: Đường dẫn nào tốt?
+      options:
+      - GET /getBook?id=12
+      - POST /book-read
+      - GET /books/12
+      answer: 2
+      explain: Tài nguyên là danh từ.
+- title: Danh sách và lỗi
+  lessons:
+  - type: article
+    title: Phân trang và khuôn lỗi
+    minutes: 8
+    body: '## Ý chính
+
+      Danh sách luôn có giới hạn. Lỗi nên có mã, thông điệp và trường bị sai.
+
+      ## Cần nhớ
+
+      - Giới hạn kích thước trang
+
+      - Thứ tự sắp xếp ổn định
+
+      - Không lộ stack trace
+
+      ## Áp dụng ngay
+
+      Viết mẫu JSON cho một lỗi thiếu email.
+
+      '
+  - type: quiz
+    title: 'Kiểm tra: danh sách'
+    minutes: 6
+    questions:
+    - q: Vì sao phải giới hạn kích thước trang?
+      options:
+      - Tránh một yêu cầu kéo cả bảng
+      - Cho đẹp
+      - Để đổi mã trạng thái
+      answer: 0
+      explain: Dữ liệu lớn dần theo thời gian.
+    - q: Lỗi trả về không nên chứa gì?
+      options:
+      - Tên trường
+      - Stack trace
+      - Mã lỗi
+      answer: 1
+      explain: Stack trace lộ chi tiết nội bộ.
+  - type: assignment
+    title: 'Bài tập: đặc tả API mượn sách'
+    minutes: 45
+    summary: 'Viết đặc tả cho API mượn và trả sách: đường dẫn, phương thức, mã trạng thái, ví dụ yêu cầu và lỗi.'
+    description: Nộp một tệp Markdown hoặc OpenAPI. Có phân trang cho danh sách sách.

@@ -18,6 +18,8 @@ public interface ILessonService {
     Lesson getForUpdate(String courseId, String sectionId, String lessonId, LessonType lessonType);
     void ensureLessonBelongsToCourse(String courseId, String lessonId, LessonType lessonType);
     void ensureCanReadLessonContent(String currentUserId, String courseId, String lessonId, LessonType lessonType);
+    /** Whether the course's published video lesson is a free preview; throws when the course has no such lesson. */
+    boolean isPreviewVideoLesson(String courseId, String lessonId);
     void ensureLessonInstructor(String currentUserId, String courseId, String lessonId, LessonType lessonType);
     LessonView createLesson(String currentUserId, String courseId, String sectionId, CreateLessonCommand request);
     LessonView updateLesson(String currentUserId, String courseId, String sectionId, String lessonId, UpdateLessonCommand request);

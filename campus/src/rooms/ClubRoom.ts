@@ -134,6 +134,8 @@ export class ClubRoom extends ActivityRoom<ClubState, { clubId: string; title: s
     return { ok: false, limit: owner.club.quizPerDay };
   }
 
+  protected override readonly buyersOnly = true;
+
   protected async lectureAllowed() {
     return (await planOf(this.state.ownerId)).club.lecture;
   }
@@ -144,7 +146,7 @@ export class ClubRoom extends ActivityRoom<ClubState, { clubId: string; title: s
     const course = enrolled?.courses.find((c) => c.courseId === courseId);
     if (!course?.lessons.some((l) => l.lessonId === lessonId)) return { reason: "course" };
     const video = await videoOf(courseId, lessonId).catch(() => null);
-    return video?.videoUrl ? { url: video.videoUrl } : { reason: "video" };
+    return video?.videoUrl ? { url: video.videoUrl, preview: !!video.preview, courseId, courseTitle: course!.title } : { reason: "video" };
   }
 
   protected spawn() {

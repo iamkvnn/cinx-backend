@@ -1,4 +1,4 @@
-# Sample accounts. Passwords are generated per account on the first run and kept in .cache/accounts.local.csv.
+# Sample accounts. Passwords are generated per account on the first run and kept in .cache/accounts.<env>.csv.
 email_domain: cinx-sample.example
 instructors:
   - handle: minh-tuan
@@ -17,30 +17,44 @@ learners:
   - handle: lan-pham
     name: Phạm Ngọc Lan
     gender: 1
+    streak: 14
   - handle: hung-vo
     name: Võ Quốc Hưng
     gender: 0
+    streak: 100
   - handle: mai-dang
+    application: PENDING
     name: Đặng Thanh Mai
     gender: 1
+    streak: 3
   - handle: nam-bui
     name: Bùi Hoàng Nam
     gender: 0
+    streak: 99
   - handle: yen-ly
     name: Lý Hải Yến
     gender: 1
+    streak: 1
   - handle: bao-tran
+    application: PENDING
     name: Trần Gia Bảo
     gender: 0
+    streak: 7
   - handle: linh-do
     name: Đỗ Khánh Linh
     gender: 1
+    streak: 30
   - handle: duc-le
+    application: REJECTED
     name: Lê Anh Đức
     gender: 0
+    streak: 29
   - handle: thao-nguyen
     name: Nguyễn Minh Thảo
     gender: 1
+    streak: 45
   - handle: khang-ho
+    application: PENDING
     name: Hồ Duy Khang
     gender: 0
+    streak: 6

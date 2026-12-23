@@ -1,0 +1,51 @@
+key: english-meeting
+title: Tiếng Anh trong cuộc họp
+category: Ngoại ngữ
+instructor: quynh-anh
+price: 299000
+status: waiting
+certificate: true
+description: Những câu cần dùng để chen ý, hỏi lại và xác nhận việc trong cuộc họp tiếng Anh.
+outcomes:
+- Xin phát biểu lịch sự
+- Hỏi lại khi chưa rõ
+- Xác nhận việc cần làm
+sections:
+- title: Trong phòng họp
+  lessons:
+  - type: article
+    title: Chen ý và hỏi lại
+    minutes: 8
+    body: '## Ý chính
+
+      ''Can I add something here?'' và ''Just to make sure I understood'' giúp bạn tham gia mà không ngắt lời thô.
+
+      ## Cần nhớ
+
+      - Nói ngắn
+
+      - Nhắc lại ý người trước
+
+      - Chốt bằng câu hỏi
+
+      ## Áp dụng ngay
+
+      Đọc to năm câu mẫu.
+
+      '
+  - type: quiz
+    title: Kiểm tra
+    minutes: 6
+    questions:
+    - q: Muốn xác nhận đã hiểu đúng, nói gì?
+      options:
+      - Just to make sure I understood
+      - Stop talking
+      - Whatever
+      answer: 0
+      explain: Câu này mở lời xác nhận.
+  - type: assignment
+    title: 'Bài tập: kịch bản họp'
+    minutes: 45
+    summary: Viết kịch bản họp ngắn có chen ý, hỏi lại và chốt việc.
+    description: Khoảng 150 từ bằng tiếng Anh.

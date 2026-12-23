@@ -22,6 +22,10 @@ class User:
     created_at: dt.datetime
     avatar: object = None
     staff_role: str | None = None
+    bio: str | None = None
+    external: bool = False  # written by its own SQL, so an account that already exists is kept
+    streak: int = 0
+    application: str | None = None  # instructor application: PENDING or REJECTED
 
 
 @dataclass
@@ -88,6 +92,8 @@ class World:
         self.enrollments: list[Enrollment] = []
         self.reviews: list[tuple] = []  # (review_id, user, course, rating, at)
         self.completed: list[tuple] = []  # (user, course, completed_at)
+        self.passwords: dict[str, str] = {}  # per account; otherwise everyone gets `password`
+        self.small = False  # few learners: each one gets a plan or a path
 
     def by_kind(self, *kinds) -> list[User]:
         return [u for u in self.users if u.kind in kinds]

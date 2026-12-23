@@ -1,5 +1,6 @@
 """Files the courses need and nobody records: article PDFs, cover images and the sample data of the assignments."""
 import io
+import logging
 import os
 import pathlib
 import random
@@ -7,6 +8,8 @@ import textwrap
 
 from fpdf import FPDF
 from PIL import Image, ImageDraw, ImageFont
+
+logging.getLogger("fontTools").setLevel(logging.ERROR)  # the font subsetter warns about tables it drops
 
 _FONT_DIRS = [os.environ.get("SEED_FONT_DIR", ""), "C:/Windows/Fonts", "/usr/share/fonts/truetype/dejavu",
               "/Library/Fonts", "/System/Library/Fonts/Supplemental"]

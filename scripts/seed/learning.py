@@ -106,6 +106,8 @@ def _progress(w: World, e: Enrollment, act: Activity):
 
 def _complete(w: World, e: Enrollment, lesson: Lesson, at: dt.datetime, act: Activity):
     user, course = e.user, e.course
+    if lesson.type == "LAB":
+        return False, False, None  # only the lab runner can pass a lab
     act.events.append(("lesson_completed", user, at, (course, lesson)))
     if lesson.type == "VIDEO":
         _watch(w, user, lesson, at, partial=False)
@@ -271,13 +273,14 @@ def _qna(w: World, act: Activity):
         if len(enrolled) < 3:
             continue
         staff = [course.instructor] + course.co_instructors
-        for qi in range(w.rng.randint(2, 7)):
+        for qi in range(w.rng.randint(1, 3) if w.small else w.rng.randint(2, 7)):
             asker = w.rng.choice(enrolled)
             lesson = w.rng.choice(course.lessons)
             title, body = w.rng.choice(vi.QUESTION_TEMPLATES)
             topic = lesson.section_title.lower()
             qid = sid("question", course.id, qi)
-            q_at = w.ago(150, 1)
+            joined = next(e.at for e in w.enrollments if e.course is course and e.user is asker)
+            q_at = w.between(joined, w.now)
             voters = [u for u in w.rng.sample(enrolled, min(len(enrolled), w.rng.randint(0, 6))) if u.id != asker.id]
             s.add("learningdb", "course_questions", id=qid, version=0, **_audit(q_at, asker.id), course_id=course.id,
                   lesson_id=lesson.stable_id, user_id=asker.id, title=title.format(topic=topic)[:255],
@@ -331,10 +334,14 @@ def _streaks_and_goals(w: World, act: Activity):
     today = w.now.date()
     for u in learners:
         # regular learners study a little every day on top of their lessons
-        if owned[u.id] and w.rng.random() < 0.18:
-            days = w.rng.choice([3, 5, 8, 12, 21, 35, 60, 110])
+        if owned[u.id] and (u.streak or w.rng.random() < 0.18):
+            days = u.streak or w.rng.choice([3, 5, 8, 12, 21, 35, 60, 110])
             course = w.rng.choice(owned[u.id])
-            gap = 0 if w.rng.random() < 0.7 else 1
+            if u.streak:  # the streak row keeps the whole run; daily logs start at the first enrolment
+                first = min(e.at for e in w.enrollments if e.user is u)
+                days = max(1, min(days, (today - first.date()).days + 1))
+                course = min((e for e in w.enrollments if e.user is u), key=lambda e: e.at).course
+            gap = 0 if u.streak or w.rng.random() < 0.7 else 1
             for d in range(days):
                 at = dt.datetime.combine(today - dt.timedelta(days=d + gap), dt.time(w.rng.randint(1, 15), w.rng.randint(0, 59)))
                 if at > w.now:
@@ -361,8 +368,8 @@ def _streaks_and_goals(w: World, act: Activity):
             while d - dt.timedelta(days=1) in by_user_days[u.id]:
                 current += 1
                 d -= dt.timedelta(days=1)
-        s.add("learningdb", "user_streak", id=sid("streak", u.id), version=0, user_id=u.id, current_streak=current,
-              highest_streak=highest, last_activity_date=days[-1])
+        s.add("learningdb", "user_streak", id=sid("streak", u.id), version=0, user_id=u.id, current_streak=max(current, u.streak),
+              highest_streak=max(highest, u.streak), last_activity_date=days[-1])
         if (today - days[-1]).days <= 1:
             done_xp = w.rng.randint(0, 60)
             s.add("learningdb", "user_daily_goal", id=sid("goal", u.id, today.isoformat(), "XP"), version=0, user_id=u.id,
@@ -399,11 +406,13 @@ def _notes_paths_plans(w: World, act: Activity):
                 s.add("learningdb", "lesson_notes", id=sid("note", e.user.id, e.course.id, n), version=0, **_audit(at, e.user.id),
                       user_id=e.user.id, course_id=e.course.id, lesson_id=lesson.stable_id, content=w.rng.choice(vi.NOTE_TEXTS),
                       position_seconds=w.rng.randint(0, lesson.video_seconds) if lesson.type == "VIDEO" else None)
-    for uid, enrollments in by_user.items():
+    for n, (uid, enrollments) in enumerate(by_user.items()):
         user = enrollments[0].user
         if user.kind not in ("learner", "applicant"):
             continue
         roll = w.rng.random()
+        if w.small:
+            roll = 0.0 if n % 2 == 0 else 0.2
         if roll < 0.15:
             picked = w.rng.sample(enrollments, min(2, len(enrollments)))
             pid = sid("learning-path", uid)

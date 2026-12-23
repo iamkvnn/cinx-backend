@@ -30,9 +30,9 @@ class LabTemplatesTest {
 
     @Test
     void seedPackagesUseSupportedStacksAndPassDraftValidation() throws java.io.IOException {
-        Path directory = Path.of("../scripts/seed-prod/labs");
+        Path directory = Path.of("../scripts/seed/labs");
         if (!Files.isDirectory(directory)) {
-            directory = Path.of("scripts/seed-prod/labs");
+            directory = Path.of("scripts/seed/labs");
         }
         try (var paths = Files.list(directory)) {
             var packages = paths.filter(p -> p.toString().endsWith(".lab.yaml")).toList();
