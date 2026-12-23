@@ -118,6 +118,7 @@ class TurnRunner:
         except asyncio.CancelledError:
             # A cancellation before the stream opens still needs a terminal event.
             await self._end_if_running(prepared.turn_id)
+            raise
         except Exception:
             logger.exception("Could not finish turn %s", prepared.turn_id)
             await self._end_if_running(prepared.turn_id)
