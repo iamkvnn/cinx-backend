@@ -55,7 +55,7 @@ jobs:
         run: |
           (cd cinx-web && pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium)
           (cd cinx-fe-admin && pnpm install --frozen-lockfile)
-          pip install argon2-cffi pyyaml
+          pip install argon2-cffi pyyaml fpdf2
 
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
