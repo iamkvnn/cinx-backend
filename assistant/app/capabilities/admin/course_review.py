@@ -13,8 +13,6 @@ from app.tools.http import LEARNING, ToolHttpError
 
 
 REVIEW = "learning.course.review.any"
-# a word the speech model was less sure of than this is counted as doubtful
-LOW_CONFIDENCE = 0.6
 
 
 def _course(ctx: RunContext[AgentDeps]) -> str:
@@ -56,29 +54,6 @@ async def review_get_curriculum(ctx: RunContext[AgentDeps]) -> dict[str, Any]:
         for s in body.get("sections") or []]}
 
 
-async def review_subtitle_quality(ctx: RunContext[AgentDeps], lesson_id: str) -> dict[str, Any]:
-    """Subtitle tracks of one video lesson and, for machine-made ones, the share of words the speech model doubted.
-
-    Args:
-        lesson_id: A video lessonId from review_get_curriculum.
-    """
-    base = f"/api/v1/courses/{_course(ctx)}/lessons/{lesson_id}/videos/subtitles"
-    tracks = await _get(ctx, base)
-    if not isinstance(tracks, list):
-        return tracks if isinstance(tracks, dict) else {"tracks": []}
-    out = []
-    for track in tracks:
-        row = {"language": track.get("languageCode"), "status": track.get("status"), "source": track.get("source"),
-               "isDefault": track.get("isDefault")}
-        if str(track.get("source") or "").startswith("AI"):
-            words = await _get(ctx, f"{base}/{track.get('id')}/word-confidence")
-            items = (words or {}).get("words") or [] if isinstance(words, dict) else []
-            scored = [w.get("probability") for w in items if isinstance(w.get("probability"), (int, float))]
-            row["doubtfulWordShare"] = round(sum(p < LOW_CONFIDENCE for p in scored) / len(scored), 3) if scored else None
-        out.append(row)
-    return {"lessonId": lesson_id, "tracks": out}
-
-
 async def review_policy_search(ctx: RunContext[AgentDeps], question: str) -> dict[str, Any]:
     """Search CINX policies (content rules, pricing, certificates) for what a course must meet.
 
@@ -94,7 +69,7 @@ async def review_policy_search(ctx: RunContext[AgentDeps], question: str) -> dic
     return {"passages": [{"title": p.title, "text": p.content} for p in passages]}
 
 
-toolset = FunctionToolset([review_get_submission, review_get_curriculum, review_subtitle_quality, review_policy_search],
+toolset = FunctionToolset([review_get_submission, review_get_curriculum, review_policy_search],
                           id="admin.course_review")
 
 course_review = registry.register(
@@ -102,10 +77,10 @@ course_review = registry.register(
         id="admin.course_review",
         persona=Persona.ADMIN,
         title="Check a submitted course",
-        description="A checklist of policy, completeness and subtitle quality for the course under review.",
+        description="A checklist of policy, completeness for the course under review.",
         instructions=(
-            "Read the submission, the curriculum and the policies, and check a sample of video lessons' subtitles. "
-            "Answer as a checklist: each item Pass / Needs changes / Unclear (in the reviewer's language), with the evidence (field, lesson, policy title). "
+            "Read the submission, the curriculum and the policies. Video and subtitle quality cannot be checked here; say so if asked. "
+            "Answer as a checklist: each item Pass / Needs changes / Unclear (written Đạt / Cần sửa / Chưa rõ in a Vietnamese reply), with the evidence (field, lesson, policy title). "
             "Flag what a reviewer should open themselves. You never approve or reject: the reviewer decides in the admin "
             "screen with MFA. Do not judge teaching quality beyond what the policies say."
         ),

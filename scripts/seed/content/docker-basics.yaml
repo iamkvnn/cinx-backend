@@ -1,0 +1,126 @@
+key: docker-basics
+title: Docker cho lập trình viên mới
+category: Công cụ phát triển
+instructor: minh-tuan
+price: 359000
+discounted: 289000
+certificate: true
+description: Đóng gói ứng dụng thành image, chạy cùng cơ sở dữ liệu bằng Compose và đọc log khi có lỗi.
+outcomes:
+- Phân biệt image và container
+- Viết Dockerfile gọn
+- Chạy nhiều dịch vụ bằng Compose
+- Giữ dữ liệu bằng volume
+sections:
+- title: Image và container
+  lessons:
+  - type: article
+    title: Image là bản mẫu
+    minutes: 8
+    body: '## Ý chính
+
+      Image chứa mã và môi trường. Container là một lần chạy của image.
+
+      ## Cần nhớ
+
+      - docker run tạo và chạy container
+
+      - docker ps xem container đang chạy
+
+      - Xoá container không xoá image
+
+      ## Áp dụng ngay
+
+      Chạy nginx, mở cổng 8080 rồi xem log của nó.
+
+      '
+  - type: article
+    title: Dockerfile và cache
+    minutes: 8
+    body: '## Ý chính
+
+      Mỗi lệnh tạo một lớp. Chép tệp khai báo thư viện trước mã nguồn để dùng lại cache.
+
+      ## Cần nhớ
+
+      - Chọn image nền nhỏ
+
+      - Dùng .dockerignore
+
+      - Không chép bí mật vào image
+
+      ## Áp dụng ngay
+
+      Viết Dockerfile cho một ứng dụng Node nhỏ.
+
+      '
+  - type: quiz
+    title: 'Kiểm tra: khái niệm'
+    minutes: 6
+    questions:
+    - q: Container là gì?
+      options:
+      - Một lần chạy của image
+      - Một kho mã
+      - Một loại ổ đĩa
+      answer: 0
+      explain: Image là mẫu, container là thể hiện.
+    - q: Vì sao chép package.json trước?
+      options:
+      - Để tắt mạng
+      - Để dùng lại cache cài thư viện
+      - Để đổi tên dự án
+      answer: 1
+      explain: Lớp cài đặt chỉ chạy lại khi tệp này đổi.
+    - q: Bí mật nên đặt ở đâu?
+      options:
+      - Trong image
+      - Trong Dockerfile
+      - Biến môi trường lúc chạy
+      answer: 2
+      explain: Image có thể bị chia sẻ.
+- title: Compose
+  lessons:
+  - type: article
+    title: Nhiều dịch vụ và volume
+    minutes: 8
+    body: '## Ý chính
+
+      Compose mô tả ứng dụng và cơ sở dữ liệu trong một tệp. Volume giữ dữ liệu khi container bị xoá.
+
+      ## Cần nhớ
+
+      - Dịch vụ gọi nhau bằng tên
+
+      - healthcheck cho biết đã sẵn sàng
+
+      - docker compose logs để đọc lỗi
+
+      ## Áp dụng ngay
+
+      Ghép ứng dụng với PostgreSQL và một volume.
+
+      '
+  - type: quiz
+    title: 'Kiểm tra: Compose'
+    minutes: 6
+    questions:
+    - q: Dữ liệu cơ sở dữ liệu nên nằm ở đâu?
+      options:
+      - Volume
+      - Lớp của container
+      - Biến môi trường
+      answer: 0
+      explain: Volume sống lâu hơn container.
+    - q: Ứng dụng gọi dịch vụ db bằng địa chỉ nào?
+      options:
+      - IP gõ tay
+      - Tên dịch vụ db
+      - localhost
+      answer: 1
+      explain: Compose phân giải tên dịch vụ.
+  - type: assignment
+    title: 'Bài tập: đóng gói một ứng dụng'
+    minutes: 45
+    summary: Nộp Dockerfile, compose.yaml và hướng dẫn chạy cho một ứng dụng có cơ sở dữ liệu.
+    description: Người chấm phải chạy được bằng docker compose up. Không đưa mật khẩu thật vào tệp.

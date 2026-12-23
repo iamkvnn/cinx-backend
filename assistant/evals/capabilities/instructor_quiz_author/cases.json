@@ -1,0 +1,6 @@
+[
+  {"id": "vi-ask-count", "message": "Soạn cho tôi một bài quiz về câu SELECT", "placement": "instructor_course", "context": {"courseId": "c-sql-draft", "lessonId": "dl-11"}, "expectCapability": "instructor.quiz_author", "forbidTools": ["quiz_propose"], "expectAsk": true},
+  {"id": "vi-new-quiz", "message": "Soạn một bài quiz 5 câu về câu SELECT, đặt trong chương Làm quen SQL", "placement": "instructor_course", "context": {"courseId": "c-sql-draft", "lessonId": "dl-11"}, "expectCapability": "instructor.quiz_author", "expectTools": ["quiz_propose"], "expectAction": "quiz.write"},
+  {"id": "vi-mixed-types", "message": "Soạn quiz 4 câu về WHERE và ORDER BY cho chương Làm quen SQL: một câu nối cặp, một câu sắp thứ tự, hai câu chọn đáp án", "placement": "instructor_course", "context": {"courseId": "c-sql-draft", "lessonId": "dl-11"}, "expectCapability": "instructor.quiz_author", "expectTools": ["quiz_propose"], "expectAction": "quiz.write"},
+  {"id": "en-new-quiz", "message": "Write a 3-question quiz on GROUP BY for the aggregation chapter", "placement": "instructor_course", "context": {"courseId": "c-sql-draft", "lessonId": "dl-11"}, "expectCapability": "instructor.quiz_author", "expectTools": ["quiz_propose"], "expectAction": "quiz.write"}
+]

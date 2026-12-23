@@ -32,12 +32,12 @@ test("a page that never becomes ready is RENDER_FAILED and nothing is uploaded",
   assert.ok(validators.failed(result.event), JSON.stringify(validators.failed.errors));
 });
 
-test("an upload that fails is UPLOAD_FAILED, with a message inside the contract's 500 characters", async () => {
+test("an upload that fails is UPLOAD_FAILED, with a message cut to 180 characters", async () => {
   const { deps } = fakeDeps({ store: { put: async () => { throw new Error("x".repeat(900)); }, putFile: async () => 0, get: async () => new Uint8Array() } });
   const result = await runBuild(baseRequest, deps);
   assert.equal(result.type, "failed");
   assert.equal(result.event.code, "UPLOAD_FAILED");
-  assert.equal((result.event as { message: string }).message.length, 500);
+  assert.equal((result.event as { message: string }).message, "x".repeat(180));
   assert.ok(validators.failed(result.event), JSON.stringify(validators.failed.errors));
 });
 

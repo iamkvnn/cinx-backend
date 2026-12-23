@@ -256,6 +256,9 @@ public class CourseService implements ICourseService {
         if (course.getStatus() == CourseStatus.ARCHIVED) {
             throw new BadRequestException(ErrorCode.COURSE_ARCHIVED, "Archived courses cannot be updated");
         }
+        if (changesSale(course, request)) {
+            courseAccessService.ensureCanChangeSale(currentUserId, course);
+        }
         Category category = category(request.categoryId());
         Long discountRate = calculateDiscountRate(request.price(), request.discountedPrice());
         CourseDraft draft = courseDraftService.updateDraft(course, request, category, discountRate);
@@ -271,6 +274,23 @@ public class CourseService implements ICourseService {
             course.setAiAssisted(true);
         }
         return toResponse(courseRepository.save(course), draft);
+    }
+
+    /** Compared with what the editor was shown (the draft, else the course), since a save sends the whole form. */
+    private boolean changesSale(Course course, UpdateCourseCommand request) {
+        Optional<CourseDraft> draft = courseDraftService.findDraft(course);
+        BigDecimal price = draft.map(CourseDraft::getPrice).orElse(course.getPrice());
+        BigDecimal discounted = draft.isPresent() ? draft.get().getDiscountedPrice() : course.getDiscountedPrice();
+        Boolean certificate = draft.map(CourseDraft::getHasCertificate).orElse(course.getHasCertificate());
+        String title = draft.map(CourseDraft::getCertificateTitle).orElse(course.getCertificateTitle());
+        return (request.price() != null && !sameAmount(request.price(), price))
+                || !sameAmount(request.discountedPrice(), discounted)
+                || (request.hasCertificate() != null && request.hasCertificate() != Boolean.TRUE.equals(certificate))
+                || (request.certificateTitle() != null && !request.certificateTitle().equals(title));
+    }
+
+    private static boolean sameAmount(BigDecimal left, BigDecimal right) {
+        return left == null || right == null ? left == right : left.compareTo(right) == 0;
     }
 
     @Override

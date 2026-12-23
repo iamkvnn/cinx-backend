@@ -1,0 +1,126 @@
+key: english-email
+title: Tiếng Anh viết email công việc
+category: Ngoại ngữ
+instructor: quynh-anh
+price: 349000
+discounted: 279000
+certificate: true
+description: Viết email tiếng Anh ngắn, lịch sự và đúng ý cho các tình huống xin thông tin, nhắc việc và xin lỗi.
+outcomes:
+- Viết tiêu đề email nói đúng việc cần
+- Đề nghị lịch sự bằng could và would
+- Nhắc việc mà không gây khó chịu
+- Xin lỗi và đưa phương án sửa
+sections:
+- title: Cấu trúc một email
+  lessons:
+  - type: article
+    title: Subject, mở đầu và lời đề nghị
+    minutes: 8
+    body: '## Ý chính
+
+      Người nhận đọc tiêu đề trước. ''Approval needed: Q3 budget by Friday'' tốt hơn ''Question''.
+
+      ## Cần nhớ
+
+      - Nêu việc cần trong hai câu đầu
+
+      - Một email một chủ đề
+
+      - Kết bằng hạn cụ thể
+
+      ## Áp dụng ngay
+
+      Viết lại tiêu đề ''Hello'' thành tiêu đề cho một đề nghị xin tài liệu.
+
+      '
+  - type: article
+    title: Mức độ lịch sự
+    minutes: 8
+    body: '## Ý chính
+
+      ''Could you send me the file?'' phù hợp hơn ''Send me the file''. ''I was wondering if'' dùng khi nhờ việc lớn.
+
+      ## Cần nhớ
+
+      - Could you dùng cho đề nghị thường ngày
+
+      - Tránh viết hoa cả câu
+
+      - Cảm ơn việc cụ thể
+
+      ## Áp dụng ngay
+
+      Viết ba cách xin lại một bản báo cáo, từ thân mật đến trang trọng.
+
+      '
+  - type: quiz
+    title: 'Kiểm tra: mở email'
+    minutes: 6
+    questions:
+    - q: Tiêu đề nào rõ nhất?
+      options:
+      - Approval needed by Friday
+      - Hi
+      - Important!!!
+      answer: 0
+      explain: Tiêu đề nói việc và hạn.
+    - q: Câu nào lịch sự nhất?
+      options:
+      - I want the file now.
+      - Could you send me the file?
+      - Send file.
+      answer: 1
+      explain: Could you là đề nghị lịch sự.
+    - q: Một email nên có mấy chủ đề?
+      options:
+      - Ba
+      - Tuỳ độ dài
+      - Một
+      answer: 2
+      explain: Một chủ đề giúp người nhận trả lời được.
+- title: Tình huống khó
+  lessons:
+  - type: article
+    title: Nhắc việc và xin lỗi
+    minutes: 8
+    body: '## Ý chính
+
+      Khi nhắc, giả định người kia bận chứ không lờ đi. Khi xin lỗi, nói điều đã sai và điều sẽ làm.
+
+      ## Cần nhớ
+
+      - Just following up on là cách nhắc nhẹ
+
+      - Không đổ lỗi trong lời xin lỗi
+
+      - Đưa mốc sửa cụ thể
+
+      ## Áp dụng ngay
+
+      Viết email nhắc một hoá đơn quá hạn ba ngày.
+
+      '
+  - type: quiz
+    title: 'Kiểm tra: tình huống'
+    minutes: 6
+    questions:
+    - q: Cách nhắc nhẹ nhàng là gì?
+      options:
+      - Just following up on my last email
+      - Why didn't you reply?
+      - Answer me
+      answer: 0
+      explain: Câu này không quy lỗi.
+    - q: Lời xin lỗi tốt cần gì?
+      options:
+      - Đổ lỗi cho hệ thống
+      - Điều đã sai và cách sửa
+      - Lý do thật dài
+      answer: 1
+      explain: Người nhận cần biết bước tiếp theo.
+  - type: assignment
+    title: 'Bài tập: ba email'
+    minutes: 45
+    summary: 'Viết ba email tiếng Anh: xin tài liệu, nhắc hạn và xin lỗi vì gửi nhầm tệp. Mỗi email dưới 120 từ.'
+    description: Tự đặt tên dự án và người nhận. Mỗi email có tiêu đề, lời chào, nội dung và hạn.

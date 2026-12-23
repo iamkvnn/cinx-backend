@@ -9,7 +9,9 @@ import com.cinx.learning.catalog.infrastructure.messaging.event.LessonBuildProgr
 import com.cinx.learning.shared.infrastructure.messaging.InboxMessage;
 import com.cinx.learning.shared.infrastructure.messaging.InboxMessageRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.cinx.learning.catalog.application.AiBuildRenderedEvent;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.AmqpRejectAndDontRequeueException;
 import org.springframework.amqp.core.Message;
@@ -37,6 +39,7 @@ class RenderBuildEventListener {
     private final IInstructorVoiceService voiceService;
     private final InboxMessageRepository inboxRepository;
     private final Clock clock;
+    private final ApplicationEventPublisher publisher;
 
     @RabbitListener(queues = QUEUE)
     @Transactional(rollbackFor = IOException.class)
@@ -60,6 +63,7 @@ class RenderBuildEventListener {
                     // a voice preview has no build row: it belongs to the instructor_voice that named it
                     if (!voiceService.sampleCompleted(result)) {
                         buildService.markCompleted(result);
+                        publisher.publishEvent(new AiBuildRenderedEvent(result.buildId()));
                     }
                 }
             }

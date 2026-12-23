@@ -117,7 +117,7 @@ class StudyReminderIT extends AbstractMySqlContainerTest {
         em.flush();
 
         assertThatThrownBy(() -> {
-            sender.send(user, day, ReminderTemplates.reviewsDue(3), ReminderAuthor.TEMPLATE);
+            sender.send(user, day, ReminderTemplates.reviewsDue(3));
             em.flush();
         }).isInstanceOf(DataIntegrityViolationException.class);
 
@@ -130,7 +130,7 @@ class StudyReminderIT extends AbstractMySqlContainerTest {
         String user = id("learner");
         LocalDate day = LocalDate.of(2026, 12, 22);
 
-        sender.send(user, day, ReminderTemplates.reviewsDue(25), ReminderAuthor.TEMPLATE);
+        sender.send(user, day, ReminderTemplates.reviewsDue(25));
         em.flush();
         em.clear();
 

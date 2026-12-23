@@ -1,0 +1,118 @@
+key: meeting
+title: Điều hành cuộc họp ngắn và có kết quả
+category: Kỹ năng làm việc
+instructor: thu-ha
+price: 199000
+certificate: true
+description: Tổ chức cuộc họp có mục tiêu rõ, đúng người, đúng giờ và kết thúc bằng việc cần làm.
+outcomes:
+- Quyết định khi nào không cần họp
+- Viết chương trình họp theo câu hỏi
+- Giữ nhịp thảo luận
+- Ghi biên bản ngắn có người phụ trách
+sections:
+- title: Trước cuộc họp
+  lessons:
+  - type: article
+    title: Họp hay nhắn tin
+    minutes: 8
+    body: '## Ý chính
+
+      Họp hợp khi cần tranh luận hoặc quyết định chung. Thông báo một chiều thì gửi văn bản.
+
+      ## Cần nhớ
+
+      - Mỗi cuộc họp có một kết quả mong muốn
+
+      - Chỉ mời người cần để ra quyết định
+
+      - Gửi tài liệu trước ít nhất một ngày
+
+      ## Áp dụng ngay
+
+      Xem lịch tuần này và chọn một cuộc họp có thể thay bằng một tin nhắn.
+
+      '
+  - type: article
+    title: Chương trình họp là danh sách câu hỏi
+    minutes: 8
+    body: '## Ý chính
+
+      Thay ''Tiến độ'' bằng ''Có lùi ngày phát hành không''. Câu hỏi cho biết khi nào mục đó xong.
+
+      ## Cần nhớ
+
+      - Mỗi câu hỏi có thời lượng
+
+      - Câu quan trọng đặt đầu
+
+      - Ghi người trình bày
+
+      ## Áp dụng ngay
+
+      Viết lại một chương trình họp cũ thành ba câu hỏi.
+
+      '
+  - type: quiz
+    title: 'Kiểm tra: chuẩn bị'
+    minutes: 6
+    questions:
+    - q: Việc nào không cần họp?
+      options:
+      - Thông báo lịch nghỉ
+      - Chọn giữa hai phương án
+      - Gỡ bất đồng về phạm vi
+      answer: 0
+      explain: Thông báo một chiều gửi văn bản là đủ.
+    - q: Mục nào viết tốt nhất?
+      options:
+      - Linh tinh
+      - Có lùi ngày phát hành không?
+      - Tiến độ
+      answer: 1
+      explain: Câu hỏi có điểm kết thúc rõ.
+- title: Trong và sau họp
+  lessons:
+  - type: article
+    title: Giữ nhịp và chốt việc
+    minutes: 8
+    body: '## Ý chính
+
+      Người điều hành nhắc mục tiêu, ghi ý lạc đề vào danh sách chờ và đọc lại quyết định trước khi đóng.
+
+      ## Cần nhớ
+
+      - Bắt đầu đúng giờ
+
+      - Mỗi việc có một người và một hạn
+
+      - Gửi biên bản trong ngày
+
+      ## Áp dụng ngay
+
+      Ở cuộc họp tới, dành hai phút cuối đọc lại các việc đã chốt.
+
+      '
+  - type: quiz
+    title: 'Kiểm tra: chốt việc'
+    minutes: 6
+    questions:
+    - q: Một việc cần làm phải có gì?
+      options:
+      - Người phụ trách và hạn
+      - Màu đánh dấu
+      - Chữ ký cả nhóm
+      answer: 0
+      explain: Thiếu một trong hai thì việc dễ trôi.
+    - q: Ý lạc đề nên xử lý thế nào?
+      options:
+      - Gạt đi không ghi
+      - Ghi vào danh sách chờ
+      - Tranh luận đến cùng
+      answer: 1
+      explain: Ý không mất mà cuộc họp vẫn đúng hướng.
+  - type: assignment
+    title: 'Bài tập: chương trình và biên bản'
+    minutes: 45
+    summary: Viết chương trình cho cuộc họp 30 phút và mẫu biên bản đã điền, có quyết định, người phụ trách và hạn.
+    description: Chọn một tình huống nhóm đang phải quyết định. Nộp chương trình họp và biên bản trong một tệp.

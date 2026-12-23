@@ -1,13 +1,13 @@
 from typing import Any
 
 from pydantic import BaseModel, Field, model_validator
-from pydantic_ai import FunctionToolset, ModelRetry, RunContext
+from pydantic_ai import FunctionToolset, ModelRetry, RunContext, Tool
 from pydantic_ai.messages import ModelMessage
 
 from app.actions.types import ActionType, ApproverRule, action_types, change
 from app.agent.deps import AgentDeps
 from app.agent.turns import succeeded, returned
-from app.agent.persona import Placement
+from app.agent.persona import LEARNER_PLACEMENTS
 from app.agent.registry import Capability, Persona, RiskTier, registry
 from app.capabilities.learner.catalog_tools import learning_get_course_curriculum, learning_search_courses
 from app.capabilities.learner.profile import learner_get_profile
@@ -375,8 +375,10 @@ def _last_remaining(turn: list[ModelMessage]) -> list[str]:
     return []
 
 
+# the two that rewrite the draft run one at a time: calls side by side would each save over the others' phases
 toolset = FunctionToolset(
-    [learning_search_courses, learning_get_course_curriculum, learning_path_start, learning_path_add_phase,
+    [learning_search_courses, learning_get_course_curriculum, Tool(learning_path_start, sequential=True),
+     Tool(learning_path_add_phase, sequential=True),
      learning_get_my_paths, learning_path_propose_changes, learner_get_profile],
     id="learner.learning_path",
 )
@@ -384,11 +386,6 @@ toolset = FunctionToolset(
 learning_path = registry.register(
     Capability(
         id="learner.learning_path",
-        examples=("lập lộ trình học", "lập cho mình lộ trình học cho người mới", "tạo lộ trình học một chủ đề",
-                  "kế hoạch học để trở thành", "build me a learning path", "mở lộ trình của mình",
-                  "lộ trình của mình tới đâu rồi", "sửa lộ trình học", "thêm bài vào lộ trình",
-                  "show my learning path", "roadmap to become",
-                  "lập lộ trình tối đa 3 khoá dưới 1 triệu", "xếp lộ trình vừa ngân sách của mình"),
         persona=Persona.LEARNER,
         title="Plan a learning path",
         description="Build or change an ordered path of lessons toward a goal, saved after the learner approves; open the "
@@ -416,10 +413,9 @@ learning_path = registry.register(
             "and never regroup just to reach a number."
         ),
         toolset=toolset,
-        placements=frozenset({Placement.HOME.value, Placement.COURSE_PAGE.value, Placement.LEARNING_PATH.value}),
+        placements=LEARNER_PLACEMENTS,
         action_types=frozenset({"learning_path.create", "learning_path.replace_items"}),
         risk=RiskTier.LOW,
-        daily_quota=30,
         eval_suite="evals/capabilities/learner_learning_path",
         completion_check=_build_finished,
         # one call per phase after the searches and curricula: more steps and time than a question

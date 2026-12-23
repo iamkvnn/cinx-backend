@@ -144,6 +144,8 @@ export async function gradeProject(job: LabRunRequested, bundle: ProjectBundle, 
     if (timedOut) notes.push("Time limit exceeded.");
     else if (parsed.tests.length === 0 && !log.trim()) notes.push(`No test report was produced (exit code ${ran.exitCode ?? "unknown"}).`);
     else if (ran.exitCode === 137) notes.push("The run was killed, probably for lack of memory.");
+    // Vitest says why a file did not load only in the report, never in its output
+    if (parsed.collectionError && !log.includes(parsed.collectionError)) notes.push(parsed.collectionError);
     // the report path is random per attempt; the frameworks print it, so it is scrubbed
     const buildLog = lastBytes([log.replaceAll(id, "<report>").trimEnd(), ...notes].filter(Boolean).join("\n"), LOG_BYTES);
     const finishedAt = now().toISOString();

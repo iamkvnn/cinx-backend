@@ -1,4 +1,4 @@
-import { failed, invalidRequest, short } from "./outcome.js";
+import { failed, invalidRequest, diagnostic, short } from "./outcome.js";
 import { fetchRendererVersion } from "./version.js";
 import { rm } from "node:fs/promises";
 import type { PdfRenderer } from "./pdf.js";
@@ -89,13 +89,13 @@ async function runReadingPdf(request: LessonBuildRequested, deps: BuildDeps): Pr
   try {
     rendered = await withPageStyle(request, deps, (style) => deps.renderer.render(printPayload(request, style)));
   } catch (err) {
-    deps.log(`build ${buildId} could not be rendered: ${short(err)}`);
+    deps.log(`build ${buildId} could not be rendered: ${diagnostic(err)}`);
     return failed(buildId, "RENDER_FAILED", short(err));
   }
   try {
     await deps.store.put(key, rendered.pdf, "application/pdf");
   } catch (err) {
-    deps.log(`build ${buildId} could not be uploaded: ${short(err)}`);
+    deps.log(`build ${buildId} could not be uploaded: ${diagnostic(err)}`);
     return failed(buildId, "UPLOAD_FAILED", short(err));
   }
   const rendererVersion = await deps.rendererVersion();

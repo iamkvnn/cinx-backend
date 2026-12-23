@@ -40,7 +40,13 @@ class ActionServiceTest(unittest.IsolatedAsyncioTestCase):
         self.runs: list[tuple[str, str]] = []
 
     async def runner(self, action_id, token):
+        from app.actions.entities import PendingAction
+
         self.runs.append((action_id, token))
+        # like the executor, claim the approval; an unclaimed one is reopened for a new decision
+        async with self.sessions() as db:
+            (await db.get(PendingAction, action_id)).status = "EXECUTING"
+            await db.commit()
 
     async def propose(self, type_id="learning_path.create", payload=PATH, actor=None, session_id=None):
         from app.actions.service import ActionService
@@ -123,7 +129,7 @@ class ActionServiceTest(unittest.IsolatedAsyncioTestCase):
         approver = support.user("u1", token="approver-token")
         async with self.sessions() as db:
             approved = await ActionService(db, self.runner, self.types).approve(action.id, approver, 1)
-        self.assertEqual(approved.status, "APPROVED")
+        self.assertEqual(approved.status, "EXECUTING")
         self.assertEqual(approved.decided_by, "u1")
         self.assertEqual(self.runs, [(action.id, "approver-token")])
 
@@ -226,7 +232,7 @@ class ActionServiceTest(unittest.IsolatedAsyncioTestCase):
         moderator = support.user("m1", permissions={"learning.community.moderate.any"})
         async with self.sessions() as db:
             approved = await ActionService(db, self.runner, self.types).approve(action.id, moderator, 1)
-        self.assertEqual(approved.status, "APPROVED")
+        self.assertEqual(approved.status, "EXECUTING")
 
     async def test_revise_bumps_version_and_key_and_keeps_it_pending(self):
         from app.actions.entities import ActionAudit
@@ -279,7 +285,7 @@ class ActionServiceTest(unittest.IsolatedAsyncioTestCase):
                 await ActionService(db, self.runner, self.types).approve(action.id, support.user("u1"), 1)
         async with self.sessions() as db:
             approved = await ActionService(db, self.runner, self.types).approve(action.id, support.user("u1"), 2)
-        self.assertEqual(approved.status, "APPROVED")
+        self.assertEqual(approved.status, "EXECUTING")
 
     async def test_list_filters_by_session(self):
         from app.actions.service import ActionService

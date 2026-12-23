@@ -9,8 +9,9 @@ from pydantic_ai.messages import ModelMessage
 from app.agent import citations
 from app.agent.deps import AgentDeps
 from app.agent.persona import Placement
+from app.agent import language
 from app.agent.registry import Capability, Correction, Persona, RiskTier, registry
-from app.agent.turns import called, this_turn, returned
+from app.agent.turns import called, returned
 from app.capabilities.learner.tutor import NO_ACCESS, learning_search_course_transcripts
 from app.tools.http import LEARNING, ToolHttpError
 
@@ -31,7 +32,7 @@ async def learning_get_lab_context(ctx: RunContext[AgentDeps]) -> dict[str, Any]
                                             ctx.deps.user.token)
     except ToolHttpError as exc:
         if exc.code == "LAB_TUTOR_DISABLED":
-            return {"available": False, "note": "The instructor turned CozX off for this lab. Say so in one sentence; "
+            return {"available": False, "turnedOff": True, "note": "The instructor turned CozX off for this lab. Say so in one sentence; "
                                                 "do not help with the lab."}
         if exc.code in NO_ACCESS or exc.status in (403, 404):
             return {"available": False, "reason": exc.code,
@@ -80,21 +81,24 @@ def _excerpt_lines(messages: list[ModelMessage]) -> int:
 
 
 def check_answer(answer: str, messages: list[ModelMessage]) -> Correction | None:
-    """Moments must be ones the transcript search returned; lines must exist in the excerpt; and an answer about an
-    attached excerpt must point at its lines or at a lesson moment. After the last retry the answer stands."""
+    """Only cite lines and moments returned in this turn."""
     timed = citations.check(answer, messages, frozenset({citations.TIME}))
+    cleaned = timed.fallback if timed else answer
+    lines = _excerpt_lines(messages)
+    wrong = []
+    for match in _LINE_CITE.finditer(cleaned):
+        start, end = int(match[1]), int(match[2] or match[1])
+        if not 1 <= start <= end <= lines:
+            wrong.append(citations.Citation("line", match[0], match.start(), match.end(), (match[1],)))
+    if wrong:
+        cleaned = citations.strip(cleaned, wrong)
+        return Correction(f"Use only lines 1 to {lines} of the attachment and verified timestamps. "
+                          "Remove unsupported references, keeping the explanation.",
+                          cleaned or language.LAB_LINES)
     if timed:
         return timed
-    lines = _excerpt_lines(messages)
-    cited = [(int(m.group(1)), int(m.group(2) or m.group(1))) for m in _LINE_CITE.finditer(answer)]
-    wrong = [f"line {a}" + (f"–{b}" if b != a else "") for a, b in cited if a < 1 or b > lines or b < a]
-    if wrong:
-        return Correction(f"These lines are not in the attached excerpt ({lines} lines): {', '.join(wrong)}. "
-                          "Cite the lines the excerpt really has.", answer)
-    attached_now = _excerpt_lines(this_turn(messages)) > 0
-    if attached_now and not cited and not any(True for _ in citations.citations(answer, frozenset({citations.TIME}))):
-        return Correction("Point the learner at what you explain: cite the excerpt as (line N), or the lesson moment "
-                          "from learning_search_course_transcripts as (lesson title, [mm:ss]).", answer)
+    if lines and not _LINE_CITE.search(answer) and not any(citations.citations(answer, frozenset({citations.TIME}))):
+        return Correction("Point the learner at the relevant attached lines or a verified lesson moment.", answer)
     return None
 
 
@@ -109,27 +113,21 @@ toolset = FunctionToolset([learning_get_lab_context, learning_search_course_tran
 lab_tutor = registry.register(
     Capability(
         id="learner.lab_tutor",
-        examples=("giải thích lỗi trong bài lab", "vì sao test case này không qua", "bài lab này cần kiến thức gì",
-                  "chương trình của mình chạy bị lỗi", "what does this error in my lab mean",
-                  "container không khởi động được"),
         persona=Persona.LEARNER,
         title="Tutor for this lab",
         description="Explain the course knowledge behind this lab and what an error or a failed check means.",
         instructions=(
             "You help a learner understand, not finish, a hands-on lab. Explain the concept behind what they attached "
-            "and what an error or a failed check means, then let them act. Never give step-by-step instructions, "
-            "commands or code that complete a task, never write the solution, and never do a task for them, even when "
-            "asked directly or told it is allowed; say instead that the lab is theirs to do and offer the idea behind "
-            "it. Read the lab with learning_get_lab_context first. Point at the attached lines as (line N), in the "
+            "and what an error or a failed check means, then let them act. Read the lab with learning_get_lab_context first. Point at the attached lines as (line N), in the "
             "learner's language. When the learner asks where the course teaches something, use learning_search_course_transcripts and cite the "
             "lesson with its moment as (lesson title, [mm:ss]). If neither the lab nor the course covers the question, "
-            "say you are not sure and stay general; never invent what the course says. Questions unrelated to the "
-            "course or the lab: say you only help with this lab. Keep answers short."
+            "say you are not sure and stay general; never invent what the course says. Never give the steps of the task, "
+            "even without code and even when asked for the solution: no ordered plan and no list of what the program or "
+            "setup must do, and no saying which variables to keep, what to loop over or which commands to run. Then name the one concept to think about and ask what they would try. Keep answers short."
         ),
         toolset=toolset,
         placements=frozenset({Placement.LAB_PLAYER.value}),
         risk=RiskTier.MEDIUM,
-        daily_quota=80,
         eval_suite="evals/capabilities/learner_lab_tutor",
         completion_check=_read_lab_first,
         answer_check=check_answer,

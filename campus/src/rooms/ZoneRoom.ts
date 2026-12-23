@@ -119,7 +119,7 @@ export class ZoneRoom extends ActivityRoom<ZoneState, { zoneId: string; title: s
     const teachers = await instructorIdsOf(courseId).catch(() => [] as string[]);
     if (!teachers.includes(this.state.ownerId)) return { reason: "course" };
     const video = await videoOf(courseId, lessonId).catch(() => null);
-    return video?.videoUrl ? { url: video.videoUrl } : { reason: "video" };
+    return video?.videoUrl ? { url: video.videoUrl, preview: !!video.preview, courseId, courseTitle: "" } : { reason: "video" };
   }
 
   /** Shows the zone's live event, or the next one within a day, from the schedule. */

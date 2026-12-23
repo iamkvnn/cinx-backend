@@ -10,7 +10,7 @@ The CINX AI assistant: one agent loop serving learners, instructors and staff fr
 | `app/capabilities/<persona>/` | One module per capability: its tools, instructions and any action types it may propose |
 | `app/actions/` | Pending actions: proposal, approval rules, audit, DBOS execution |
 | `app/sessions/` | Sessions, turns, the chat orchestration and SSE events; `runner.py` runs each turn apart from its request and logs its events |
-| `app/governance/` | Kill switches, per-capability quotas, AI policy acceptance |
+| `app/governance/` | Kill switches, AI policy acceptance |
 | `app/security/` | JWT verification, authorization freshness, token exchange |
 | `app/tools/http.py` | Calls to domain services with an exchanged token |
 | `app/messaging/` | Transactional outbox and its RabbitMQ relay |
@@ -20,12 +20,17 @@ The CINX AI assistant: one agent loop serving learners, instructors and staff fr
 
 | Capability | Pages | What it does |
 |---|---|---|
-| `learner.course_search` | home, course, path | Ranked course search (recommendation), keyword fallback |
-| `learner.learning_path` | home, course, path | Builds a path draft phase by phase (`learning_path_start`, then `learning_path_add_phase` per phase) or proposes changes to an existing path; the learner approves |
+| `learner.course_search` | all learner pages | Ranked course search (recommendation), keyword fallback |
+| `learner.learning_path` | all learner pages | Builds a path draft phase by phase (`learning_path_start`, then `learning_path_add_phase` per phase) or proposes changes to an existing path; the learner approves |
 | `learner.policy_qa` | all learner pages | Answers from CINX policies with the source (pgvector, `user.policy.*` events) |
 | `learner.lesson_tutor` | lesson player | Socratic tutor grounded in the lesson transcript around the playback position |
-| `learner.progress_coach` | home, course, path | What to study today, from courses, study plan, goals and streak |
+| `learner.progress_coach` | all learner pages | What to study today, from courses, study plan, goals and streak |
+| `learner.lab_tutor` | lab player | Explains the knowledge behind the lab and what an error means |
+| `learner.product_guide` | all learner pages | Where to click in the app, from the guides in `seeds/product_guides`; instructors and staff have their own |
 | `learner.quiz_review` | lesson player, course | Explains submitted attempts; never reveals answers the course hides |
+
+On the lab player every capability is held to one rule: no steps, commands or code that complete a task
+(`app/agent/prompts.py`, `LAB_RULE`).
 
 Policies published before the assistant ran are loaded with `python scripts/backfill_policies.py`.
 
@@ -35,13 +40,13 @@ Code does part of the work before the agent loop:
 
 | Lane | What it does |
 |---|---|
-| Grounded (`app/agent/grounded.py`) | The router (`app/agent/router.py`) picks the capability from example phrases (`Capability.examples`, embeddings), else where the conversation is, the page, or one model call. A policy question is searched by code and answered in one call; a question about the lesson on screen starts with its transcript, a course search with its results, a progress question with the learning overview, a quiz question with the latest attempt |
+| Grounded (`app/agent/grounded.py`) | The router (`app/agent/router.py`) picks the capability in one model call that reads the message, the talk so far and the page; a page with one capability needs no call, and a failed call falls back to the conversation's capability, then the page's own. The same call restates a follow-up as a full question, which the searches use. A policy question is searched by code and answered in one call; the lesson transcript, the lab and the how-to guides are read by code on every turn that uses them, a course search with its results, a progress question with the learning overview, a quiz question with the latest attempt |
 | Planned (`app/agent/planned.py`) | A new learning path is planned in two model calls and written by code; the limits the learner stated are part of the plan and checked |
 
 A conversation that stays in its capability, and anything that fails to route or to plan, runs the agent unchanged.
 `assistant_turn_route_total{how}` counts how turns were routed and
-`assistant_turn_route_overridden_total{routed,final}` the ones that ended in another capability. `python -m evals.router` measures the router against the
-embedding server; its margin (0.06) belongs to `bge-m3`.
+`assistant_turn_route_overridden_total{routed,final}` the ones that ended in another capability. `python -m evals.router [runs]`
+measures the router on the configured model: run it after changing a capability's title or description, or the model.
 
 A capability with an answer check sends its text once, after it passed, instead of streaming text that may be taken
 back.
@@ -55,12 +60,26 @@ A run is held to the step limit of the capability it chose (past it, the model g
 The lesson chat's look, layout and drawing tools and their catalogue appear only after the model opens them with
 `open_look_tools`, so a content edit sends much less.
 
-A lab draft has `LAB_DRAFT_MAX_OUTPUT_TOKENS` (24000, reasoning included) per call. Practice questions of one job are
+A lab asked for in chat (CODE, PROJECT or ENVIRONMENT) is written by one writer call of at most
+`LAB_DRAFT_MAX_OUTPUT_TOKENS` (40000, reasoning included), with one retry, inside the turn and charged with it. It is
+grounded on the course materials when search finds relevant ones. Practice questions of one job are
 written three at a time and recorded in order.
 
 **Switching the embedding model.** Search reads only rows of the configured model, so it finds nothing until they are
 rebuilt: change the settings, then run `python scripts/backfill_policies.py` and `python scripts/requeue_transcripts.py`
-in one sitting, and measure the router and the score floors again.
+in one sitting, and measure the score floors again.
+
+## CozX deployment
+
+Run the Assistant with one serving process. Drain the previous process before startup. Deploy the Learning participation and operation lookup endpoints first. Apply the Alembic migrations (`alembic upgrade head`, through `0023_draft_dispatch`). Resolve duplicate running turns before migrating. The migration preserves ambiguous legacy sessions without inferring a course or object when IDs disagree. A scoped panel cannot restore these sessions.
+
+Deploy web, mobile and admin together with Assistant. Require a client update before using chat. Keep the existing Gateway path and disable buffering for SSE. See the [chat contract](../contracts/assistant/chat.md). Rolling back requires matching clients and server. Keep the expanded schema and ledger until outstanding holds have been reconciled.
+
+From the assistant directory, run `python -m scripts.seed_product_guides` with the production embedding model and database configured for the target environment. Review indexed, unchanged and archived counts. The how-to capability is on by default (`PRODUCT_GUIDES_ENABLED`); until this command has run it answers that no guide was found. Its description lists the titles in the manifest, so a new guide is offered after a restart. Explicit capability overrides take precedence. Increment the guide revision when instructions change. Retire a guide using `active=false` and keep its entry in the manifest. The same command rebuilds embeddings after a model change. Guide data is internal.
+
+At startup, interrupted turns with unknown cost leave a hold in `REVIEW`. Inspect it with `python -m scripts.reconcile_turn TURN_ID`. After checking provider usage, add `--credits N` for the verified integer amount, including zero when a release is justified. Reconciliation is atomic and only accepts a pending review. Never reissue a model call to determine its cost.
+
+Approval tokens stay in memory. An unstarted approval returns to the decision queue. For a write with an unknown outcome, the approver can reopen the action. Learning path creation is reconciled by the original operation key. Other destinations require manual verification when no lookup exists. Never resubmit an uncertain write under a new key.
 
 ## Turns and what the page sees
 
@@ -77,7 +96,7 @@ in one sitting, and measure the router and the score floors again.
 ## Adding a capability
 
 1. Write its tools as `async def tool(ctx: RunContext[AgentDeps], ...)`, calling services through `ctx.deps.client` and proposing writes through `ctx.deps.propose`.
-2. Register a `Capability` with its persona, placements, permissions, action types, quota and eval suite (and step caps, if its job takes longer). Register any new `ActionType` with its approver rule, executor and `changes`.
+2. Register a `Capability` with its persona, placements, permissions, action types and eval suite (and step caps, if its job takes longer). Register any new `ActionType` with its approver rule, executor and `changes`.
 3. Add `evals/capabilities/<suite>/cases.json` and run it until it meets its threshold before enabling it.
 
 ## Run locally
@@ -104,8 +123,8 @@ reference kept on the conversation: `auto`, `platform:<entry>` or `own:<entry>`.
 - **`platform:<entry>`** runs on the provider key an admin entered and is paid in credits by the entry's weights.
 - **`own:<entry>`** runs on the user's own key for Anthropic, OpenAI or Google (`app/models/keys.py`) and holds no
   credits. A refused key ends the turn with `MODEL_KEY_INVALID`; nothing falls back to the platform's model.
-- Background work a user starts (lesson drafts, practice questions, lab drafts) follows the same choice
-  (`app/models/jobs.py`); suggestions and reminders always run on `auto`.
+- Background work a user starts (lesson drafts, practice questions) follows the same choice
+  (`app/models/jobs.py`); suggestions always run on `auto`.
 
 Keys are sealed with AES-256-GCM under `ASSISTANT_VAULT_KEY` (`app/models/vault.py`); without it no key can be stored
 and the key routes answer 503. Provider classes are built in `app/llm/gateway.py` › `build`: OpenAI's own models go

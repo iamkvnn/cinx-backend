@@ -21,12 +21,11 @@ from app.agent.runtime import turn_deadline
 from app.api.chat import router as chat_router, turn_runner
 from app.api.governance import router as governance_router
 from app.api.instructor import router as instructor_router
-from app.api.lab_drafts import router as lab_drafts_router
+from app.lesson_drafts.workflow import recover_dispatches
 from app.api.lesson_drafts import internal_router as internal_lesson_drafts_router, router as lesson_drafts_router
 from app.api.memory import router as memory_router
 from app.api.models import router as models_router
 from app.api.models_admin import router as models_admin_router
-from app.api.internal_reminders import router as internal_reminders_router
 from app.api.reports import router as reports_router
 from app.api.suggestions import router as suggestions_router
 from app.core.config import settings
@@ -61,6 +60,7 @@ async def housekeeping_forever() -> None:
                 await ActionService(db).expire_due()
             async with SessionLocal() as db:
                 await CreditService(db).release_abandoned(abandoned_after)
+            await recover_dispatches()
             # memories unused for twelve months go; hourly is plenty for a yearly rule
             if ticks % 60 == 0:
                 async with SessionLocal() as db:
@@ -108,6 +108,8 @@ async def lifespan(app: FastAPI):
         "dbos_system_schema": settings.DBOS_SYSTEM_SCHEMA,
         "application_version": "1",
     })
+    async with SessionLocal() as db:
+        await ActionService(db).recover_interrupted()
     DBOS.launch()
     await register_suggestion_queue()
     await turn_runner.sweep()
@@ -140,11 +142,9 @@ app.include_router(actions_router)
 app.include_router(governance_router)
 app.include_router(memory_router)
 app.include_router(instructor_router)
-app.include_router(lab_drafts_router)
 app.include_router(lesson_drafts_router)
 app.include_router(internal_lesson_drafts_router)
 app.include_router(reports_router)
-app.include_router(internal_reminders_router)
 app.include_router(suggestions_router)
 app.include_router(models_router)
 app.include_router(models_admin_router)

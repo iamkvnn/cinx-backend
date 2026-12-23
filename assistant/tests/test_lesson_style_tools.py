@@ -16,7 +16,7 @@ from pydantic_ai.messages import ModelRequest, ToolReturnPart
 from app.agent.deps import PageContext
 from app.agent.persona import Placement
 from app.agent.runtime import CARD_TOOLS, WAITING_CARDS
-from app.api.chat import REPLAYED
+from app.api.chat import REPLAYED, chat_service
 from app.lesson_drafts import style_presets as catalogue
 from app.sessions.chat import ChatRequest, ChatService
 from app.tools.http import ServiceClient
@@ -91,7 +91,7 @@ class StyleToolsBase(Base):
 
         def deps(db, who, prepared):
             built = original(db, who, prepared)
-            built.lesson_drafts.starter = self._started
+            built.lesson_drafts._drafts.starter = self._started
             return built
 
         service._deps = deps
@@ -157,8 +157,9 @@ class ProposeTest(StyleToolsBase):
         prepared, _, _ = await self.turn([("propose_course_styles", {"options": THREE}), "x"])
         from app.api.chat import session_messages
 
-        async with self.sessions() as db:
-            body = await session_messages(prepared.session_id, db=db, user=self.editor)
+        with patch.object(chat_service, "client", self.client):
+            async with self.sessions() as db:
+                body = await session_messages(prepared.session_id, db=db, user=self.editor)
         self.assertEqual([e["event"] for e in body["turns"][0]["events"]], ["style_options"])
 
     # TC-AIS-03-01.1

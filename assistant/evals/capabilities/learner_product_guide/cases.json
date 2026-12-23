@@ -1,0 +1,17 @@
+[
+  {
+    "id": "learner-guide",
+    "placement": "home",
+    "context": {
+      "platform": "web"
+    },
+    "message": "Trên web tôi bật phụ đề trong video ở đâu?",
+    "expectCapability": "learner.product_guide",
+    "expectTools": [
+      "search_product_guides"
+    ],
+    "mustMention": [
+      ["Phụ đề"]
+    ]
+  }
+]

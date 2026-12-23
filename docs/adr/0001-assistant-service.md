@@ -9,7 +9,7 @@ The learning assistant lives inside `recommendation`. It has one persona (learne
 
 ## Decision
 
-1. **A new deployable, `assistant`**, owns agent sessions and turns, pending actions and their audit, capability switches and quotas, AI policy acceptance and (from phase 1) the knowledge index and learner memory. `recommendation` keeps ranking, search and its projections. The old agent endpoints stay until cinx-web has moved over.
+1. **A new deployable, `assistant`**, owns agent sessions and turns, pending actions and their audit, capability switches, AI policy acceptance and (from phase 1) the knowledge index and learner memory. `recommendation` keeps ranking, search and its projections. The old agent endpoints stay until cinx-web has moved over.
 2. **Stack:** Python 3.12, FastAPI, Pydantic AI 2.76 for the agent loop, PostgreSQL 17 with pgvector, DBOS 3.2 for durable workflows, Alembic for schema.
    - Pydantic AI was chosen over LangGraph and a hand-written loop. It is model-agnostic. It validates structured output and retries on a bad schema, which matters with open-weight models. It passes typed dependencies to tools without putting them in the prompt.
    - LangGraph's checkpointed graphs are not needed while each capability is a single agent loop.
@@ -37,12 +37,11 @@ The learning assistant lives inside `recommendation`. It has one persona (learne
 - The exchanged token keeps the user's `sub` and `sid` and carries the `cinx-assistant` client as `client_id`. Services that
   check `client_id` against an allowlist must accept it; `assistant/scripts/verify_token_exchange.py` checks the exchange.
 - Actions that require MFA cannot be approved without a step-up token from the approver. This is also why the agent never runs MFA-protected admin operations itself.
-- Per-capability daily quotas are counted locally (`capability_usage`). Wiring them to the commerce entitlement catalog is phase 0 backlog.
 
 Note (2026-11-14): auth no longer serves an authorization-state lookup. Token freshness is checked at the gateway from Redis (`docs/security/authentication-authorization.md`, section 18), and `cinx-assistant-service` is used for the learning, commerce and other internal APIs.
 
-Note (2026-12-12): point 4 has two exceptions for learners. Code may pick the
-capability (example phrases and embeddings) and fetch its data before the model is called, and it may run a new learning
+Note (2026-12-12): point 4 has two exceptions for learners. One small model call
+picks the capability and code fetches its data before the agent runs, and code may run a new learning
 path as two planning calls with code writing the draft. The agent loop stays the fallback for both (`assistant/README.md`,
 section Lanes).
 

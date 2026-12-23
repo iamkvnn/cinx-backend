@@ -4,7 +4,7 @@ from pydantic_ai import FunctionToolset, RunContext
 
 from app.agent import citations
 from app.agent.deps import AgentDeps
-from app.agent.persona import Placement
+from app.agent.persona import LEARNER_PLACEMENTS
 from app.agent.registry import Capability, Persona, registry
 from app.agent.turns import called
 from app.core.config import settings
@@ -48,11 +48,6 @@ toolset = FunctionToolset([knowledge_search_policy], id="learner.policy_qa")
 policy_qa = registry.register(
     Capability(
         id="learner.policy_qa",
-        examples=("chính sách hoàn tiền", "được hoàn tiền không", "phương thức thanh toán",
-                  "trả bằng MoMo VNPay thẻ", "điều kiện nhận chứng chỉ", "hoá đơn điện tử gửi đâu",
-                  "huỷ gói đăng ký tháng", "refund policy", "payment methods", "certificate requirements",
-                  "lỗi thanh toán", "tài khoản và mật khẩu", "quy định sử dụng tài khoản",
-                  "chuyển khoá học cho người khác", "account rules"),
         persona=Persona.LEARNER,
         title="Answer policy questions",
         description="Explain CINX rules on refunds, payments, certificates, accounts and terms, with the source.",
@@ -62,10 +57,8 @@ policy_qa = registry.register(
             "support; never fill the gap from general knowledge. Quote numbers and deadlines exactly."
         ),
         toolset=toolset,
-        placements=frozenset({Placement.HOME.value, Placement.COURSE_PAGE.value, Placement.LEARNING_PATH.value,
-                              Placement.LESSON_PLAYER.value}),
+        placements=LEARNER_PLACEMENTS,
         model_tier=ModelTier.FAST,
-        daily_quota=50,
         eval_suite="evals/capabilities/learner_policy_qa",
         completion_check=_searched_before_answering,
         answer_check=citations.checker(citations.URL),

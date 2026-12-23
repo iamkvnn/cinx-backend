@@ -2,6 +2,8 @@
 
 Files land in `.cache/` under the object key they get in MinIO, so the database can refer to them before they exist.
 """
+from __future__ import annotations
+
 import colorsys
 import json
 import pathlib
@@ -59,6 +61,12 @@ class MediaPlan:
 
     def vtt(self, name: str, text: str) -> Ref:
         return self._generated(f"{PREFIX}/subtitle/{name}.vtt", "vtt", text, "text/vtt")
+
+    def binary(self, path: str, mime: str, make, duration=None) -> Ref:
+        """A file whose bytes `make()` returns when the files step writes it."""
+        key = f"{PREFIX}/{path}"
+        self.generated[key] = ("bytes", make)
+        return Ref(self, key, key.rsplit("/", 1)[1], mime, duration)
 
     def _generated(self, key, kind, text, mime):
         self.generated[key] = (kind, text)
@@ -142,23 +150,30 @@ def _transcode_videos(log=print):
 
 
 def write_generated(plan: MediaPlan, log=print):
-    """Writes the PDFs, avatars and subtitles the generator asked for; PDFs go through macOS cupsfilter for Vietnamese glyphs."""
-    has_cups = shutil.which("cupsfilter") is not None
-    if not has_cups:
-        log("  cupsfilter not found: article PDFs are written as plain text with a .pdf name")
+    """Writes the PDFs, avatars and subtitles the generator asked for. An empty file is a failed run: it is redone."""
+    from assets import article_pdf
+
     for key, (kind, text) in plan.generated.items():
         target = CACHE / key
-        if target.exists():
+        if target.exists() and target.stat().st_size:
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
-        if kind == "pdf" and has_cups:
-            src = target.with_suffix(".txt")
-            src.write_text(text, encoding="utf-8")
-            with open(target, "wb") as out:
-                subprocess.run(["cupsfilter", "-i", "text/plain", str(src)], stdout=out, stderr=subprocess.DEVNULL, check=True)
-            src.unlink()
+        if kind == "bytes":
+            target.write_bytes(text())
+        elif kind == "pdf":
+            title, _, body = text.partition("\n")
+            target.write_bytes(article_pdf(title, body))
         else:
             target.write_text(text, encoding="utf-8")
+
+
+def sync_s3(target: str, endpoint: str | None, log=print):
+    """Uploads `.cache/seed` to an S3 bucket with the aws CLI and the credentials it is already configured with."""
+    if shutil.which("aws") is None:
+        raise SystemExit(f"aws CLI not found: upload the folder {CACHE / PREFIX} to {target.rstrip('/')}/{PREFIX}/ yourself")
+    command = ["aws", "s3", "sync", str(CACHE / PREFIX), f"{target.rstrip('/')}/{PREFIX}", "--acl", "public-read"]
+    subprocess.run(command + (["--endpoint-url", endpoint] if endpoint else []), check=True)
+    log(f"  synced to {target.rstrip('/')}/{PREFIX}/")
 
 
 def upload(container: str, bucket: str, log=print):

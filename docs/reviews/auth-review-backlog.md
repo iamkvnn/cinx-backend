@@ -63,11 +63,9 @@ to look at. Items are removed when fixed.
   reporting still declare them with no reader found. `recommendation` drops its service-client
   settings, so `CINX_RECOMMENDATION_SERVICE_CLIENT_SECRET` in `env/local.env.example` is unused.
   `assistant` `service_access_token` still defaults to the `cinx-auth-internal` audience.
-- gateway: `RelayTokenFilter` re-sets the header it just read; `/api/v1/courses/mine` is listed twice
-  in `SecurityConfig`; `/actuator/**` is `permitAll` at the public edge.
+- gateway: `/actuator/**` is `permitAll` at the public edge.
 - user: `PasswordEncoder` bean; `InternalUserController` has endpoints the internal filter chain
   denies (`POST /internal/users`, `last-access`, the two `metrics`).
-- common-security: the `CinxJwtAuthenticationConverter` Javadoc says the principal is `uid`; the code uses `sub`.
 - cinx-fe-admin: `lib/axios.ts` falls back to a production URL when `VITE_API_URL` is missing and
   sets no timeout.
 - Both frontends keep tokens in `localStorage` (a recorded decision in `cinx-web` `oidc.ts`).

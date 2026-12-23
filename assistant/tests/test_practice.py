@@ -213,6 +213,7 @@ class PracticeJobTest(unittest.IsolatedAsyncioTestCase):
             # the instructor's edit keeps the flag, since the card sends the payload back whole
             self.assertEqual(revised.preview["possibleDuplicateOf"], IN_QUIZ)
         executor = ActionExecutor(self.sessions, client=self.client)
+        await support.hand_off(self.sessions, action.id, "i1")
         self.assertEqual(await executor.execute(action.id, "t"), "EXECUTED")
         [post] = [r for r in self.learning.requests if r.method == "POST"]
         body = json.loads(post.content)

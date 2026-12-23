@@ -40,6 +40,8 @@ INDEX = [
                                                "trên a, hoặc a và b, không phục vụ riêng b."),
     Passage("P2", "m1", "Giáo trình CSDL.pdf", "[p.121] Biểu thức trên cột được đánh chỉ mục làm mất khả năng tìm "
                                                "kiếm theo chỉ mục (non-sargable)."),
+    Passage("P4", "m1", "Giáo trình CSDL.pdf", "[p.130] EXPLAIN cho thấy kế hoạch thực thi: Seq Scan đọc cả bảng, "
+                                               "Index Scan đi qua chỉ mục; EXPLAIN ANALYZE chạy thật và đo thời gian."),
     Passage("P3", "m2", "Chương 5.pptx", "[slide 7] LIKE '%abc' không dùng được chỉ mục B-Tree; dùng chỉ mục toàn văn."),
 ]
 SQL_OUTLINE = [("title", "Lỗi đánh chỉ mục", 10), ("bullets", "Thứ tự cột trong chỉ mục", 30),

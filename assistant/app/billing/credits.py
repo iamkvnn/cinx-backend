@@ -75,8 +75,26 @@ class CreditService:
         self.feature_key = feature_key
         self.rehydrator = rehydrator
 
+    def _within_quota(self, feature, counter, parent, user_id: str, key: str, amount: int, now) -> int:
+        """What can still be held of `amount`; splits the parent's hold when it took the rest."""
+        remaining = (feature.quota_limit or 0) - counter.used - counter.reserved
+        if (remaining == 0 and parent and parent.status == "RESERVED" and parent.user_id == user_id
+                and parent.feature_key == self.feature_key and parent.period_key == key):
+            # Split the last hold. A lone credit goes to the draft.
+            remaining = min(amount, (parent.amount + 1) // 2)
+            parent.amount -= remaining
+            counter.reserved -= remaining
+        if remaining <= 0:
+            if counter.used < (feature.quota_limit or 0):
+                raise ProblemDetailException(409, "CREDITS_RESERVED", "Credits are held by another operation",
+                                             retryable=True)
+            raise ProblemDetailException(429, "QUOTA_EXCEEDED", "No AI credits left in this period",
+                                         resets_at=period_end(feature, now).isoformat())
+        # The last credits still allow a turn; the settle below never goes past the limit.
+        return min(amount, remaining)
+
     async def reserve(self, user_id: str, reservation_id: str, amount: int, commit: bool = True,
-                      hold_for: timedelta | None = None) -> CreditReservation:
+                      hold_for: timedelta | None = None, parent_id: str | None = None) -> CreditReservation:
         """Hold up to one turn's cap; refuses once the period has nothing left.
 
         hold_for: how long the work may run before the sweeper frees the hold, when longer than a chat turn.
@@ -84,16 +102,21 @@ class CreditService:
         now = self.clock()
         feature = await self._entitled_feature(user_id, now)
         key = period_key(feature, now)
-        counter = await self.db.get(CreditCounter, (user_id, self.feature_key, key), with_for_update=True)
+        # Lock reservation before counter, as settle does.
+        parent = await self.db.get(CreditReservation, parent_id, with_for_update=True,
+                                   populate_existing=True) if parent_id else None
+        if self.db.get_bind().dialect.name == "postgresql":
+            from sqlalchemy.dialects.postgresql import insert
+            await self.db.execute(insert(CreditCounter).values(
+                user_id=user_id, feature_key=self.feature_key, period_key=key, used=0, reserved=0
+            ).on_conflict_do_nothing())
+        counter = await self.db.get(CreditCounter, (user_id, self.feature_key, key),
+                                    with_for_update=True, populate_existing=True)
         if counter is None:
             counter = CreditCounter(user_id=user_id, feature_key=self.feature_key, period_key=key, used=0, reserved=0)
             self.db.add(counter)
         if not feature.unlimited:
-            remaining = (feature.quota_limit or 0) - counter.used - counter.reserved
-            if remaining <= 0:
-                raise ProblemDetailException(429, "QUOTA_EXCEEDED", "No AI credits left in this period")
-            # The last credits still allow a turn; the settle below never goes past the limit.
-            amount = min(amount, remaining)
+            amount = self._within_quota(feature, counter, parent, user_id, key, amount, now)
         counter.reserved += amount
         reservation = CreditReservation(id=reservation_id, user_id=user_id, feature_key=self.feature_key,
                                         period_key=key, amount=amount, status="RESERVED", created_at=now,
@@ -103,13 +126,14 @@ class CreditService:
             await self.db.commit()
         return reservation
 
-    async def settle(self, reservation_id: str, credits: int) -> int:
+    async def settle(self, reservation_id: str, credits: int, *, commit: bool = True, reviewed: bool = False) -> int:
         """Charge what the turn used (at most what was held) and free the rest. Returns the charge."""
-        reservation = await self.db.get(CreditReservation, reservation_id, with_for_update=True)
-        if reservation is None or reservation.status != "RESERVED":
+        reservation = await self.db.get(CreditReservation, reservation_id, with_for_update=True, populate_existing=True)
+        if reservation is None or reservation.status != ("REVIEW" if reviewed else "RESERVED"):
             return reservation.charged if reservation else 0
         counter = await self.db.get(
-            CreditCounter, (reservation.user_id, reservation.feature_key, reservation.period_key), with_for_update=True
+            CreditCounter, (reservation.user_id, reservation.feature_key, reservation.period_key), with_for_update=True,
+            populate_existing=True
         )
         charge = max(0, min(credits, reservation.amount))
         counter.reserved -= reservation.amount
@@ -117,7 +141,8 @@ class CreditService:
         reservation.charged = charge
         reservation.status = "SETTLED" if charge else "RELEASED"
         reservation.settled_at = self.clock()
-        await self.db.commit()
+        if commit:
+            await self.db.commit()
         return charge
 
     async def release_abandoned(self, older_than: timedelta, limit: int = 200) -> int:
@@ -132,18 +157,34 @@ class CreditService:
                 and_(CreditReservation.expires_at.is_(None), CreditReservation.created_at < now - older_than),
                 CreditReservation.expires_at < now,
             ))
-            .limit(limit)
+            .order_by(CreditReservation.user_id, CreditReservation.feature_key, CreditReservation.period_key)
+            .limit(limit).with_for_update(skip_locked=True)
         )).all()
         for reservation in stale:
-            await self.settle(reservation.id, 0)
+            await self.settle(reservation.id, 0, commit=False)
+        await self.db.commit()
         return len(stale)
 
-    async def remaining(self, user_id: str) -> dict:
+    async def ensure_draft_balance(self, user_id: str) -> None:
+        balance = await self.remaining(user_id, include_reserved=True)
+        if balance["unlimited"]:
+            return
+        remaining = (balance["limit"] or 0) - balance["used"]
+        if remaining <= 0:
+            raise ProblemDetailException(429, "QUOTA_EXCEEDED",
+                                         f"No AI credits left in this period; they come back on {balance['resetsAt']}",
+                                         resets_at=balance["resetsAt"])
+        if remaining <= balance["reserved"]:
+            raise ProblemDetailException(409, "CREDITS_RESERVED", "Credits are held by another operation",
+                                         retryable=True)
+
+    async def remaining(self, user_id: str, *, include_reserved: bool = False) -> dict:
         now = self.clock()
         feature = await self._entitled_feature(user_id, now)
         counter = await self.db.get(CreditCounter, (user_id, self.feature_key, period_key(feature, now)))
         used = counter.used if counter else 0
         return {"limit": None if feature.unlimited else feature.quota_limit, "used": used,
+                **({"reserved": counter.reserved if counter else 0} if include_reserved else {}),
                 "unlimited": feature.unlimited, "unit": feature.unit,
                 "resetsAt": period_end(feature, now).isoformat()}
 

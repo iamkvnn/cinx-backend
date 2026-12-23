@@ -139,7 +139,7 @@ class PracticeService:
             raise ProblemDetailException(404, "RESOURCE_NOT_FOUND", "Quiz not found in this course") from exc
         stamp = now()
         session = AgentSession(id=str(uuid.uuid4()), user_id=user.user_id, persona="instructor",
-                               placement="instructor_course", title=f"Câu hỏi luyện tập ({count})",
+                               placement="instructor_course", course_id=course_id, title=f"Câu hỏi luyện tập ({count})",
                                last_capability_id=None, created_at=stamp, updated_at=stamp)
         job = PracticeJob(id=str(uuid.uuid4()), user_id=user.user_id, course_id=course_id, quiz_lesson_id=quiz_lesson_id,
                           session_id=session.id, topic=(topic or None) and topic[:300], requested=count, produced=0,

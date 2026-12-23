@@ -22,13 +22,13 @@ public class StudyReminderSender {
     private final LearningNotifications notifications;
 
     @Transactional
-    public void send(String userId, LocalDate day, ReminderMessage message, ReminderAuthor author) {
+    public void send(String userId, LocalDate day, ReminderMessage message) {
         logs.insert(StudyReminderLog.builder()
                 .id(UUID.randomUUID().toString()).userId(userId).reminderDate(day).reason(message.reason())
-                .writtenBy(author).createdAt(clock.instant()).build());
+                .writtenBy(ReminderAuthor.TEMPLATE).createdAt(clock.instant()).build());
         notifications.publishStudyReminderDue(StudyReminderDueEvent.builder()
                 .userId(userId).reason(message.reason().name()).title(message.title()).body(message.body())
-                .actionUrl(message.actionUrl()).writtenBy(author.name()).reminderDate(day).occurredAt(clock.instant())
+                .actionUrl(message.actionUrl()).writtenBy(ReminderAuthor.TEMPLATE.name()).reminderDate(day).occurredAt(clock.instant())
                 .build());
     }
 }

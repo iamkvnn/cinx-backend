@@ -1,6 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { short } from "../outcome.js";
+import { diagnostic } from "../outcome.js";
 import type { ObjectStore } from "../store.js";
 import type { LessonStyle, TemplateLayout } from "../types.js";
 import type { AssetHost } from "../video/audio-host.js";
@@ -45,7 +45,7 @@ export async function prepareStyleAssets(style: LessonStyle, deps: { store: Obje
       files.set(name, { path, contentType: png ? "image/png" : "image/jpeg" });
       urls.set(key, deps.host.assetUrl(deps.buildId, name));
     } catch (err) {
-      deps.log(`build ${deps.buildId}: style image ${key} left out: ${short(err)}`);
+      deps.log(`build ${deps.buildId}: style image ${key} left out: ${diagnostic(err)}`);
     }
   }
   const stop = files.size ? deps.host.registerAssets(deps.buildId, files) : () => {};

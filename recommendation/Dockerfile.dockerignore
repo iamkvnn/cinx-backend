@@ -11,4 +11,3 @@
 **/.venv/
 **/venv/
 recommendation/models_store/
-recommendation/agent_test.html

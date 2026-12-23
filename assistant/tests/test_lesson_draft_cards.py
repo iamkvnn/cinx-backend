@@ -20,7 +20,7 @@ from sqlalchemy import select
 from app.agent.persona import Placement
 from app.agent.runtime import MAX_QUESTIONS, questions_asked
 from app.api import lesson_drafts as drafts_api
-from app.api.chat import REPLAYED, session_messages
+from app.api.chat import REPLAYED, chat_service, session_messages
 from app.core.database import get_db
 from app.core.problem import ProblemDetailException, problem_detail_exception_handler, validation_exception_handler
 from app.governance.service import GovernanceService
@@ -167,8 +167,11 @@ class CardsTest(Base):
         service = ChatService(self.sessions, client=self.client, model_resolver=lambda tier: model)
         offered = {}
         for placement in (Placement.INSTRUCTOR_LESSON_DRAFT, Placement.INSTRUCTOR_COURSE, Placement.INSTRUCTOR_STUDIO):
+            # the studio is the one authoring page that is not bound to a course
+            context = PageContext() if placement is Placement.INSTRUCTOR_STUDIO else PageContext(courseId="c1", lessonId="l1")
             async with self.sessions() as db:
-                prepared = await service.prepare(db, self.editor, ChatRequest(message="hi", placement=placement),
+                prepared = await service.prepare(db, self.editor,
+                                                 ChatRequest(message="hi", placement=placement, context=context),
                                                  f"k-{placement.value}")
             [_ async for _ in service.stream(self.editor, prepared)]
             offered[placement], seen_tools[:] = set().union(*seen_tools), []
@@ -265,8 +268,9 @@ class CardsTest(Base):
         prepared, _, _ = await self.turn([("ask_user", question), "Chọn nhé."])
         _, _, _ = await self.turn([("lesson_draft_read", {}), "Đây là bản nháp."], session_id=prepared.session_id,
                                   key="k2", message="5 phút")
-        async with self.sessions() as db:
-            body = await session_messages(prepared.session_id, db=db, user=self.editor)
+        with unittest.mock.patch.object(chat_service, "client", self.client):
+            async with self.sessions() as db:
+                body = await session_messages(prepared.session_id, db=db, user=self.editor)
         first, second = body["turns"]
         self.assertEqual([e["event"] for e in first["events"]], ["question"])
         self.assertEqual([e["data"]["draftId"] for e in second["events"] if e["event"] == "artifact"], [draft.id])
@@ -421,7 +425,7 @@ class OutlinedDraftTest(Base):
         def deps(db, user, prepared):
             built = original(db, user, prepared)
             # the job is started by hand below: no DBOS in a unit test
-            built.lesson_drafts.starter = self._started
+            built.lesson_drafts._drafts.starter = self._started
             return built
 
         service._deps = deps
@@ -483,7 +487,7 @@ class OutlinedDraftTest(Base):
                                                                      OUTLINE["items"])
             self.assertEqual(len(skeleton(OUTLINE["items"])), 3)
         bad = {"points": [], "citations": []}
-        model, _ = writer([scene_answer("title", "Lỗi đánh chỉ mục"), bad, bad])
+        model, _ = writer([scene_answer("title", "Lỗi đánh chỉ mục"), bad, bad, bad])
         self.assertEqual(await produce_first_draft(self.sessions, draft.id, lambda: model, await found([])), "failed")
         async with self.sessions() as db:
             row = await db.get(LessonDraft, draft.id)
@@ -530,8 +534,10 @@ class OutlinedDraftTest(Base):
 
     async def test_a_retry_starts_its_workflow_under_a_fresh_key(self):
         from app.lesson_drafts import workflow
-        from app.lesson_drafts.service import _retry_job
 
+        async with self.sessions() as db:
+            draft = await LessonDraftService(db, self.client).create(self.editor, "c1", "l1", "Lỗi", "vi", 2,
+                                                                     OUTLINE["items"])
         keys: list[str] = []
 
         class Key:
@@ -547,10 +553,15 @@ class OutlinedDraftTest(Base):
         with unittest.mock.patch.object(workflow, "SetWorkflowID", Key), \
                 unittest.mock.patch.object(workflow.DBOS, "start_workflow_async",
                                            unittest.mock.AsyncMock()) as start:
-            await workflow.start_lesson_draft("d1")
-            await _retry_job("d1")
-        self.assertEqual(keys[0], "lesson-draft-d1")
-        self.assertRegex(keys[1], r"^lesson-draft-d1-retry-\d+$")
+            await workflow.start_lesson_draft(draft.id, "first")
+            async with self.sessions() as db:
+                row = await db.get(LessonDraft, draft.id)
+                row.status, row.run_id = "FAILED", "first"
+                await db.commit()
+            async with self.sessions() as db:
+                again = await LessonDraftService(db, self.client).retry(self.editor, draft.id)
+        self.assertNotEqual(again.run_id, "first")
+        self.assertEqual(keys, [f"lesson-draft-{draft.id}-first", f"lesson-draft-{draft.id}-{again.run_id}"])
         self.assertEqual(start.await_count, 2)
 
     async def test_a_code_scene_without_code_is_refused_and_written_again(self):
@@ -563,7 +574,7 @@ class OutlinedDraftTest(Base):
         model, prompts = writer([scene_answer("title", "WHERE"), no_code, with_code])
         self.assertEqual(await produce_first_draft(self.sessions, draft.id, lambda: model, await found([])), "open")
         # the retry is told what was missing
-        self.assertIn("did not fit the shape of a code scene", prompts[2])
+        self.assertIn("Return a complete code scene matching the requested JSON schema.", prompts[2])
         async with self.sessions() as db:
             row = await db.get(LessonDraft, draft.id)
         self.assertEqual(row.scenes[1]["code"], "SELECT * FROM sp WHERE gia > 500;")
@@ -588,7 +599,7 @@ class OutlinedDraftTest(Base):
         async with self.sessions() as db:
             draft = await LessonDraftService(db, self.client).create(self.editor, "c1", "l1", "WHERE", "vi", 1, outline)
         repeated = {"subtitle": "WHERE", "intro": NARRATION, "citations": []}
-        model, _ = writer([repeated, repeated, scene_answer("takeaway", "Nhớ")])
+        model, _ = writer([repeated, repeated, repeated, scene_answer("takeaway", "Nhớ")])
         self.assertEqual(await produce_first_draft(self.sessions, draft.id, lambda: model, await found([])), "open")
         async with self.sessions() as db:
             row = await db.get(LessonDraft, draft.id)

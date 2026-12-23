@@ -2,11 +2,14 @@ package com.cinx.learning.catalog.application;
 
 import com.cinx.learning.catalog.application.command.CreateVideoLessonCommand;
 import com.cinx.learning.catalog.application.command.UpdateVideoLessonCommand;
+import com.cinx.learning.catalog.application.query.LectureVideoView;
 import com.cinx.learning.catalog.application.query.VideoLessonView;
 
 public interface IVideoService {
         VideoLessonView getVideoByLessonId(String currentUserId, String courseId, String lessonId);
         VideoLessonView getReadableVideoByLessonId(String currentUserId, String courseId, String lessonId);
+        /** The video a campus lecture plays, with no viewer check: the calling service decides who receives it. */
+        LectureVideoView getLectureVideo(String courseId, String lessonId);
         void createVideo(String currentUserId, String courseId, String lessonId, CreateVideoLessonCommand request);
         void updateVideo(String currentUserId, String courseId, String lessonId, UpdateVideoLessonCommand request);
 

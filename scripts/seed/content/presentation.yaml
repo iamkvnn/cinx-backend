@@ -1,0 +1,125 @@
+key: presentation
+title: Thuyết trình rõ ràng trong 10 phút
+category: Kỹ năng làm việc
+instructor: thu-ha
+price: 249000
+certificate: true
+description: Chuẩn bị và trình bày một bài nói ngắn mà người nghe nắm được kết luận và biết cần làm gì tiếp theo.
+outcomes:
+- Chốt thông điệp chính trong một câu
+- Sắp xếp bài nói theo ba phần
+- Làm slide không lấn át lời nói
+- Trả lời câu hỏi khó một cách bình tĩnh
+sections:
+- title: Chuẩn bị nội dung
+  lessons:
+  - type: article
+    title: Bắt đầu từ điều người nghe cần quyết định
+    minutes: 8
+    body: '## Ý chính
+
+      Trước khi mở phần mềm slide, hãy viết một câu: sau bài nói này người nghe sẽ làm gì.
+
+      ## Cần nhớ
+
+      - Một bài nói chỉ có một kết luận chính
+
+      - Người bận cần kết luận trước, lý do sau
+
+      - Phần không phục vụ kết luận thì bỏ
+
+      ## Áp dụng ngay
+
+      Viết câu kết luận cho buổi báo cáo gần nhất của bạn, không quá 20 từ.
+
+      '
+  - type: article
+    title: Khung mở bài, ba ý, kết
+    minutes: 8
+    body: '## Ý chính
+
+      Người nghe nhớ được khoảng ba ý. Mở bài nói kết luận, thân bài đưa ba lý do, phần kết nhắc việc cần làm.
+
+      ## Cần nhớ
+
+      - Mở bài dưới một phút
+
+      - Mỗi ý có một ví dụ hoặc một con số
+
+      - Kết bằng việc cụ thể và người phụ trách
+
+      ## Áp dụng ngay
+
+      Lập dàn ý ba dòng cho một đề xuất bạn muốn nhóm thông qua.
+
+      '
+  - type: quiz
+    title: 'Kiểm tra: nội dung'
+    minutes: 6
+    questions:
+    - q: Nên viết gì trước khi làm slide?
+      options:
+      - Câu kết luận chính
+      - Danh sách hiệu ứng
+      - Lời cảm ơn
+      answer: 0
+      explain: Kết luận quyết định nội dung nào được giữ.
+    - q: Người nghe đang vội. Nên mở đầu bằng gì?
+      options:
+      - Giới thiệu công cụ đã dùng
+      - Kết luận và việc cần quyết định
+      - Lịch sử dự án
+      answer: 1
+      explain: Người nghe cần biết đích đến trước.
+    - q: Thân bài nên có bao nhiêu ý chính?
+      options:
+      - Mười hai
+      - Càng nhiều càng tốt
+      - Khoảng ba
+      answer: 2
+      explain: Ba ý đủ thuyết phục và dễ nhớ.
+- title: Trình bày
+  lessons:
+  - type: article
+    title: Slide đỡ lời nói
+    minutes: 8
+    body: '## Ý chính
+
+      Mỗi slide nên trả lời một câu hỏi. Tiêu đề slide là câu kết luận chứ không phải tên chủ đề.
+
+      ## Cần nhớ
+
+      - Một biểu đồ hoặc một ý trên mỗi slide
+
+      - Cỡ chữ đọc được từ cuối phòng
+
+      - Không đọc lại nguyên văn slide
+
+      ## Áp dụng ngay
+
+      Đổi ba tiêu đề slide dạng chủ đề thành câu kết luận.
+
+      '
+  - type: quiz
+    title: 'Kiểm tra: trình bày'
+    minutes: 6
+    questions:
+    - q: Tiêu đề slide tốt là gì?
+      options:
+      - Một câu kết luận
+      - Một từ khoá
+      - Số trang
+      answer: 0
+      explain: Đọc riêng tiêu đề vẫn hiểu được câu chuyện.
+    - q: Gặp câu hỏi chưa biết đáp án, nên làm gì?
+      options:
+      - Lờ đi
+      - Nói rõ chưa biết và hẹn trả lời
+      - Đoán cho qua
+      answer: 1
+      explain: Đoán sai làm mất lòng tin hơn là hẹn lại.
+  - type: assignment
+    title: 'Bài tập: dàn ý và ba slide'
+    minutes: 45
+    summary: Nộp dàn ý một trang và ba slide cho một đề xuất thật hoặc giả định. Tiêu đề mỗi slide là một câu kết luận.
+    description: Chọn một đề xuất, viết câu kết luận, ba lý do kèm dẫn chứng và ba slide tương ứng. Nộp một tệp PDF.

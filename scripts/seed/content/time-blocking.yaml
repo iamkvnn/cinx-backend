@@ -1,0 +1,51 @@
+key: time-blocking
+title: Lên lịch tuần bằng khối thời gian
+category: Kỹ năng làm việc
+instructor: thu-ha
+price: 149000
+status: waiting
+certificate: true
+description: Xếp việc sâu, việc vặt và khoảng đệm vào lịch tuần để kế hoạch sống được qua thứ Hai.
+outcomes:
+- Ước lượng thời gian thật
+- Đặt khối việc sâu
+- Chừa khoảng đệm
+sections:
+- title: Lập lịch
+  lessons:
+  - type: article
+    title: Khối thời gian
+    minutes: 8
+    body: '## Ý chính
+
+      Mỗi việc quan trọng được giữ chỗ trên lịch như một cuộc hẹn.
+
+      ## Cần nhớ
+
+      - Việc khó xếp vào giờ tỉnh táo
+
+      - Gộp việc vặt
+
+      - Chừa 20% trống
+
+      ## Áp dụng ngay
+
+      Lên lịch ba ngày tới.
+
+      '
+  - type: quiz
+    title: Kiểm tra
+    minutes: 6
+    questions:
+    - q: Khoảng đệm dùng để làm gì?
+      options:
+      - Đỡ việc phát sinh
+      - Cho đẹp lịch
+      - Thêm cuộc họp
+      answer: 0
+      explain: Kế hoạch kín sẽ vỡ ngay.
+  - type: assignment
+    title: 'Bài tập: lịch một tuần'
+    minutes: 45
+    summary: Nộp ảnh lịch tuần đã xếp và ghi lại điều phải đổi sau ba ngày.
+    description: Dùng công cụ lịch bất kỳ.

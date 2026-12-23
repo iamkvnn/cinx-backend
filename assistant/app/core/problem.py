@@ -32,7 +32,9 @@ ERROR_TITLES = {
 
 
 class ProblemDetailException(Exception):
-    def __init__(self, status: int, code: str, detail: str, retryable: bool | None = None):
+    def __init__(self, status: int, code: str, detail: str, retryable: bool | None = None,
+                 *, resets_at: str | None = None):
+        self.resets_at = resets_at
         super().__init__(detail)
         self.status = status
         self.code = code
@@ -40,7 +42,8 @@ class ProblemDetailException(Exception):
         self.retryable = retryable
 
 
-def problem_detail_body(status: int, code: str, detail: str, instance: str, retryable: bool | None = None) -> dict:
+def problem_detail_body(status: int, code: str, detail: str, instance: str, retryable: bool | None = None,
+                        *, resets_at: str | None = None) -> dict:
     body = {
         "type": f"urn:cinx:problem:{code.lower().replace('_', '-')}",
         "title": ERROR_TITLES.get(code, code.replace("_", " ").title()),
@@ -51,6 +54,8 @@ def problem_detail_body(status: int, code: str, detail: str, instance: str, retr
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "traceId": trace_id_var.get(),
     }
+    if resets_at is not None:
+        body["resetsAt"] = resets_at
     if retryable is not None:
         body["retryable"] = retryable
     return body
@@ -62,7 +67,7 @@ def _problem_response(status: int, body: dict) -> JSONResponse:
 
 async def problem_detail_exception_handler(request: Request, exc: ProblemDetailException):
     return _problem_response(
-        exc.status, problem_detail_body(exc.status, exc.code, exc.detail, request.url.path, exc.retryable)
+        exc.status, problem_detail_body(exc.status, exc.code, exc.detail, request.url.path, exc.retryable, resets_at=exc.resets_at)
     )
 
 

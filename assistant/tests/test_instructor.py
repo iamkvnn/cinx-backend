@@ -39,6 +39,14 @@ class CreditFeatureTest(unittest.IsolatedAsyncioTestCase):
         async with self.sessions() as db:
             with self.assertRaises(ProblemDetailException) as raised:
                 await CreditService(db).reserve("u1", "r3", 60)
+        # everything is held but nothing is spent yet: worth trying again
+        self.assertEqual((raised.exception.code, raised.exception.retryable), ("CREDITS_RESERVED", True))
+        for reservation, charge in (("r1", 60), ("r2", 40)):
+            async with self.sessions() as db:
+                await CreditService(db).settle(reservation, charge)
+        async with self.sessions() as db:
+            with self.assertRaises(ProblemDetailException) as raised:
+                await CreditService(db).reserve("u1", "r3", 60)
         self.assertEqual(raised.exception.code, "QUOTA_EXCEEDED")
 
 
@@ -76,6 +84,28 @@ class CourseActionsTest(unittest.IsolatedAsyncioTestCase):
         await _update_summary(payload, "assistant-action:a1:v1", "t", client(handler))
         self.assertEqual((bodies[0]["description"], bodies[0]["outcomes"], bodies[0]["categoryId"], bodies[0]["aiAssisted"]),
                          ("new", ["Build APIs"], "cat-1", True))
+
+    async def test_summary_renames_the_course_only_while_its_name_is_unchanged(self):
+        from app.capabilities.instructor.course_author import CourseSummary, _update_summary
+        from app.tools.http import ToolHttpError
+
+        bodies = []
+
+        def handler(request):
+            if request.method == "GET":
+                return ok(DRAFT)
+            bodies.append(json.loads(request.content))
+            return ok({"id": "c1"})
+
+        fields = {"courseId": "c1", "description": "new", "outcomes": ["x"], "newTitle": "Spring in practice"}
+        base = {"title": DRAFT["title"], "categoryId": "cat-1", "price": 499000}
+        result = await _update_summary(CourseSummary.model_validate({**fields, "base": base}),
+                                       "assistant-action:a1:v1", "t", client(handler))
+        self.assertEqual((bodies[0]["title"], "title" in result["updated"]), ("Spring in practice", True))
+        with self.assertRaises(ToolHttpError):
+            await _update_summary(CourseSummary.model_validate({**fields, "base": {**base, "title": "Old name"}}),
+                                  "assistant-action:a1:v2", "t", client(handler))
+        self.assertEqual(len(bodies), 1)
 
     async def test_outline_gives_every_create_its_own_key(self):
         from app.capabilities.instructor.course_author import CourseOutline, _add_outline

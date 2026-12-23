@@ -1,5 +1,6 @@
 package com.cinx.learning.progress.api;
 
+
 import com.cinx.learning.progress.api.mapper.ProgressApiMapper;
 
 import com.cinx.common.dto.ApiResponse;
@@ -23,6 +24,13 @@ import java.util.List;
 @RequiredArgsConstructor
 @RequestMapping("/api/v1/learning/course-progress")
 public class LearningProgressController {
+    @GetMapping("/{courseId}/participation")
+    @PreAuthorize("hasAuthority('PERM_learning.progress.read.self')")
+    public ResponseEntity<ApiResponse<Boolean>> canParticipate(@PathVariable String courseId) {
+        boolean allowed = authorizationService.canParticipateInCourse(AuthenticationUtil.extractUserId(), courseId);
+        return ResponseEntity.ok(new ApiResponse<>(true, "", allowed));
+    }
+
     private final ILearningProgressService learningProgressService;
     private final LearningAuthorizationService authorizationService;
     private final IPrerequisiteService prerequisiteService;

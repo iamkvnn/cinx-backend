@@ -8,7 +8,7 @@ import httpx
 from pydantic_ai import RunContext
 
 from app.agent.deps import AgentDeps
-from app.capabilities.instructor.common import call_learning, course_on_screen
+from app.capabilities.instructor.common import editor_curriculum, call_learning, course_on_screen
 from app.materials.extract import UnsupportedMaterial, extract
 from app.security.untrusted import untrusted
 
@@ -31,7 +31,7 @@ def _cut(text: str) -> dict[str, Any]:
     return {"text": untrusted(text, "instructor_lesson", MAX_CHARS), "cut": len(text) > MAX_CHARS}
 
 
-async def _article(ctx: RunContext[AgentDeps], course_id: str, lesson_id: str) -> dict[str, Any]:
+async def read_article(ctx: RunContext[AgentDeps], course_id: str, lesson_id: str) -> dict[str, Any]:
     body = await call_learning(ctx, "GET", f"{_base(course_id, lesson_id)}/articles")
     if "error" in body or not body.get("articleUrl"):
         return body if "error" in body else {"note": "The article has no file yet."}
@@ -90,10 +90,14 @@ async def _lab(ctx: RunContext[AgentDeps], course_id: str, lesson_id: str) -> di
     body = await call_learning(ctx, "GET", f"{_base(course_id, lesson_id)}/lab")
     if "error" in body:
         return body
-    return {"statement": untrusted((body.get("draft") or {}).get("statement"), "instructor_lesson", MAX_CHARS)}
+    draft = body.get("draft") or {}
+    # the author's own lab: an address in it is part of the exercise, and the kind decides how it is rewritten
+    return {"statement": untrusted(draft.get("statement"), "instructor_lesson", MAX_CHARS, mask=False),
+            "kind": draft.get("kind", "CODE") if draft else None, "runtimeId": draft.get("referenceRuntimeId"),
+            "stackId": draft.get("stackId"), "imageId": draft.get("imageId")}
 
 
-_READERS = {"ARTICLE": _article, "QUIZ": _quiz, "VIDEO": _video, "ASSIGNMENT": _assignment, "LAB": _lab}
+_READERS = {"ARTICLE": read_article, "QUIZ": _quiz, "VIDEO": _video, "ASSIGNMENT": _assignment, "LAB": _lab}
 
 
 async def learning_read_lesson(ctx: RunContext[AgentDeps], lesson_id: str) -> dict[str, Any]:
@@ -105,7 +109,7 @@ async def learning_read_lesson(ctx: RunContext[AgentDeps], lesson_id: str) -> di
         lesson_id: The lesson's id.
     """
     course_id = course_on_screen(ctx)
-    curriculum = await call_learning(ctx, "GET", f"/api/v1/courses/{course_id}/draft/curriculum")
+    curriculum = await editor_curriculum(ctx, course_id)
     if "error" in curriculum:
         return curriculum
     lesson = next((l for s in curriculum.get("sections") or [] for l in s.get("lessons") or [] if l.get("id") == lesson_id), None)

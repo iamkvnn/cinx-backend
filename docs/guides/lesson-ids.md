@@ -6,7 +6,7 @@ A lesson has two ids, and mixing them fails silently.
   rows, so this id changes.
 - **Stable id** (`lesson.stable_id`, `LessonInfo.getStableId()`): the same lesson across versions. Everything that
   must survive a new version keys on it: `video_lesson.lesson_id`, progress, learning-path items, and the `lessonId`
-  in URLs and in internal endpoints such as `/internal/courses/{courseId}/lessons/{lessonId}/videos`.
+  in URLs and in internal endpoints such as `/internal/courses/{courseId}/lessons/{lessonId}/lecture-video`.
 
 ## What goes wrong
 

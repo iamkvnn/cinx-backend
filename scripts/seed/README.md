@@ -1,62 +1,88 @@
 # Seed data
 
-Fills the **local** docker stack with consistent Vietnamese demo data: users you can log in as, a catalog with real
-videos and documents, orders, enrollments, progress, reviews, Q&A, notifications and analytics. One command removes it
-again without touching anything else.
+One data set for local and production: sample accounts, 37 courses, 50 paid orders over 90 days and the activity
+around them. It is written straight into the service databases; a short step through the API does the rest.
 
 ```bash
-python3 scripts/seed/seed.py run            # remove earlier seed data, then generate and load everything
-python3 scripts/seed/seed.py run --dry-run  # only write the SQL to scripts/seed/.cache/sql
-python3 scripts/seed/seed.py reset          # remove seed rows, auth accounts and bucket files
+python scripts/seed/seed.py run                 # build and upload the files, then load the SQL
+python scripts/seed/seed.py sql --dry-run       # only write the SQL to scripts/seed/.cache/sql
+python scripts/seed/seed.py reset               # remove the seed data again
 ```
 
-Python 3 and one dependency, `argon2-cffi` (`pip install argon2-cffi`): the seed hashes every password the way auth's
-`Argon2PasswordHasher` does (argon2id, 19 MiB, 2 passes, 1 lane). `--seed N` changes the data (default 42). The same seed gives the same people and courses,
-with dates relative to the day you run it.
-
-## Before you run it
-
-- `mysql` is running (`docker compose up -d mysql`).
-- Every service, auth included, has run its Flyway migrations at least once, because the seed fills tables and does not create them. The
-  run stops with a list of differences if a table or a required column does not match what the seed writes.
-- A MinIO container named `cinx-minio` is running (`--minio-container` changes the name) and has its root credentials in
-  its environment. MinIO no longer publishes community images, so the seed does not add one to compose. Use the image
-  you already have. `--skip-media` runs without MinIO, and the media URLs then point at files that do not exist.
-- macOS `cupsfilter` writes the PDFs with Vietnamese diacritics. Without it the PDFs are plain text.
+Python 3.10+ with `pip install argon2-cffi pyyaml fpdf2 pillow requests`, a TTF with Vietnamese support (Arial or
+DejaVu; `SEED_FONT_DIR` points elsewhere) and `ffprobe`. Every service must have run its Flyway migrations once: the
+seed fills tables and stops with a list of differences when the schema does not match.
 
 ## What it creates
 
 | Area | Content |
 |---|---|
-| People | 1 platform admin, 6 staff (one per staff role), 30 verified instructors, 5 instructor applicants, ~260 learners |
-| Catalog | 8 categories and 40 courses. 32 are published (all sold; there is no free access model), 3 are waiting for review, 2 were rejected and 3 are drafts. Lessons are video, PDF article, quiz and assignment, and some videos have subtitles |
-| Commerce | ~1,300 orders (paid, cancelled, pending) with MoMo/VNPay/Stripe payments, 6 vouchers, carts, wishlists, and the LEARNER_FREE subscription for every user |
-| Learning | ~2,000 enrollments with progress, quiz attempts, graded and ungraded assignments, certificates, reviews and replies, Q&A with upvotes, streaks, XP, owl wardrobe, learning paths, study plans, notes |
-| Projections | Notifications built from the same templates the notification service uses, the reporting projections, 180 days of product events, and the entitlement copies |
-| Media | 8 CC0 videos and 20 CC0 images from Wikimedia Commons (licence checked on download), plus generated PDFs, SVG avatars and VTT subtitles. Everything is uploaded to the bucket `cinx-seed` under `seed/` and served from `http://localhost:9000/cinx-seed/...` |
+| People | 3 instructors and 10 learners (`content/people.yaml`), 3 of them with a pending instructor application and 1 rejected; 1 admin, no staff |
+| Catalog | 37 courses of `content/*.yaml`: 32 published, 3 waiting for approval, 2 rejected; articles, quizzes, assignments, labs, 2 narrated videos |
+| Commerce | 50 paid orders (MoMo, VNPay, Stripe references) plus a few cancelled and pending, vouchers, carts, wishlists, the free plan |
+| Learning | enrollments, progress, quiz attempts and the missed questions due for review, submissions and grades, certificates, reviews, Q&A, streaks, paths, study plans, notes, friends, the instructor's learner list |
+| Home page | featured courses, reviews and learning paths, the daily quiz pool |
+| Projections | notifications, reporting rows, analytics events, entitlement copies |
 
-Every user's password is `Cinx@seed2026`, or `$SEED_USER_PASSWORD` when that variable is set. Emails look like
-`<name>@seed.example.com`, and the run prints one admin, one instructor and one learner to start with. Staff accounts are
-not seeded with TOTP: the admin console makes them enrol one at the first sign-in.
+## Accounts
+
+Each account gets a random password, kept between runs in `.cache/accounts.<env>.csv`. Locally,
+`SEED_USER_PASSWORD` gives every sample account the same one. The admin is `SEED_ADMIN_EMAIL` (required for prod,
+`admin@cinx-sample.example` locally). An account that already has that email only gets the admin role and keeps its
+password. A reset never removes the admin.
+
+## Files
+
+`files` builds the PDFs, covers, attachments, videos and subtitles in `.cache/seed/`, and `sql` reads their sizes from
+there. The two narrated videos come from `make_media.py` (needs `ffmpeg` and the VieNeu server: `SEED_TTS_HOST`,
+`SEED_SSH_KEY`); put them in `.cache/media/`, or pass `--skip-media`.
+
+Locally the files go to the `cinx-minio` container, bucket `cinx-seed` (`MINIO` must be running). For another bucket,
+`--s3 s3://<bucket> --s3-endpoint <url>` syncs them with the aws CLI and its configured credentials.
+
+## Production
+
+Take a database backup first. Run from a machine that can `ssh` to the server:
+
+```bash
+SEED_ADMIN_EMAIL=you@example.com python scripts/seed/seed.py run --env prod --ssh user@host --yes \
+  --public-base https://cdn.example.com --s3 s3://bucket --s3-endpoint https://region.example.com
+```
+
+The run first removes what an earlier seed left, including courses the sample instructors made through the API and
+everything on them. It stops when people outside the seed have enrollments or orders there; `--force` removes those
+too. The orders are sample data and count in the revenue reports like real ones.
+
+Then restart learning, commerce and reporting, or flush their Redis keys.
+
+## After the SQL
+
+```bash
+python scripts/seed/seed.py after labs replay policies campus --base-url http://localhost:8080
+```
+
+| Step | What | Needs |
+|---|---|---|
+| `labs` | authors and publishes the lab exercises, which the runner has to check | the lab runner |
+| `replay` | refills the recommendation index from the published courses | admin with TOTP |
+| `policies` | publishes `content/policies.yaml`, so the assistant learns it | admin with TOTP |
+| `campus` | gives the instructors a hosting plan, then creates zones, events, clubs and a thread | campus running |
+
+On production add `--env prod --ssh user@host`. Enrol the admin's TOTP in the admin console first. The assistant
+indexes the video subtitles by itself: the seed queues the event in learning's outbox. A reset does not remove old
+courses from the recommendation or assistant indexes.
 
 ## How it stays consistent
 
-- **One id everywhere.** A user's `authdb.account.id`, `userdb.user.user_id` and every `user_id` column carry the same
-  value. The account is written `ACTIVE` and verified, with its `account_role` rows and an argon2id password hash.
-- **Same rules as the services.** Order totals, discount allocation and the 30% fee follow `OrderService`. Voucher
-  limits follow `VoucherPolicy`. Grant and enrollment ids follow `EntitlementService`. Progress aggregates follow
-  `CourseProgressCalculator`. `rating`, `rating_count`, `enrollment_count`, `used_count` and upvote counts are counted
-  from the rows the seed writes. If one of those rules changes, change the seed with it.
-- **No events.** Nothing is published to RabbitMQ. Each service's projection is written directly, so no listener
-  reprocesses the data.
-- **Marked rows.** Every generated id starts with `5eed`. `reset` (which `run` also runs first) deletes only rows whose
-  marker column starts with it (see `infra.RESET`), auth accounts at `@seed.example.com` (their roles, sessions and codes go with them), and `cinx-seed/seed/` in the bucket.
+- **One id everywhere.** A user's account id, `user_id` and every `user_id` column carry the same value.
+- **Same rules as the services.** Order totals and the 30% fee follow `OrderService`, voucher limits
+  `VoucherPolicy`, progress `CourseProgressCalculator`. Change the seed with the rule.
+- **Marked rows.** Generated ids start with `c1c1`. A reset also removes the `5eed` ids of the earlier local seed.
+- **E2E.** `scripts/e2e` builds its own small set from these modules; `content_vi.py` courses and `quiz_bank_vi.py`
+  feed only that set.
 
-## Not seeded
+## Paid plans
 
-- **recommendationdb and the assistant's Postgres.** They are filled from events, so recommendations and the AI
-  assistant start empty.
-- **Paid subscription plans.** No code path creates a paid subscription yet.
-- **Experiments and spaced review.**
-
-After a run, restart learning, commerce and reporting (or flush their Redis keys) so no cached catalog hides the new rows.
+`plans.yaml` holds the paid plan catalog. `plans_stripe.py` prints a script that creates the Stripe test-mode products
+and prices, and `plans_sql.py` turns the catalog and those ids into idempotent SQL for `commercedb` (`--fake-refs` for
+a local stack, `--undo` to remove it). `seed.py` does not run them.

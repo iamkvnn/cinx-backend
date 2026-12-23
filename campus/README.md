@@ -62,7 +62,7 @@ never sees them and the other person is not told.
 | Activity | Messages | Plan |
 |---|---|---|
 | Quiz arena | host `quiz:start {questions}`, `quiz:stop`; players answer by standing on pad A–D (`rules.ts` › `padAt`); `quiz:result` to each player at the reveal; at the end `quiz:summary` only to those who answered at least once (podium and rank with `campus.leaderboard`), `quiz:cancelled` to them when the host stops it; the host does not score | each game spends one `campus.quiz.sessions` (`quota_usage`, per UTC month); scores in the state only with `campus.leaderboard` |
-| Lecture hall | host `lecture:start {title, courseId?, lessonId?, slides?}`, `lecture:control {playing, position, slide}`, `lecture:end`; `hand` | `campus.lecture-hall`; the lesson must be in a course the host teaches; slides come from `CAMPUS_MEDIA_ORIGINS` (learning's uploads) |
+| Lecture hall | host `lecture:start {title, courseId?, lessonId?, slides?}`, `lecture:control {playing, position, slide}`, `lecture:end`; `hand` | `campus.lecture-hall`; the lesson must be in a course the host teaches; slides come from `CAMPUS_MEDIA_ORIGINS` (learning's uploads). In a club the video link stays out of the shared state: a viewer sends `lecture:watch` and gets `lecture:video {round, url}`, with an empty url unless the lesson is a preview, or they hold or teach the course |
 | Seats | `sit {seat}` (an unknown, out-of-reach or taken seat answers `sit:denied {seat, reason}`, reason `unknown`, `reach` or `taken`); lecture rows and the tables' chairs | none |
 
 Seats and the arena are in zone coordinates in `rules.ts`; cinx-web draws the same places.

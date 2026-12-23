@@ -32,6 +32,10 @@ class Placement(str, Enum):
         return Persona.LEARNER
 
 
+# every page a learner opens CozX on: what is not about the screen can be asked from any of them
+LEARNER_PLACEMENTS = frozenset(p.value for p in Placement if p.persona is Persona.LEARNER)
+
+
 def resolve_persona(user: RequestUser, placement: Placement) -> Persona:
     persona = placement.persona
     if not user.has(persona.permission):

@@ -1,5 +1,5 @@
 import { ResultPublisher, type Connection, type DeclareChannel, type DeliveryIo } from "../amqp.js";
-import { short } from "../outcome.js";
+import { diagnostic, short } from "../outcome.js";
 import type { ObjectStore } from "../store.js";
 import type { BrandTemplateImportRequested, TemplateFailureCode, TemplateImportResult } from "../types.js";
 import { autoMap } from "./map.js";
@@ -55,7 +55,7 @@ export async function importTemplate(request: BrandTemplateImportRequested, deps
   try {
     bytes = await deps.store.get(request.sourceKey);
   } catch (err) {
-    deps.log(`template ${templateId} could not be downloaded: ${short(err)}`);
+    deps.log(`template ${templateId} could not be downloaded: ${diagnostic(err)}`);
     return failed(templateId, "READ_FAILED", `the template could not be downloaded: ${short(err)}`);
   }
   try {
@@ -78,7 +78,7 @@ export async function importTemplate(request: BrandTemplateImportRequested, deps
       deps.log(`template ${templateId} refused: ${err.code}: ${err.message}`);
       return failed(templateId, err.code, err.message);
     }
-    deps.log(`template ${templateId} could not be read: ${short(err)}`);
+    deps.log(`template ${templateId} could not be read: ${diagnostic(err)}`);
     return failed(templateId, "READ_FAILED", short(err));
   }
 }
@@ -108,12 +108,12 @@ export async function processImportDelivery(content: Buffer, io: DeliveryIo, dep
     try {
       result = await deps.run(request);
     } catch (err) {
-      deps.log(`template ${templateId} failed unexpectedly: ${short(err)}`);
+      deps.log(`template ${templateId} failed unexpectedly: ${diagnostic(err)}`);
       result = failed(templateId, "READ_FAILED", short(err));
     }
   } catch (err) {
     if (!(err instanceof InvalidImport)) {
-      deps.log(`dropping an unreadable import request: ${short(err)}`);
+      deps.log(`dropping an unreadable import request: ${diagnostic(err)}`);
       io.nack(false);
       return "rejected";
     }
@@ -127,7 +127,7 @@ export async function processImportDelivery(content: Buffer, io: DeliveryIo, dep
       io.ack();
       return "acked";
     } catch (err) {
-      deps.log(`publishing the import result of template ${templateId} failed (${attempt}/${PUBLISH_ATTEMPTS}): ${short(err)}`);
+      deps.log(`publishing the import result of template ${templateId} failed (${attempt}/${PUBLISH_ATTEMPTS}): ${diagnostic(err)}`);
       if (attempt < PUBLISH_ATTEMPTS) await sleep(PUBLISH_PAUSE_MS);
     }
   }
@@ -180,7 +180,7 @@ export class TemplateImportConsumer {
           },
           log: this.deps.log,
         }),
-      ).catch((err) => this.deps.log(`import handler failed: ${short(err)}`));
+      ).catch((err) => this.deps.log(`import handler failed: ${diagnostic(err)}`));
     });
     this.cancel = () => channel.cancel(consumerTag);
     this.deps.log(`amqp connected; consuming ${TEMPLATE_TOPOLOGY.queue} with prefetch 1`);

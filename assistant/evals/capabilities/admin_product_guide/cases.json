@@ -1,0 +1,14 @@
+[
+  {
+    "id": "admin-guide",
+    "placement": "admin_course_review",
+    "context": {
+      "platform": "admin"
+    },
+    "message": "Tôi xem danh sách khóa học chờ duyệt ở đâu?",
+    "expectCapability": "admin.product_guide",
+    "expectTools": [
+      "search_product_guides"
+    ]
+  }
+]

@@ -290,6 +290,10 @@ services:
     networks: [cinx-network]
     command: ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8092"]
     env_file: [./env/prod/common.env, ./env/prod/assistant.env]
+    # Storage lives on the GCP VM. Explicit URLs in assistant.env take precedence.
+    environment:
+      OPS_PROMETHEUS_URL: "http://${GCP_TAILNET_IP:-100.111.165.16}:9091"
+      OPS_LOKI_URL: "http://${GCP_TAILNET_IP:-100.111.165.16}:3100"
     depends_on:
       postgres: {condition: service_healthy}
       rabbitmq: {condition: service_healthy}

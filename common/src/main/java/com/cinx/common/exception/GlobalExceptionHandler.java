@@ -18,6 +18,7 @@ import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
@@ -86,6 +87,15 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AlreadyExistException.class)
     public ResponseEntity<ProblemDetail> handleAlreadyExistException(AlreadyExistException ex, HttpServletRequest request) {
         return problem(HttpStatus.CONFLICT, ex.getErrorCode(), ex.getMessage(), request);
+    }
+
+    /** A constraint on a request param or path variable: without this the catch-all answers 500. */
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    public ResponseEntity<ProblemDetail> handleParameterValidationException(HandlerMethodValidationException ex,
+                                                                           HttpServletRequest request) {
+        String detail = ex.getAllErrors().stream().map(error -> error.getDefaultMessage()).findFirst()
+                .orElse("Invalid request parameter");
+        return problem(HttpStatus.BAD_REQUEST, ErrorCode.BAD_REQUEST, detail, request);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

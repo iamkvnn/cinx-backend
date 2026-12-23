@@ -18,6 +18,7 @@ from app.agent.registry import Persona
 from app.billing.credits import CreditService, credits_for
 from app.core.config import settings
 from app.llm.context_window import ContextWindows, context_windows
+from app.llm.budget import BudgetModel
 from app.llm.gateway import ModelTier, model_for, model_settings
 from app.sessions.entities import AgentSession, AgentTurn
 
@@ -43,6 +44,8 @@ class Compaction:
 async def turns_after_summary(db: AsyncSession, session: AgentSession, limit: int | None = None) -> list[AgentTurn]:
     """The completed turns the model still reads verbatim, oldest first; `limit` keeps only the newest ones."""
     query = select(AgentTurn).where(AgentTurn.session_id == session.id, AgentTurn.status == "COMPLETED")
+    if session.context_reset_at:
+        query = query.where(AgentTurn.created_at > session.context_reset_at)
     if session.summary_turn_id:
         folded = await db.get(AgentTurn, session.summary_turn_id)
         if folded is not None:
@@ -95,12 +98,16 @@ class Compactor:
 
         `resolved` is the catalog's model for this conversation; without it the fast model writes the summary.
         """
+        reset_at = session.context_reset_at
         turns = await turns_after_summary(db, session)
         keep = settings.AGENT_COMPACT_KEEP_TURNS
         if len(turns) <= keep:
             return None
         folded, kept = turns[:-keep] if keep else turns, turns[-keep:] if keep else []
         model = resolved.model if resolved else self.model_resolver(ModelTier.FAST)
+        window = (resolved.context_window if resolved else None) or await self.windows.limit(
+            (resolved.name if resolved else None) or settings.LLM_DEFAULT_MODEL)
+        model = BudgetModel(model, window)
         reservation = None
         # a summary written on the user's own key is not charged, like the turn it belongs to
         if session.persona != Persona.ADMIN.value and not (resolved and resolved.own_key):
@@ -119,6 +126,10 @@ class Compactor:
                 weights = resolved.weights if resolved else None
                 charge = credits_for(name, usage.input_tokens or 0, usage.output_tokens or 0, weights) if spent else 0
                 await self.credit_service(db).settle(reservation, charge)
+        await db.refresh(session, with_for_update=True)
+        if session.context_reset_at != reset_at:
+            await db.rollback()
+            return None
         old_summary = session.summary
         session.summary = result.output.strip()
         session.summary_turn_id = folded[-1].id

@@ -129,10 +129,13 @@ class TurnRunnerTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await db.get(AgentTurn, turn_id)).error_code, "INTERRUPTED")
 
     async def test_a_retried_turn_starts_a_fresh_log(self):
-        turn_id = await self.running_turn()
-        await asyncio.wait_for(self._run_to_end(turn_id, [ev("session"), ev("error", code="X")]), 5)
-        events = await asyncio.wait_for(self._run_to_end(turn_id, [ev("session"), ev("done", answer="ok")]), 5)
+        # a retry is a turn of its own: it logs from the start and the failed turn keeps its log
+        failed, retry = await self.running_turn(), await self.running_turn()
+        await asyncio.wait_for(self._run_to_end(failed, [ev("session"), ev("error", code="X")]), 5)
+        events = await asyncio.wait_for(self._run_to_end(retry, [ev("session"), ev("done", answer="ok")]), 5)
         self.assertEqual([(e["id"], e["event"]) for e in events], [(0, "session"), (1, "done")])
+        kept = await asyncio.wait_for(self.collect(self.runner(ScriptedChat([])), failed), 5)
+        self.assertEqual([(e["id"], e["event"]) for e in kept], [(0, "session"), (1, "error")])
 
     async def _run_to_end(self, turn_id, script):
         runner = self.runner(ScriptedChat(script))

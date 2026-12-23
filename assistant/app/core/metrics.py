@@ -7,6 +7,13 @@ from user or model text, so cardinality stays bounded.
 from prometheus_client import Counter, Histogram
 
 
+SCENE_CORRECTIONS = Counter(
+    "assistant_scene_corrections_total",
+    "Reasons a generated scene needed a correction, including recovered attempts.",
+    ["kind", "reason"],
+)
+
+
 TURNS = Counter(
     "assistant_turns_total",
     "Agent turns by persona, capability and outcome (completed, failed, refused).",
@@ -35,7 +42,7 @@ TUTOR_MODE_TURNS = Counter(
 )
 TURN_ROUTE = Counter(
     "assistant_turn_route_total",
-    "Turns by how the router chose the capability (single, embedding, keep, page, model, mode, failed).",
+    "Turns by how the router chose the capability (single, model, failed).",
     ["how"],
 )
 TURN_ROUTE_OVERRIDDEN = Counter(
@@ -57,11 +64,6 @@ ANSWER_REPORTS = Counter(
     "assistant_answer_reports_total",
     "Answers learners reported as wrong, by capability and reason.",
     ["capability", "reason"],
-)
-REMINDER_TEXTS = Counter(
-    "assistant_reminder_texts_total",
-    "Study reminder rewrites by reason and outcome (written, rejected, timeout, failed, disabled).",
-    ["reason", "outcome"],
 )
 ACTIONS = Counter(
     "assistant_actions_total",

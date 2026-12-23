@@ -59,7 +59,13 @@ export type QuizState = SchemaType<typeof QuizState>;
 export const LectureState = schema({
   live: t.boolean(),
   title: t.string(),
+  /** Empty in a club: each viewer asks for the link (`lecture:watch`) and only a buyer gets it. */
   videoUrl: t.string(),
+  hasVideo: t.boolean(),
+  /** Counts the lectures started in this room, so a viewer's link is never used for a later one. */
+  round: t.uint16(),
+  courseId: t.string(),
+  courseTitle: t.string(),
   playing: t.boolean(),
   position: t.float32(),
   slides: t.array("string"),

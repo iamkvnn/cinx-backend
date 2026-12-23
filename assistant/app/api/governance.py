@@ -58,7 +58,6 @@ async def list_capabilities(db: AsyncSession = Depends(get_db), user: RequestUse
                 "risk": c.risk.value,
                 "legalClass": c.legal_class.value,
                 "writes": c.writes,
-                "dailyQuota": c.daily_quota,
                 "evalSuite": c.eval_suite,
             }
             for c in registry.all()

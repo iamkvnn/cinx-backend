@@ -1,4 +1,5 @@
 import hashlib
+import logging
 import json
 import uuid
 from collections.abc import Awaitable, Callable
@@ -106,8 +107,9 @@ class ActionService:
         if capability.id in await GovernanceService(self.db).disabled_ids():
             raise ProblemDetailException(403, "CAPABILITY_DISABLED", "Learning path drafts are switched off")
         if session_id:
-            session = await self.db.get(AgentSession, session_id)
-            if session is None or session.user_id != actor.user_id:
+            session = await self.db.get(AgentSession, session_id, with_for_update=True)
+            if (session is None or session.user_id != actor.user_id or session.persona != capability.persona.value
+                    or session.placement in ("lesson_player", "lab_player")):
                 raise ProblemDetailException(404, "RESOURCE_NOT_FOUND", "Session not found")
             session.updated_at = now()
         else:
@@ -218,23 +220,63 @@ class ActionService:
             raise ProblemDetailException(404, "RESOURCE_NOT_FOUND", "Pending action not found")
         return action
 
+    async def recover_interrupted(self) -> int:
+        """Run before the single chat process starts accepting approvals or resuming DBOS."""
+        rows = (await self.db.scalars(select(PendingAction).where(
+            PendingAction.status.in_([ActionStatus.APPROVED.value, ActionStatus.EXECUTING.value])
+        ).with_for_update())).all()
+        for action in rows:
+            if action.status == ActionStatus.EXECUTING.value:
+                # The remote write may have committed. Never silently resubmit it.
+                action.status = ActionStatus.FAILED.value
+                action.error_code = "RECONCILIATION_REQUIRED"
+                action.error_detail = "Check the target service before repeating this operation"
+                self.audit(action, "RECONCILIATION_REQUIRED", "system")
+                self.announce(action)
+            else:
+                self._reopen(action)
+        await self.db.commit()
+        return len(rows)
+
+    def _reopen(self, action: PendingAction) -> None:
+        if _aware(action.expires_at) <= now():
+            self._expire(action)
+        else:
+            # No execute step claimed the operation. A fresh decision must use the
+            # new version, but the unchanged payload retains its domain key.
+            action.status = ActionStatus.PENDING.value
+            action.decided_at = None
+            action.decided_by = None
+            action.version += 1
+            self._revision(action, "ASSISTANT")
+            self.audit(action, "REAPPROVAL_REQUIRED", "system")
+
     async def approve(self, action_id: str, approver: RequestUser, version: int) -> PendingAction:
         action = await self._decidable(action_id, approver, version)
         ready = self.types.get(action.type).ready
         unfinished = ready(action.payload or {}) if ready else None
         if unfinished:
             raise ProblemDetailException(409, "DRAFT_INCOMPLETE", unfinished)
+        if self.runner is None:
+            raise RuntimeError("ActionService needs an execution runner to approve")
         action.status = ActionStatus.APPROVED.value
         action.decided_at = now()
         action.decided_by = approver.user_id
         self.audit(action, "APPROVED", approver.user_id)
         await self.db.commit()
         ACTIONS.labels(action.type, "approved").inc()
-        if self.runner is None:
-            raise RuntimeError("ActionService needs an execution runner to approve")
         # The approver's token authorises the write; it is held in memory only.
-        await self.runner(action.id, approver.token)
-        await self.db.refresh(action)
+        try:
+            await self.runner(action.id, approver.token)
+        except Exception as exc:
+            logging.getLogger(__name__).warning("Approval interrupted id=%s error=%s", action.id, type(exc).__name__)
+        finally:
+            # A lost acknowledgement is not proof that the destination failed.
+            # Reopen only this version and only if the executor never claimed it.
+            await self.db.refresh(action, with_for_update=True)
+            if action.version == version and action.status == ActionStatus.APPROVED.value:
+                self._reopen(action)
+            await self.db.commit()
         return action
 
     async def reject(self, action_id: str, approver: RequestUser, version: int, reason: str | None) -> PendingAction:
@@ -254,6 +296,7 @@ class ActionService:
             await self.db.scalars(
                 select(PendingAction)
                 .where(PendingAction.status == ActionStatus.PENDING.value, PendingAction.expires_at <= now())
+                .with_for_update(skip_locked=True)
                 .limit(limit)
             )
         ).all()

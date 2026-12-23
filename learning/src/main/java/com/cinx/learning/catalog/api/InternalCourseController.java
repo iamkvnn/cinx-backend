@@ -1,5 +1,6 @@
 package com.cinx.learning.catalog.api;
 
+import com.cinx.learning.catalog.application.query.LectureVideoView;
 import com.cinx.learning.catalog.api.mapper.CatalogApiMapper;
 
 import com.cinx.learning.catalog.api.dto.response.CourseCurriculumResponse;
@@ -148,6 +149,16 @@ public class InternalCourseController {
             @PathVariable String lessonId
     ) {
         return new ApiResponse<>(true, "Quiz lesson fetched successfully", catalogApiMapper.toResponse(quizService.getQuizByLessonId(null, courseId, lessonId)));
+    }
+
+    @GetMapping("/courses/{courseId}/lessons/{lessonId}/lecture-video")
+    @PreAuthorize("hasAuthority('PERM_learning.internal.course.read') "
+            + "and @cinxServiceClient.is(authentication, 'cinx-campus-service')")
+    public ApiResponse<LectureVideoView> getLectureVideo(
+            @PathVariable String courseId,
+            @PathVariable String lessonId
+    ) {
+        return new ApiResponse<>(true, "Lecture video fetched successfully", videoService.getLectureVideo(courseId, lessonId));
     }
 
     @GetMapping("/courses/{courseId}/lessons/{lessonId}/videos")

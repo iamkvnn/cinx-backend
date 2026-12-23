@@ -140,6 +140,7 @@ class SceneContent(BaseModel):
 class Scene(SceneContent):
     id: str = Field(min_length=1, max_length=36)
     seconds: int = 0
+    aiContribution: str = Field(default="", max_length=200)
     sources: list[SceneSource] = Field(default_factory=list, max_length=4)
     # "ai" until an author edits what it shows or says; an author's scene needs no source (UC-AIC-02 1a)
     origin: Literal["ai", "instructor"] = "ai"

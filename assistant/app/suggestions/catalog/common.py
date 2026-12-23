@@ -18,7 +18,8 @@ from app.tools.internal import internal_get
 LEARNING_INTERNAL = "cinx-learning-internal"
 # input text past this is cut, so one huge submission cannot take the whole context
 MAX_INPUT_CHARS = 40_000
-MAX_OUTPUT_TOKENS = 3000
+# thinking included: a reasoning model cut a 20-item course check off at 3000
+MAX_OUTPUT_TOKENS = 8000
 
 
 def register_switch(capability_id: str, persona: Persona, title: str, description: str,

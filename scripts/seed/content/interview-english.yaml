@@ -1,0 +1,125 @@
+key: interview-english
+title: Phỏng vấn xin việc bằng tiếng Anh
+category: Ngoại ngữ
+instructor: quynh-anh
+price: 399000
+certificate: true
+description: Luyện cách giới thiệu bản thân, kể một tình huống đã xử lý và hỏi lại nhà tuyển dụng bằng tiếng Anh.
+outcomes:
+- Giới thiệu bản thân trong một phút
+- Kể tình huống theo khung STAR
+- Nói về điểm yếu một cách trung thực
+- Đặt câu hỏi cuối buổi
+sections:
+- title: Mở đầu buổi phỏng vấn
+  lessons:
+  - type: article
+    title: Tell me about yourself
+    minutes: 8
+    body: '## Ý chính
+
+      Trả lời theo hiện tại, quá khứ, mong muốn. Chỉ giữ những gì liên quan đến vị trí.
+
+      ## Cần nhớ
+
+      - Dài khoảng một phút
+
+      - Nêu một kết quả có con số
+
+      - Không đọc lại toàn bộ CV
+
+      ## Áp dụng ngay
+
+      Ghi âm phần giới thiệu của bạn và cắt còn 60 giây.
+
+      '
+  - type: article
+    title: Khung STAR
+    minutes: 8
+    body: '## Ý chính
+
+      Situation, Task, Action, Result: bối cảnh, nhiệm vụ, việc bạn làm và kết quả.
+
+      ## Cần nhớ
+
+      - Phần Action dài nhất
+
+      - Dùng I cho việc của mình
+
+      - Kết quả nên đo được
+
+      ## Áp dụng ngay
+
+      Viết một tình huống trễ hạn bạn đã xử lý theo bốn dòng.
+
+      '
+  - type: quiz
+    title: 'Kiểm tra: trả lời'
+    minutes: 6
+    questions:
+    - q: Chữ A trong STAR là gì?
+      options:
+      - Action
+      - Answer
+      - Age
+      answer: 0
+      explain: Action là việc bạn đã làm.
+    - q: Phần nào nên dài nhất?
+      options:
+      - Lời cảm ơn
+      - Action
+      - Situation
+      answer: 1
+      explain: Nhà tuyển dụng muốn biết bạn làm gì.
+    - q: Phần giới thiệu nên dài bao lâu?
+      options:
+      - Mười phút
+      - Năm giây
+      - Khoảng một phút
+      answer: 2
+      explain: Đủ ý mà không lan man.
+- title: Câu hỏi khó
+  lessons:
+  - type: article
+    title: Điểm yếu và câu hỏi ngược
+    minutes: 8
+    body: '## Ý chính
+
+      Chọn một điểm yếu thật nhưng đang cải thiện. Cuối buổi hỏi về công việc và nhóm.
+
+      ## Cần nhớ
+
+      - Không nói mình quá cầu toàn cho có
+
+      - Nêu hành động đang làm
+
+      - Chuẩn bị hai câu hỏi
+
+      ## Áp dụng ngay
+
+      Viết hai câu hỏi về kỳ vọng ba tháng đầu.
+
+      '
+  - type: quiz
+    title: 'Kiểm tra: kết thúc'
+    minutes: 6
+    questions:
+    - q: Câu hỏi cuối buổi nào tốt?
+      options:
+      - What would success look like in three months?
+      - Can I leave now?
+      - Do you like me?
+      answer: 0
+      explain: Câu hỏi cho thấy bạn nghĩ về công việc.
+    - q: Nói về điểm yếu nên kèm gì?
+      options:
+      - Lỗi của đồng nghiệp cũ
+      - Việc đang làm để cải thiện
+      - Lời hứa suông
+      answer: 1
+      explain: Hành động cho thấy bạn tự nhận thức.
+  - type: assignment
+    title: 'Bài tập: hai câu chuyện STAR'
+    minutes: 45
+    summary: Viết phần tự giới thiệu 60 giây và hai câu chuyện STAR bằng tiếng Anh, kèm hai câu hỏi cho nhà tuyển dụng.
+    description: Chọn một vị trí bạn muốn ứng tuyển và chuẩn bị nội dung đúng với vị trí đó.

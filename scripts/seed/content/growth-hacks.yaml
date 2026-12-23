@@ -1,0 +1,49 @@
+key: growth-hacks
+title: Bí quyết tăng trưởng nhanh
+category: Kỹ năng làm việc
+instructor: thu-ha
+price: 499000
+status: rejected
+certificate: true
+description: Các mẹo tăng trưởng.
+outcomes:
+- Tăng trưởng nhanh
+sections:
+- title: Mẹo
+  lessons:
+  - type: article
+    title: Thử thật nhiều
+    minutes: 8
+    body: '## Ý chính
+
+      Thử nhiều kênh và giữ kênh hiệu quả.
+
+      ## Cần nhớ
+
+      - Đo trước khi thử
+
+      - Một thay đổi một lần
+
+      - Dừng cái không hiệu quả
+
+      ## Áp dụng ngay
+
+      Liệt kê ba kênh.
+
+      '
+  - type: quiz
+    title: Kiểm tra
+    minutes: 6
+    questions:
+    - q: Nên làm gì trước khi thử?
+      options:
+      - Chọn chỉ số đo
+      - Tiêu hết ngân sách
+      - Đổi logo
+      answer: 0
+      explain: Không đo thì không biết kết quả.
+  - type: assignment
+    title: Bài tập
+    minutes: 45
+    summary: Đề xuất một thử nghiệm.
+    description: Một trang.
