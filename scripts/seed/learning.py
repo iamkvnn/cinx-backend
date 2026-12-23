@@ -43,6 +43,8 @@ def build(w: World) -> Activity:
     _reviews(w, act, course_rows)
     _qna(w, act)
     _streaks_and_goals(w, act)
+    _review_items(w)
+    _learner_rows(w)
     _notes_paths_plans(w, act)
     _instructor_tools(w)
     return act
@@ -387,6 +389,48 @@ def _streaks_and_goals(w: World, act: Activity):
     for uid, xp in act.xp.items():
         s.add("learningdb", "user_experience", user_id=uid, xp=xp, updated_at=w.now - dt.timedelta(hours=w.rng.randint(1, 200)),
               version=0)
+
+
+def _review_items(w: World):
+    """A question a seeded quiz missed is due the next day, as ReviewService records it on submit."""
+    s = w.store
+    sessions = {r["id"]: r for r in s.rows("learningdb", "quiz_session")}
+    missed = defaultdict(list)  # (user_id, question_id) -> the sessions that missed it
+    for r in s.rows("learningdb", "quiz_session_question"):
+        if r["score"] < 1.0:
+            session = sessions[r["quiz_session_id"]]
+            missed[(session["user_id"], r["question_id"])].append(session)
+    for (uid, qid), found in missed.items():
+        first = min(found, key=lambda x: x["end_time"])
+        last = max(found, key=lambda x: x["end_time"])
+        s.add("learningdb", "review_item", id=sid("review-item", uid, qid), version=0, user_id=uid, course_id=last["course_id"],
+              lesson_id=last["quiz_lesson_id"], question_id=qid, box=1, due_on=last["end_time"].date() + dt.timedelta(days=1),
+              status="ACTIVE", algorithm="LEITNER_V1", reason="QUIZ_MISSED", last_reviewed_at=None,
+              created_at=first["end_time"], updated_at=last["end_time"])
+
+
+def _learner_rows(w: World):
+    """The instructor's learner list: the app fills it from events the seed never raises. Names are read on first view."""
+    s = w.store
+    progress = {(r["user_id"], r["course_id"]): r for r in s.rows("learningdb", "course_progress")}
+    certificates = {(r["user_id"], r["course_id"]): r for r in s.rows("learningdb", "certificate_request")}
+    seconds, last = defaultdict(int), {}
+    for r in s.rows("learningdb", "learning_activity_daily"):
+        key = (r["user_id"], r["course_id"])
+        seconds[key] += r["active_seconds"]
+        last[key] = max(last.get(key, r["last_activity_at"]), r["last_activity_at"])
+    states = {"PENDING": "PENDING", "APPROVED": "ISSUED", "REJECTED": "REJECTED"}
+    for e in w.enrollments:
+        uid, cid = key = (e.user.id, e.course.id)
+        done = progress[key]
+        total = done["total_items"]
+        certificate = certificates.get(key)
+        s.add("learningdb", "course_learner_row", id=f"{cid}:{uid}", course_id=cid, user_id=uid, joined_at=e.at,
+              progress_percent=int(done["completed_items"] * 100 / total + 0.5) if total else 0,
+              completed_items=done["completed_items"], total_items=total, avg_score=done["avg_score"],
+              last_activity_at=last.get(key), active_seconds=seconds.get(key, 0),
+              certificate_state=states[certificate["status"]] if certificate else "NONE",
+              certificate_request_id=certificate["id"] if certificate else None)
 
 
 def _notes_paths_plans(w: World, act: Activity):

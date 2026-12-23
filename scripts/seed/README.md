@@ -20,7 +20,7 @@ seed fills tables and stops with a list of differences when the schema does not 
 | People | 3 instructors and 10 learners (`content/people.yaml`), 3 of them with a pending instructor application and 1 rejected; 1 admin, no staff |
 | Catalog | 37 courses of `content/*.yaml`: 32 published, 3 waiting for approval, 2 rejected; articles, quizzes, assignments, labs, 2 narrated videos |
 | Commerce | 50 paid orders (MoMo, VNPay, Stripe references) plus a few cancelled and pending, vouchers, carts, wishlists, the free plan |
-| Learning | enrollments, progress, quiz attempts, submissions and grades, certificates, reviews, Q&A, streaks, paths, study plans, notes, friends |
+| Learning | enrollments, progress, quiz attempts and the missed questions due for review, submissions and grades, certificates, reviews, Q&A, streaks, paths, study plans, notes, friends, the instructor's learner list |
 | Home page | featured courses, reviews and learning paths, the daily quiz pool |
 | Projections | notifications, reporting rows, analytics events, entitlement copies |
 

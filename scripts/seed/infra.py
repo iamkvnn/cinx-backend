@@ -60,6 +60,7 @@ RESET = {
         ("owl_wardrobe", _seed("user_id")), ("owl_skin_grant", _seed("user_id")), ("user_experience", _seed("user_id")),
         ("user_streak", _seed("user_id")), ("user_daily_goal", _seed("user_id")), ("learning_activity_daily", _seed("user_id", "course_id")),
         ("review_attempt", _seed("user_id")), ("review_item", _seed("user_id", "course_id")),
+        ("course_learner_row", _seed("user_id", "course_id")),
         ("reports", _seed("id", "reporter_id")),
         ("answer_helpful_marks", _seed("id", "user_id")), ("answer_upvotes", _seed("id", "user_id")),
         ("question_upvotes", _seed("id", "user_id")),
